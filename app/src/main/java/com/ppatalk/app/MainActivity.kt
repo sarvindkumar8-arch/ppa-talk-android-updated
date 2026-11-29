@@ -3721,6 +3721,12 @@ fun CreatePostScreen(
     var reelSettingsExpanded by remember { mutableStateOf(false) }
     var reelSettingsNotice by remember { mutableStateOf("") }
     var showGifPicker by remember { mutableStateOf(false) }
+    var showLiveEligibility by remember { mutableStateOf(false) }
+    var showLiveCamera by remember { mutableStateOf(false) }
+    var liveAccountAgeDays by remember { mutableIntStateOf(0) }
+    var liveFollowerCount by remember { mutableIntStateOf(0) }
+    var liveEligibilityLoading by remember { mutableStateOf(false) }
+    var liveEligibilityError by remember { mutableStateOf("") }
     var gifSearch by remember { mutableStateOf("") }
     var showTagPicker by remember { mutableStateOf(false) }
     var showFeelingPicker by remember { mutableStateOf(false) }
@@ -4226,7 +4232,7 @@ fun CreatePostScreen(
             OutlinedButton(onClick = { showGifPicker = true; gifSearch = "" }, modifier = Modifier.weight(1f), enabled = !busy) {
                 Icon(Icons.Default.Gif, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("GIF")
             }
-            OutlinedButton(onClick = { videoPicker.launch("video/*") }, modifier = Modifier.weight(1f), enabled = !busy) {
+            OutlinedButton(onClick = { showLiveEligibility = true; liveEligibilityLoading = true; liveEligibilityError = "" }, modifier = Modifier.weight(1f), enabled = !busy) {
                 Icon(Icons.Default.Videocam, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Live")
             }
         }
@@ -4930,6 +4936,53 @@ fun CreatePostScreen(
             },
             confirmButton = { TextButton(onClick = { selectedFeeling = ""; showFeelingPicker = false }) { Text("Clear") } },
             dismissButton = { TextButton(onClick = { showFeelingPicker = false }) { Text("Close") } })
+    }
+    LaunchedEffect(showLiveEligibility) {
+        if (showLiveEligibility) {
+            val firestore = FirebaseFirestore.getInstance()
+            firestore.collection("users").document(uid).get().addOnSuccessListener { user ->
+                val created = user.getTimestamp("createdAt")?.toDate()
+                    ?: user.getTimestamp("accountCreatedAt")?.toDate()
+                liveAccountAgeDays = created?.let { ((System.currentTimeMillis() - it.time) / 86400000L).toInt().coerceAtLeast(0) } ?: 0
+                firestore.collection("followers").document(uid).collection("list").get()
+                    .addOnSuccessListener { followers ->
+                        liveFollowerCount = followers.size()
+                        liveEligibilityLoading = false
+                    }.addOnFailureListener { liveEligibilityError = "Unable to verify followers."; liveEligibilityLoading = false }
+            }.addOnFailureListener { liveEligibilityError = "Unable to verify account age."; liveEligibilityLoading = false }
+        }
+    }
+    if (showLiveEligibility) {
+        AlertDialog(onDismissRequest = { showLiveEligibility = false },
+            title = { Text("Live video eligibility") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (liveEligibilityLoading) CircularProgressIndicator()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (liveAccountAgeDays >= 60) Icons.Default.CheckCircle else Icons.Default.Lock,
+                            contentDescription = null, tint = if (liveAccountAgeDays >= 60) Color(0xFF1976D2) else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(10.dp))
+                        Column { Text("Account must be at least 60 days old", fontWeight = FontWeight.SemiBold)
+                            Text(if (liveAccountAgeDays >= 60) "Met ($liveAccountAgeDays days)" else "Not met ($liveAccountAgeDays / 60 days)", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (liveFollowerCount >= 100) Icons.Default.CheckCircle else Icons.Default.Lock,
+                            contentDescription = null, tint = if (liveFollowerCount >= 100) Color(0xFF1976D2) else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(10.dp))
+                        Column { Text("At least 100 followers", fontWeight = FontWeight.SemiBold)
+                            Text(if (liveFollowerCount >= 100) "Met ($liveFollowerCount followers)" else "Not met ($liveFollowerCount / 100 followers)", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    if (liveEligibilityError.isNotBlank()) Text(liveEligibilityError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !liveEligibilityLoading && liveAccountAgeDays >= 60 && liveFollowerCount >= 100,
+                    onClick = { showLiveEligibility = false; showLiveCamera = true }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { showLiveEligibility = false }) { Text("OK") } })
+    }
+    if (showLiveCamera) {
+        LiveCameraPreviewScreen(onClose = { showLiveCamera = false })
     }
     if (showGifPicker) {
         AlertDialog(onDismissRequest = { showGifPicker = false }, title = { Text("Select GIF") },
