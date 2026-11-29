@@ -3689,6 +3689,11 @@ fun CreatePostScreen(
     onReelUploadProgress: (String, Int) -> Unit = { _, _ -> }
 ) {
     var postText by remember { mutableStateOf("") }
+    var postBackgroundColor by remember { mutableStateOf<Color?>(null) }
+    var showPostBackgroundPicker by remember { mutableStateOf(false) }
+    var postTextBold by remember { mutableStateOf(false) }
+    var postTextItalic by remember { mutableStateOf(false) }
+    var postTextSize by remember { mutableStateOf("Normal") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var mediaType by remember { mutableStateOf("") }
     var selectedPhotoFilter by remember { mutableStateOf("Original") }
@@ -3986,8 +3991,15 @@ fun CreatePostScreen(
         OutlinedTextField(
             value = postText, onValueChange = { postText = it; success = false; message = "" },
             modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(horizontal = 18.dp),
-            placeholder = { Text("What's on your mind?", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            maxLines = 12, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent)
+            placeholder = { Text("What's on your mind?", style = if (postTextSize == "Large") MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, color = if (postBackgroundColor != null) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant) },
+            textStyle = androidx.compose.ui.text.TextStyle(color = if (postBackgroundColor != null) Color.White else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (postTextBold) FontWeight.Bold else FontWeight.Normal,
+                fontStyle = if (postTextItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                fontSize = if (postTextSize == "Large") 26.sp else 18.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+            maxLines = 12, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
+                unfocusedContainerColor = if (postBackgroundColor != null) postBackgroundColor!! else Color.Transparent,
+                focusedContainerColor = if (postBackgroundColor != null) postBackgroundColor!! else Color.Transparent)
         )
         if (mediaType == "video" && reelStage == "settings") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
@@ -4255,6 +4267,8 @@ fun CreatePostScreen(
                         "authorName" to displayName.trim().ifEmpty { uid },
 
                         "text" to postText.trim(),
+                        "textBackgroundColor" to (postBackgroundColor?.toArgb() ?: 0),
+                        "textBold" to postTextBold, "textItalic" to postTextItalic, "textSizeStyle" to postTextSize,
                         "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
                         "storagePath" to storagePath,
                         "mediaType" to mediaType,
@@ -4983,6 +4997,38 @@ fun CreatePostScreen(
     }
     if (showLiveCamera) {
         LiveCameraPreviewScreen(onClose = { showLiveCamera = false })
+    }
+    if (showPostBackgroundPicker) {
+        val backgroundOptions = listOf(
+            "None" to Color.Transparent, "Blue" to Color(0xFF1877F2), "Purple" to Color(0xFF7B2CBF),
+            "Pink" to Color(0xFFE84393), "Red" to Color(0xFFE53935), "Orange" to Color(0xFFFF9800),
+            "Yellow" to Color(0xFFFFC107), "Green" to Color(0xFF2E7D32), "Teal" to Color(0xFF00897B),
+            "Dark" to Color(0xFF263238), "Sunset" to Color(0xFFFF7043), "Cyan" to Color(0xFF0097A7)
+        )
+        AlertDialog(onDismissRequest = { showPostBackgroundPicker = false },
+            title = { Text("Choose post background") },
+            text = {
+                LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(backgroundOptions.size) { index ->
+                        val option = backgroundOptions[index]
+                        Column(Modifier.fillMaxWidth().clickable {
+                            postBackgroundColor = if (option.first == "None") null else option.second
+                            showPostBackgroundPicker = false
+                        }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (option.first == "None") MaterialTheme.colorScheme.surfaceVariant else option.second),
+                                contentAlignment = Alignment.Center) {
+                                if (option.first == "None") Text("None")
+                                else Text("Aa", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            }
+                            Text(option.first, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { postBackgroundColor = null; showPostBackgroundPicker = false }) { Text("Remove background") } },
+            dismissButton = { TextButton(onClick = { showPostBackgroundPicker = false }) { Text("Close") } })
     }
     if (showGifPicker) {
         AlertDialog(onDismissRequest = { showGifPicker = false }, title = { Text("Select GIF") },
