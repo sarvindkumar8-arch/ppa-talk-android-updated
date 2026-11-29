@@ -4293,7 +4293,7 @@ fun CreatePostScreen(
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Icon(when (action) { "Gallery" -> Icons.Default.Photo; "GIF" -> Icons.Default.Gif; "Live" -> Icons.Default.Videocam; else -> Icons.Default.ColorLens },
-                            contentDescription = action, modifier = Modifier.size(22.dp),
+                            contentDescription = action, modifier = Modifier.size(16.dp),
                             tint = if (action == "Background color") Color.White else MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.height(6.dp))
                         Text(action, maxLines = 1, style = MaterialTheme.typography.labelLarge,
