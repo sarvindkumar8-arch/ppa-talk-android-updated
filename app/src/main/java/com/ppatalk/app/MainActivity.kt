@@ -5191,47 +5191,36 @@ fun CreatePostScreen(
             dismissButton = { TextButton(onClick = { showPostBackgroundPicker = false }) { Text("Close") } })
     }
     if (showGifPicker) {
-        LaunchedEffect(showGifPicker) {
-            if (showGifPicker) {
-                gifPickerLoading = true
-                localGifItems = withContext(Dispatchers.IO) { loadLocalGifs(context) }
-                gifPickerLoading = false
-            }
-        }
-        Dialog(onDismissRequest = { showGifPicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { showGifPicker = false }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-                        Text("Select GIF", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        TextButton(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) { Text("Device") }
-                    }
-                    OutlinedTextField(value = gifSearch, onValueChange = { gifSearch = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        placeholder = { Text("Search GIFs") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search GIFs") },
-                        singleLine = true)
+        AlertDialog(
+            onDismissRequest = { showGifPicker = false },
+            title = { Text("Select GIF") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = gifSearch,
+                        onValueChange = { gifSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Search GIFs saved on device") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search GIFs") },
+                        singleLine = true
+                    )
                     if (gifPickerLoading) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
                     } else {
                         val filteredGifs = localGifItems.filter { it.title.contains(gifSearch, ignoreCase = true) }
                         if (filteredGifs.isEmpty()) {
-                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Icon(Icons.Default.Gif, contentDescription = null, modifier = Modifier.size(54.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(if (gifSearch.isBlank()) "No GIFs found on this device" else "No matching GIFs found",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Button(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) { Text("Browse GIF files") }
-                                    Text("Search filters GIFs saved on your device.",
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("No saved GIFs found.")
+                                Button(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) {
+                                    Text("Browse GIF files")
                                 }
                             }
                         } else {
-                            LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.heightIn(max = 360.dp),
+                                contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 items(filteredGifs.size) { index ->
                                     val gif = filteredGifs[index]
@@ -5251,7 +5240,14 @@ fun CreatePostScreen(
                         }
                     }
                 }
-            }
+            },
+            confirmButton = { TextButton(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) { Text("Browse") } },
+            dismissButton = { TextButton(onClick = { showGifPicker = false }) { Text("Close") } }
+        )
+        LaunchedEffect(showGifPicker) {
+            gifPickerLoading = true
+            localGifItems = withContext(Dispatchers.IO) { loadLocalGifs(context) }
+            gifPickerLoading = false
         }
     }
     if (showTagPicker) {
