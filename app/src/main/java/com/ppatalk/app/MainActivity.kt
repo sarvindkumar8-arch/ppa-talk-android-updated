@@ -5177,13 +5177,15 @@ fun CreatePostScreen(
     }
     if (showPostBackgroundPicker) {
         val backgroundOptions = listOf(
-            "None" to Color.Transparent, "Ice" to Color(0xFFB8D9F5), "Ocean" to Color(0xFF2878C8),
-            "Blue" to Color(0xFF1877F2), "Purple" to Color(0xFF7B2CBF), "Pink" to Color(0xFFE84393),
-            "Rose" to Color(0xFFB84A6A), "Red" to Color(0xFFE53935), "Orange" to Color(0xFFFF9800),
-            "Yellow" to Color(0xFFFFC107), "Green" to Color(0xFF2E7D32), "Teal" to Color(0xFF00897B),
-            "Dark" to Color(0xFF263238), "Sunset" to Color(0xFFFF7043), "Cyan" to Color(0xFF0097A7),
+            "None" to Color.Transparent, "Midnight" to Color(0xFF0D1B2A), "Galaxy" to Color(0xFF142B4A),
+            "Ocean" to Color(0xFF2878C8), "Blue" to Color(0xFF1877F2), "Electric" to Color(0xFF244BFF),
+            "Purple" to Color(0xFF7B2CBF), "Violet" to Color(0xFF8E24AA), "Pink" to Color(0xFFE84393),
+            "Rose" to Color(0xFFB84A6A), "Red" to Color(0xFFE53935), "Coral" to Color(0xFFFF8C79),
+            "Orange" to Color(0xFFFF9800), "Sunset" to Color(0xFFFF7043), "Yellow" to Color(0xFFFFC107),
+            "Lime" to Color(0xFFB2FF59), "Green" to Color(0xFF2E7D32), "Teal" to Color(0xFF00897B),
+            "Cyan" to Color(0xFF0097A7), "Ice" to Color(0xFFB8D9F5), "Sky" to Color(0xFF9FD7F2),
             "Lavender" to Color(0xFFD5C9FA), "Mint" to Color(0xFFB9E7D5), "Cream" to Color(0xFFFFF1DF),
-            "Sky" to Color(0xFF9FD7F2), "Coral" to Color(0xFFFF8C79)
+            "Cloud" to Color(0xFFECEFF4), "Slate" to Color(0xFF607D8B)
         )
         ModalBottomSheet(onDismissRequest = { showPostBackgroundPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
