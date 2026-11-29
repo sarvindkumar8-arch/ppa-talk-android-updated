@@ -1180,7 +1180,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
         },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (activeChatUid == null) {
+            if (activeChatUid == null && selected !in setOf("Create", "CreatePhoto", "CreateVideo", "CreateReel")) {
                 Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
