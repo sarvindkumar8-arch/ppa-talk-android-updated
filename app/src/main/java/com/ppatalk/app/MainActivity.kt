@@ -4244,6 +4244,8 @@ fun CreatePostScreen(
                         "audience" to if (mediaType == "video") reelAudience.lowercase() else "public",
                         "location" to reelLocation.trim(),
                         "taggedUsers" to reelTags.split(",").map { it.trim().removePrefix("@") }.filter { it.isNotBlank() },
+                        "taggedFriendIds" to taggedFriendIds.toList(), "taggedFriendNames" to taggedFriendNames,
+                        "taggedGroupIds" to selectedTagGroups.toList(),
                         "overlayText" to reelOverlayText,
                         "sticker" to reelSticker,
                         "effect" to reelEffect,
