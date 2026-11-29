@@ -4357,7 +4357,7 @@ fun CreatePostScreen(
                         "postType" to if (mediaType == "video") "reel" else "post",
                         "audience" to if (mediaType == "video") reelAudience.lowercase() else "public",
 "commentAudience" to postCommentAudience.lowercase(), "shareToStory" to reelShareToStory, "shareToGroups" to reelShareToGroups, "aiLabel" to reelAiLabel,
-"status" to if (schedulePost) "scheduled" else "published", "scheduledAt" to if (schedulePost) java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis; set(java.util.Calendar.HOUR_OF_DAY, scheduledHour); set(java.util.Calendar.MINUTE, scheduledMinute); set(java.util.Calendar.SECOND, 0) }.time else null,
+"status" to if (schedulePost) "scheduled" else "published", "scheduledAt" to (if (schedulePost) java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis; set(java.util.Calendar.HOUR_OF_DAY, scheduledHour); set(java.util.Calendar.MINUTE, scheduledMinute); set(java.util.Calendar.SECOND, 0) }.time else null),
                         "location" to reelLocation.trim(),
                         "feeling" to selectedFeeling,
                         "taggedUsers" to reelTags.split(",").map { it.trim().removePrefix("@") }.filter { it.isNotBlank() },
