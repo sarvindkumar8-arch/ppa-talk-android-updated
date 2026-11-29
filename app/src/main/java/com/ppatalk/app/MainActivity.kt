@@ -5184,45 +5184,38 @@ fun CreatePostScreen(
             "Lavender" to Color(0xFFD5C9FA), "Mint" to Color(0xFFB9E7D5), "Cream" to Color(0xFFFFF1DF),
             "Sky" to Color(0xFF9FD7F2), "Coral" to Color(0xFFFF8C79)
         )
-        Dialog(onDismissRequest = { showPostBackgroundPicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.width(48.dp).height(5.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.45f)))
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=12.dp), verticalAlignment=Alignment.CenterVertically) {
-                        Text("Style", modifier=Modifier.weight(1f), style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
-                        IconButton(onClick={showPostBackgroundPicker=false}) { Icon(Icons.Default.Check, contentDescription="Done", tint=RoyalBlue) }
-                    }
-                    Text("Choose a background", modifier=Modifier.padding(horizontal=20.dp, vertical=6.dp),
-                        style=MaterialTheme.typography.titleSmall)
-                    LazyVerticalGrid(columns=GridCells.Fixed(5), modifier=Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding=PaddingValues(14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp),
-                        verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        items(backgroundOptions.size) { index ->
-                            val option=backgroundOptions[index]
-                            val selected=(option.first=="None" && postBackgroundColor==null) || (option.first!="None" && postBackgroundColor==option.second)
-                            Column(horizontalAlignment=Alignment.CenterHorizontally, modifier=Modifier.clickable {
-                                postBackgroundColor=if(option.first=="None") null else option.second
-                                showPostBackgroundPicker=false
-                            }) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                                    .border(if(selected) 3.dp else 1.dp, if(selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha=.3f), RoundedCornerShape(16.dp))
-                                    .background(if(option.first=="None") MaterialTheme.colorScheme.surfaceVariant else option.second),
-                                    contentAlignment=Alignment.Center) {
-                                    if(option.first=="None") Icon(Icons.Default.Block, contentDescription="No background")
-                                    else Text("Aa", color=if(option.first in listOf("Lavender","Mint","Cream","Sky","Ice","Yellow")) Color(0xFF172033) else Color.White,
-                                        fontWeight=FontWeight.Bold, fontSize=20.sp)
-                                }
-                                Text(option.first, style=MaterialTheme.typography.labelSmall, maxLines=1)
+        ModalBottomSheet(onDismissRequest = { showPostBackgroundPicker = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().heightIn(min=360.dp, max=520.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=18.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Text("Style", modifier=Modifier.weight(1f), style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold,
+                        textAlign= androidx.compose.ui.text.style.TextAlign.Center)
+                    IconButton(onClick={showPostBackgroundPicker=false}) { Icon(Icons.Default.Check, contentDescription="Done", tint=RoyalBlue) }
+                }
+                LazyVerticalGrid(columns=GridCells.Fixed(5), modifier=Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding=PaddingValues(12.dp), horizontalArrangement=Arrangement.spacedBy(8.dp),
+                    verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    items(backgroundOptions.size) { index ->
+                        val option=backgroundOptions[index]
+                        val selected=(option.first=="None" && postBackgroundColor==null) || (option.first!="None" && postBackgroundColor==option.second)
+                        Column(horizontalAlignment=Alignment.CenterHorizontally, modifier=Modifier.clickable {
+                            postBackgroundColor=if(option.first=="None") null else option.second
+                        }) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                                .border(if(selected) 3.dp else 1.dp, if(selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha=.25f), RoundedCornerShape(16.dp))
+                                .background(if(option.first=="None") MaterialTheme.colorScheme.surfaceVariant else option.second),
+                                contentAlignment=Alignment.Center) {
+                                if(option.first=="None") Icon(Icons.Default.Block, contentDescription="No background")
+                                else Text("Aa", color=if(option.first in listOf("Lavender","Mint","Cream","Sky","Ice","Yellow")) Color(0xFF172033) else Color.White,
+                                    fontWeight=FontWeight.Bold, fontSize=20.sp)
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement=Arrangement.End) {
-                        TextButton(onClick={postBackgroundColor=null;showPostBackgroundPicker=false}) { Text("Remove background") }
-                        TextButton(onClick={showPostBackgroundPicker=false}) { Text("Done") }
-                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=8.dp), horizontalArrangement=Arrangement.SpaceBetween) {
+                    TextButton(onClick={postBackgroundColor=null}) { Text("Remove background") }
+                    TextButton(onClick={showPostBackgroundPicker=false}) { Text("Done") }
                 }
             }
         }
