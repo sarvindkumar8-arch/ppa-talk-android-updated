@@ -4281,14 +4281,18 @@ fun CreatePostScreen(
                         "Live" -> { showLiveEligibility = true; liveEligibilityLoading = true; liveEligibilityError = "" }
                         "Background color" -> showPostBackgroundPicker = true
                     }
-                }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)), shadowElevation = 3.dp) {
+                }, shape = RoundedCornerShape(18.dp),
+                    color = if (action == "Background color") RoyalBlue else MaterialTheme.colorScheme.surface,
+                    border = if (action == "Background color") null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                    shadowElevation = 3.dp) {
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Icon(when (action) { "Gallery" -> Icons.Default.Photo; "GIF" -> Icons.Default.Gif; "Live" -> Icons.Default.Videocam; else -> Icons.Default.ColorLens },
-                            contentDescription = action, modifier = Modifier.size(28.dp))
+                            contentDescription = action, modifier = Modifier.size(22.dp),
+                            tint = if (action == "Background color") Color.White else MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.height(6.dp))
-                        Text(action, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                        Text(action, maxLines = 1, style = MaterialTheme.typography.labelLarge,
+                            color = if (action == "Background color") Color.White else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
