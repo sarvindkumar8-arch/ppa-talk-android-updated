@@ -3721,6 +3721,10 @@ fun CreatePostScreen(
     var reelSettingsExpanded by remember { mutableStateOf(false) }
     var reelSettingsNotice by remember { mutableStateOf("") }
     var showTagPicker by remember { mutableStateOf(false) }
+    var showFeelingPicker by remember { mutableStateOf(false) }
+    var feelingTab by remember { mutableStateOf("Feelings") }
+    var feelingSearch by remember { mutableStateOf("") }
+    var selectedFeeling by remember { mutableStateOf("") }
     var showLocationPicker by remember { mutableStateOf(false) }
     var tagSearch by remember { mutableStateOf("") }
     var locationDraft by remember { mutableStateOf("") }
@@ -3963,7 +3967,7 @@ fun CreatePostScreen(
             SuggestionChip(onClick = { message = "Music selection will be added later." }, label = { Text("♫  Music") })
             SuggestionChip(onClick = { showTagPicker = true; message = "" }, label = { Text("♙  Tag/collaborate" + if (taggedFriendIds.isNotEmpty() || selectedTagGroups.isNotEmpty()) " (" + (taggedFriendIds.size + selectedTagGroups.size) + ")" else "") })
             SuggestionChip(onClick = { showLocationPicker = true; locationDraft = reelLocation; message = "" }, label = { Text("⌖  " + (reelLocation.ifBlank { "Location" })) })
-            SuggestionChip(onClick = { message = "Feeling selection will be added later." }, label = { Text("☺  Feeling") })
+            SuggestionChip(onClick = { showFeelingPicker = true; feelingSearch = ""; message = "" }, label = { Text("☺  " + selectedFeeling.ifBlank { "Feeling" }) })
         }
         OutlinedTextField(
             value = postText, onValueChange = { postText = it; success = false; message = "" },
@@ -4243,6 +4247,7 @@ fun CreatePostScreen(
                         "postType" to if (mediaType == "video") "reel" else "post",
                         "audience" to if (mediaType == "video") reelAudience.lowercase() else "public",
                         "location" to reelLocation.trim(),
+                        "feeling" to selectedFeeling,
                         "taggedUsers" to reelTags.split(",").map { it.trim().removePrefix("@") }.filter { it.isNotBlank() },
                         "taggedFriendIds" to taggedFriendIds.toList(), "taggedFriendNames" to taggedFriendNames,
                         "taggedGroupIds" to selectedTagGroups.toList(),
@@ -4876,6 +4881,47 @@ fun CreatePostScreen(
                 } ?: emptyList()
             }
         onDispose { friendReg.remove(); groupReg.remove() }
+    }
+    if (showFeelingPicker) {
+        val feelingOptions = listOf(
+            "😜" to "crazy", "😊" to "blissful", "😛" to "silly", "🙂" to "wonderful",
+            "😄" to "amused", "😌" to "positive", "🌷" to "hopeful", "😴" to "tired",
+            "😏" to "proud", "🤔" to "thoughtful", "🙂" to "nostalgic", "😌" to "grateful",
+            "😁" to "fantastic", "🎉" to "festive", "😎" to "cool", "😌" to "relaxed",
+            "😄" to "joyful", "😞" to "alone", "😠" to "angry", "😆" to "OK"
+        )
+        val activityOptions = listOf(
+            "🎉" to "Celebrating", "🕶️" to "Watching", "🍩" to "Eating", "🥤" to "Drinking",
+            "✈️" to "Traveling to", "🎧" to "Listening to", "🔎" to "Looking for",
+            "📖" to "Reading", "🎮" to "Playing", "💗" to "Supporting"
+        )
+        val options = if (feelingTab == "Feelings") feelingOptions else activityOptions
+        AlertDialog(onDismissRequest = { showFeelingPicker = false },
+            title = { Text(if (feelingTab == "Feelings") "How are you feeling?" else "What are you doing?") },
+            text = {
+                Column(Modifier.heightIn(max = 480.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilterChip(selected = feelingTab == "Feelings", onClick = { feelingTab = "Feelings"; feelingSearch = "" }, label = { Text("Feelings") })
+                        FilterChip(selected = feelingTab == "Activities", onClick = { feelingTab = "Activities"; feelingSearch = "" }, label = { Text("Activities") })
+                    }
+                    OutlinedTextField(value = feelingSearch, onValueChange = { feelingSearch = it },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true,
+                        placeholder = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) })
+                    LazyColumn {
+                        items(options.filter { it.second.contains(feelingSearch, true) }, key = { it.second }) { option ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                selectedFeeling = option.first + " " + (if (feelingTab == "Feelings") option.second else option.second + "…")
+                                showFeelingPicker = false
+                            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(option.first, modifier = Modifier.width(52.dp), style = MaterialTheme.typography.titleLarge)
+                                Text(option.second + if (feelingTab == "Activities") "…" else "")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedFeeling = ""; showFeelingPicker = false }) { Text("Clear") } },
+            dismissButton = { TextButton(onClick = { showFeelingPicker = false }) { Text("Close") } })
     }
     if (showTagPicker) {
         AlertDialog(onDismissRequest = { showTagPicker = false },
