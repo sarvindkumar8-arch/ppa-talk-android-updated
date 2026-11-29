@@ -3690,6 +3690,8 @@ fun CreatePostScreen(
     onReelUploadProgress: (String, Int) -> Unit = { _, _ -> }
 ) {
     var postText by remember { mutableStateOf("") }
+    var showPostSettings by remember { mutableStateOf(false) }
+    var postCommentAudience by remember { mutableStateOf("Public") }
     var postBackgroundColor by remember { mutableStateOf<Color?>(null) }
     var showPostBackgroundPicker by remember { mutableStateOf(false) }
     var postTextBold by remember { mutableStateOf(false) }
@@ -3951,6 +3953,7 @@ fun CreatePostScreen(
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.surface)) {
+        if (!showPostSettings) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
                 if (initialPicker == "media") onClose()
@@ -4265,10 +4268,56 @@ fun CreatePostScreen(
             AssistChip(onClick = { message = "Instagram sharing option coming soon." }, label = { Text("◎ Instagram Off") })
             AssistChip(onClick = { message = "Threads sharing option coming soon." }, label = { Text("@ Threads Off") })
         }
+        } else {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { showPostSettings = false }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back to post") }
+                    Text("Post settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                }
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().clickable { reelAudience = when (reelAudience) { "Public" -> "Friends"; "Friends" -> "Only me"; else -> "Public" } }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) { Text("Post audience", fontWeight = FontWeight.SemiBold); Text(reelAudience, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                Row(Modifier.fillMaxWidth().clickable { postCommentAudience = when (postCommentAudience) { "Public" -> "Friends"; "Friends" -> "Only me"; else -> "Public" } }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) { Text("Who can comment", fontWeight = FontWeight.SemiBold); Text(postCommentAudience, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) { Text("Scheduling options", fontWeight = FontWeight.SemiBold); Text("Post now. Scheduling is not available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                Row(Modifier.fillMaxWidth().clickable { reelShareToStory = !reelShareToStory }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) { Text("Share to story", fontWeight = FontWeight.SemiBold); Text(if (reelShareToStory) "Enabled" else "Disabled", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                Row(Modifier.fillMaxWidth().clickable { reelShareToGroups = !reelShareToGroups }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) { Text("Share to groups", fontWeight = FontWeight.SemiBold); Text(if (reelShareToGroups) "Auto-sharing to relevant groups" else "Disabled", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.MonetizationOn, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) { Text("Monetization", fontWeight = FontWeight.SemiBold); Text("Your profile can earn. (not connected)", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                Row(Modifier.fillMaxWidth().clickable { reelAiLabel = !reelAiLabel }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) { Text("Add AI label", fontWeight = FontWeight.SemiBold); Text("Label content made with AI.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Switch(checked = reelAiLabel, onCheckedChange = { reelAiLabel = it })
+                }
+                if (message.isNotBlank()) Text(message, modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Button(
-            enabled = !busy && (postText.isNotBlank() || selectedMedia != null) &&
+            enabled = !busy && (showPostSettings || (postText.isNotBlank() || selectedMedia != null)) &&
                 postText.trim().length <= 5000 && (mediaType != "video" || reelStage == "settings"),
             onClick = {
+                if (!showPostSettings) { showPostSettings = true } else {
                 busy = true
                 message = ""
                 success = false
@@ -4373,9 +4422,10 @@ fun CreatePostScreen(
                         message = "Photo could not be prepared: ${ex.localizedMessage ?: ex.message ?: "unknown error"}"
                     }
                 }
+                }
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
-        ) { Text(if (busy) "Uploading..." else if (mediaType == "video") "Share now" else "Share") }
+        ) { Text(if (showPostSettings) (if (busy) "SHARE" else "SHARE") else "Next") }
         if (postText.trim().length > 5000) Text("Post must be 5,000 characters or less.", color = MaterialTheme.colorScheme.error)
         if (message.isNotBlank()) Text(message, color = if (success) RoyalBlue else MaterialTheme.colorScheme.error)
     }
