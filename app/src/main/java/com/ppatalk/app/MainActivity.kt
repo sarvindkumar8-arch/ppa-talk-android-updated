@@ -3956,8 +3956,9 @@ fun CreatePostScreen(
         }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         if (!showPostSettings) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
                 if (initialPicker == "media") onClose()
@@ -4244,6 +4245,7 @@ fun CreatePostScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
