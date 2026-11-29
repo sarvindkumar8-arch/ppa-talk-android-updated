@@ -1,6 +1,7 @@
 package com.ppatalk.app
 
 import android.os.Bundle
+import android.graphics.Color as AndroidColor
 import android.app.Activity
 import android.net.Uri
 import android.content.Intent
@@ -550,7 +551,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post")
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val backgroundColor: String = "")
 data class FeedComment(val id: String, val uid: String, val authorName: String, val text: String, val parentId: String, val createdAt: Date?)
 
 @Composable
@@ -579,7 +580,7 @@ fun HomeFeed(currentUid: String, modifier: Modifier = Modifier, onCreatePost: ()
                             doc.getString("authorName") ?: "PPA Talk user",
                             doc.getString("text") ?: "",
                             doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl") ?: "",
-                            doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post")
+                            doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("backgroundColor") ?: "")
                     }
                     loading = false
                     error = ""
@@ -772,7 +773,15 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onCommentsClick: () -> Unit
                 }
             }
             Spacer(Modifier.height(12.dp))
-            if (post.text.isNotBlank()) Text(post.text)
+            if (post.text.isNotBlank()) {
+                if (post.backgroundColor.isNotBlank() && post.mediaUrl.isBlank()) {
+                    val bg = try { Color(AndroidColor.parseColor(post.backgroundColor)) } catch (_: Exception) { MaterialTheme.colorScheme.surfaceVariant }
+                    Box(Modifier.fillMaxWidth().background(bg).padding(24.dp), contentAlignment = Alignment.Center) {
+                        Text(post.text, color = if (post.backgroundColor in listOf("#FFEB3B", "#FFFF9800", "#FF80DEEA", "#FFB2FF59", "#FFFF4081")) Color.Black else Color.White,
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                } else Text(post.text)
+            }
             if (post.mediaUrl.isNotBlank() && post.mediaType == "image") {
                 Spacer(Modifier.height(10.dp))
                 AsyncImage(
@@ -961,6 +970,7 @@ fun CreatePostScreen(uid: String, displayName: String, email: String, modifier: 
     var postText by remember { mutableStateOf("") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var mediaType by remember { mutableStateOf("") }
+    var selectedBackground by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var success by remember { mutableStateOf(false) }
@@ -987,6 +997,45 @@ fun CreatePostScreen(uid: String, displayName: String, email: String, modifier: 
             label = { Text("What's on your mind?") },
             placeholder = { Text("Write your post...") }
         )
+        val designerBackgrounds = listOf(
+            "" to "None", "#FF0D47A1" to "Night", "#FFFF4081" to "Pink",
+            "#FF1565C0" to "Blue", "#FF4527A0" to "Purple",
+            "#FFFF9800" to "Orange", "#FF009688" to "Teal", "#FFB2FF59" to "Lime",
+            "#FFFFEB3B" to "Yellow", "#FF263238" to "Dark",
+            "#FF80DEEA" to "Aqua", "#FF8E24AA" to "Violet",
+            "#FFEF5350" to "Coral", "#FF4CAF50" to "Green", "#FF607D8B" to "Slate",
+            "#FFFF7043" to "Sunset"
+        )
+        Text("Style", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Choose a designer background", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        designerBackgrounds.chunked(5).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (hex, label) ->
+                    val swatch = if (hex.isBlank()) MaterialTheme.colorScheme.surface else Color(AndroidColor.parseColor(hex))
+                    Surface(
+                        modifier = Modifier.weight(1f).height(64.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        color = swatch,
+                        border = if (selectedBackground == hex) androidx.compose.foundation.BorderStroke(3.dp, RoyalBlue) else null,
+                        onClick = { selectedBackground = hex }
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(if (hex.isBlank()) "Ø" else label, color = if (hex in listOf("#FFFFEB3B","#FFFF9800","#FF80DEEA","#FFB2FF59")) Color.Black else Color.White,
+                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            if (selectedBackground == hex) Icon(Icons.Default.Check, contentDescription = "Selected", tint = if (hex in listOf("#FFFFEB3B","#FFFF9800","#FF80DEEA","#FFB2FF59")) Color.Black else Color.White,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(16.dp))
+                        }
+                    }
+                }
+                repeat(5-row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (selectedBackground.isNotBlank() && postText.isNotBlank()) {
+            Box(Modifier.fillMaxWidth().background(Color(AndroidColor.parseColor(selectedBackground))).padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(postText, color = if (selectedBackground in listOf("#FFFFEB3B","#FFFF9800","#FF80DEEA","#FFB2FF59")) Color.Black else Color.White,
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Photo, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Photo")
@@ -1017,6 +1066,7 @@ fun CreatePostScreen(uid: String, displayName: String, email: String, modifier: 
                         "authorName" to displayName,
 
                         "text" to postText.trim(),
+                        "backgroundColor" to if (mediaUrl.isBlank() && mediaType.isBlank()) selectedBackground else "",
                         "mediaUrl" to mediaUrl,
                         "mediaType" to mediaType,
                         "postType" to if (mediaType == "video") "reel" else "post",
@@ -1026,6 +1076,7 @@ fun CreatePostScreen(uid: String, displayName: String, email: String, modifier: 
                         .addOnSuccessListener {
                             busy = false
                             postText = ""
+                            selectedBackground = ""
                             selectedMedia = null
                             mediaType = ""
                             success = true
