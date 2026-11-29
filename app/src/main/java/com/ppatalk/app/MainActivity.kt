@@ -97,6 +97,8 @@ import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -3708,6 +3710,28 @@ private fun createFilteredPhotoUri(
     }.getOrNull()
 }
 
+data class LocalGifItem(val uri: Uri, val title: String)
+
+fun loadLocalGifs(context: android.content.Context): List<LocalGifItem> {
+    val items = mutableListOf<LocalGifItem>()
+    val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME)
+    try {
+        context.contentResolver.query(collection, projection, MediaStore.Images.Media.MIME_TYPE + "=?", arrayOf("image/gif"),
+            MediaStore.Images.Media.DATE_ADDED + " DESC")?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idColumn)
+                val name = cursor.getString(nameColumn) ?: "GIF"
+                items.add(LocalGifItem(ContentUris.withAppendedId(collection, id), name))
+            }
+        }
+    } catch (_: Exception) { }
+    return items
+}
+
+
 @Composable
 fun CreatePostScreen(
     uid: String, displayName: String, email: String, modifier: Modifier = Modifier,
@@ -3779,6 +3803,8 @@ fun CreatePostScreen(
     var liveEligibilityLoading by remember { mutableStateOf(false) }
     var liveEligibilityError by remember { mutableStateOf("") }
     var gifSearch by remember { mutableStateOf("") }
+    var localGifItems by remember { mutableStateOf<List<LocalGifItem>>(emptyList()) }
+    var gifPickerLoading by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
     var showFeelingPicker by remember { mutableStateOf(false) }
     var feelingTab by remember { mutableStateOf("Feelings") }
@@ -5165,21 +5191,68 @@ fun CreatePostScreen(
             dismissButton = { TextButton(onClick = { showPostBackgroundPicker = false }) { Text("Close") } })
     }
     if (showGifPicker) {
-        AlertDialog(onDismissRequest = { showGifPicker = false }, title = { Text("Select GIF") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LaunchedEffect(showGifPicker) {
+            if (showGifPicker) {
+                gifPickerLoading = true
+                localGifItems = withContext(Dispatchers.IO) { loadLocalGifs(context) }
+                gifPickerLoading = false
+            }
+        }
+        Dialog(onDismissRequest = { showGifPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showGifPicker = false }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                        Text("Select GIF", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        TextButton(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) { Text("Device") }
+                    }
                     OutlinedTextField(value = gifSearch, onValueChange = { gifSearch = it },
-                        modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search GIFs") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search GIFs") }, singleLine = true)
-                    Text("Online GIF search needs a configured GIF provider. You can choose a GIF from your device now.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") },
-                        modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Gif, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Choose GIF from device")
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        placeholder = { Text("Search GIFs") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search GIFs") },
+                        singleLine = true)
+                    if (gifPickerLoading) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else {
+                        val filteredGifs = localGifItems.filter { it.title.contains(gifSearch, ignoreCase = true) }
+                        if (filteredGifs.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Default.Gif, contentDescription = null, modifier = Modifier.size(54.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (gifSearch.isBlank()) "No GIFs found on this device" else "No matching GIFs found",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Button(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) { Text("Browse GIF files") }
+                                    Text("Search filters GIFs saved on your device.",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                items(filteredGifs.size) { index ->
+                                    val gif = filteredGifs[index]
+                                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            selectedMedia = gif.uri
+                                            mediaType = "gif"
+                                            selectedPhotoFilter = "Original"
+                                            message = ""
+                                            showGifPicker = false
+                                        }) {
+                                        AsyncImage(model = gif.uri, contentDescription = gif.title,
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showGifPicker = false }) { Text("Close") } })
+            }
+        }
     }
     if (showTagPicker) {
         AlertDialog(onDismissRequest = { showTagPicker = false },
