@@ -3732,6 +3732,7 @@ fun loadLocalGifs(context: android.content.Context): List<LocalGifItem> {
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreatePostScreen(
     uid: String, displayName: String, email: String, modifier: Modifier = Modifier,
