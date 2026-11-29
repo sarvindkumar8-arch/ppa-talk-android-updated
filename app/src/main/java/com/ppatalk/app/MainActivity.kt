@@ -3483,6 +3483,27 @@ fun PostLikesDialog(post: FeedPost, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
+    var photoUrl by remember(uid) { mutableStateOf("") }
+    DisposableEffect(uid) {
+        if (uid.isBlank()) return@DisposableEffect onDispose { }
+        val db = FirebaseFirestore.getInstance()
+        val registrations = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
+        fun accept(snapshot: com.google.firebase.firestore.DocumentSnapshot?) {
+            snapshot?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { photoUrl = it }
+        }
+        registrations += db.collection("profileDirectory").document(uid).addSnapshotListener { snap, _ -> accept(snap) }
+        registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ -> accept(snap) }
+        onDispose { registrations.forEach { it.remove() } }
+    }
+    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        if (photoUrl.isNotBlank()) AsyncImage(model = photoUrl, contentDescription = "User profile photo",
+            modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+        else Icon(Icons.Default.AccountCircle, contentDescription = "User profile", tint = RoyalBlue, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
 fun PostCommentsDialog(post: FeedPost, currentUid: String, onDismiss: () -> Unit) {
     val commentReactionContext = LocalContext.current
     var comments by remember(post.id) { mutableStateOf<List<FeedComment>>(emptyList()) }
@@ -3591,6 +3612,8 @@ fun PostCommentsDialog(post: FeedPost, currentUid: String, onDismiss: () -> Unit
                                 Row(Modifier.padding(start = 52.dp, top = 6.dp), verticalAlignment = Alignment.Top) {
                                     Icon(Icons.Default.SubdirectoryArrowRight, contentDescription = null, tint = Orange)
                                     Spacer(Modifier.width(6.dp))
+                                    UserProfileAvatar(reply.uid, 32.dp)
+                                    Spacer(Modifier.width(8.dp))
                                     Column {
                                         Text(reply.authorName, fontWeight = FontWeight.SemiBold)
                                         Text(reply.text)
