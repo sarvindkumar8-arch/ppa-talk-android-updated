@@ -3978,8 +3978,8 @@ fun CreatePostScreen(
                     }
                 } else Spacer(Modifier.width(56.dp))
                 TextButton(enabled = !busy && (postText.isNotBlank() || selectedMedia != null) && postText.trim().length <= 5000,
-                    onClick = { if (mediaType == "video") reelStage = "settings" else message = "Add media or caption, then Share." }) {
-                    Text("Next", color = if (postText.isNotBlank() || selectedMedia != null) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant)
+                    onClick = { if (mediaType == "video") reelStage = "settings" else showPostSettings = true }) {
+                    Text(if (showPostSettings) "Share" else "Next", color = if (postText.isNotBlank() || selectedMedia != null) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -4269,11 +4269,6 @@ fun CreatePostScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip(onClick = { message = "Audience: Public" }, label = { Text("🌐 Public") })
-            AssistChip(onClick = { message = "Instagram sharing option coming soon." }, label = { Text("◎ Instagram Off") })
-            AssistChip(onClick = { message = "Threads sharing option coming soon." }, label = { Text("@ Threads Off") })
-        }
         } else {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4336,7 +4331,7 @@ fun CreatePostScreen(
                 if (message.isNotBlank()) Text(message, modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Button(
+        if (showPostSettings) Button(
             enabled = !busy && (showPostSettings || (postText.isNotBlank() || selectedMedia != null)) &&
                 postText.trim().length <= 5000 && (mediaType != "video" || reelStage == "settings"),
             onClick = {
