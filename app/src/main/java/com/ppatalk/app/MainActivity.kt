@@ -4275,7 +4275,11 @@ fun CreatePostScreen(
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("Gallery", "GIF", "Live", "Background color").forEach { action ->
-                Surface(modifier = Modifier.width(142.dp).height(96.dp).clickable(enabled = !busy) {
+                Surface(modifier = Modifier.width(142.dp).height(96.dp)
+                    .then(if (action == "Background color") Modifier.background(
+                        Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFC850C0), Color(0xFF6366F1), Color(0xFF00C9A7))),
+                        RoundedCornerShape(18.dp)) else Modifier)
+                    .clickable(enabled = !busy) {
                     when (action) {
                         "Gallery" -> imagePicker.launch("image/*")
                         "GIF" -> { showGifPicker = true; gifSearch = "" }
@@ -4284,9 +4288,6 @@ fun CreatePostScreen(
                     }
                 }, shape = RoundedCornerShape(18.dp),
                     color = if (action == "Background color") Color.Transparent else MaterialTheme.colorScheme.surface,
-                    modifier = if (action == "Background color") Modifier
-                        .background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFC850C0), Color(0xFF6366F1), Color(0xFF00C9A7))), RoundedCornerShape(18.dp))
-                    else Modifier,
                     border = if (action == "Background color") null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                     shadowElevation = 3.dp) {
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
