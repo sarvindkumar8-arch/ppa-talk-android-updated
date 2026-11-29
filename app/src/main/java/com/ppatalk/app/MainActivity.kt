@@ -3720,6 +3720,15 @@ fun CreatePostScreen(
     var reelClosedCaptions by remember { mutableStateOf(true) }
     var reelSettingsExpanded by remember { mutableStateOf(false) }
     var reelSettingsNotice by remember { mutableStateOf("") }
+    var showTagPicker by remember { mutableStateOf(false) }
+    var showLocationPicker by remember { mutableStateOf(false) }
+    var tagSearch by remember { mutableStateOf("") }
+    var locationDraft by remember { mutableStateOf("") }
+    var taggedFriendIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var taggedFriendNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var availableTagFriends by remember { mutableStateOf<List<PPAUser>>(emptyList()) }
+    var availableTagGroups by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var selectedTagGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
     val isReelComposer = initialPicker == "media" || initialPicker == "video"
     val context = LocalContext.current
     var deviceGalleryItems by remember { mutableStateOf<List<DeviceGalleryMedia>>(emptyList()) }
@@ -3951,9 +3960,10 @@ fun CreatePostScreen(
             Text(displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("♫  Music", "♙  Tag/collaborate", "⌖  Location", "☺  Feeling").forEach { item ->
-                SuggestionChip(onClick = { message = "$item option coming soon." }, label = { Text(item) })
-            }
+            SuggestionChip(onClick = { message = "Music selection will be added later." }, label = { Text("♫  Music") })
+            SuggestionChip(onClick = { showTagPicker = true; message = "" }, label = { Text("♙  Tag/collaborate" + if (taggedFriendIds.isNotEmpty() || selectedTagGroups.isNotEmpty()) " (" + (taggedFriendIds.size + selectedTagGroups.size) + ")" else "") })
+            SuggestionChip(onClick = { showLocationPicker = true; locationDraft = reelLocation; message = "" }, label = { Text("⌖  " + (reelLocation.ifBlank { "Location" })) })
+            SuggestionChip(onClick = { message = "Feeling selection will be added later." }, label = { Text("☺  Feeling") })
         }
         OutlinedTextField(
             value = postText, onValueChange = { postText = it; success = false; message = "" },
@@ -4849,6 +4859,78 @@ fun CreatePostScreen(
                 message = "Photo cropped. You can now share it."
             }
         )
+    DisposableEffect(uid) {
+        val friendReg = FirebaseFirestore.getInstance().collection("friends").document(uid).collection("list")
+            .addSnapshotListener { snap, _ ->
+                availableTagFriends = snap?.documents?.map { doc ->
+                    PPAUser(doc.id, doc.getString("displayName") ?: "Friend", doc.getString("photoUrl") ?: "")
+                } ?: emptyList()
+            }
+        val groupReg = FirebaseFirestore.getInstance().collection("groups")
+            .whereArrayContains("memberIds", uid)
+            .addSnapshotListener { snap, _ ->
+                availableTagGroups = snap?.documents?.map { doc ->
+                    mapOf("id" to doc.id, "name" to (doc.getString("name") ?: doc.getString("groupName") ?: "Group"))
+                } ?: emptyList()
+            }
+        onDispose { friendReg.remove(); groupReg.remove() }
+    }
+    if (showTagPicker) {
+        AlertDialog(onDismissRequest = { showTagPicker = false },
+            title = { Text("Tag friends and groups") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp)) {
+                    OutlinedTextField(tagSearch, { tagSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search friends or groups") })
+                    Text("Friends", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    LazyColumn(Modifier.weight(1f, fill = false)) {
+                        items(availableTagFriends.filter { it.name.contains(tagSearch, true) }, key = { it.uid }) { person ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                taggedFriendIds = if (person.uid in taggedFriendIds) taggedFriendIds - person.uid else taggedFriendIds + person.uid
+                                taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
+                            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = person.uid in taggedFriendIds, onCheckedChange = { checked ->
+                                    taggedFriendIds = if (checked) taggedFriendIds + person.uid else taggedFriendIds - person.uid
+                                    taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
+                                }); Text(person.name)
+                            }
+                        }
+                        if (availableTagFriends.isEmpty()) item { Text("Your accepted friends will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    Text("Groups", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    LazyColumn(Modifier.weight(1f, fill = false)) {
+                        items(availableTagGroups.filter { it["name"].orEmpty().contains(tagSearch, true) }, key = { it["id"].orEmpty() }) { group ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                val id = group["id"].orEmpty()
+                                selectedTagGroups = if (id in selectedTagGroups) selectedTagGroups - id else selectedTagGroups + id
+                            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = group["id"].orEmpty() in selectedTagGroups, onCheckedChange = { checked ->
+                                    val id = group["id"].orEmpty()
+                                    selectedTagGroups = if (checked) selectedTagGroups + id else selectedTagGroups - id
+                                }); Text(group["name"].orEmpty())
+                            }
+                        }
+                        if (availableTagGroups.isEmpty()) item { Text("Groups will appear if group documents use memberIds.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTagPicker = false; tagSearch = "" }) { Text("Done") } },
+            dismissButton = { TextButton(onClick = { showTagPicker = false }) { Text("Cancel") } })
+    }
+    if (showLocationPicker) {
+        AlertDialog(onDismissRequest = { showLocationPicker = false }, title = { Text("Add location") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = locationDraft, onValueChange = { locationDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search or enter a location") }, placeholder = { Text("City, place, or address") }, singleLine = true)
+                    Text("Suggestions", style = MaterialTheme.typography.titleSmall)
+                    listOf("Delhi, India", "Mumbai, India", "Bengaluru, India", "New Delhi, India").filter { it.contains(locationDraft, true) || locationDraft.isBlank() }.forEach { suggestion ->
+                        TextButton(onClick = { locationDraft = suggestion }) { Text(suggestion) }
+                    }
+                    Text("Choose a suggestion or enter a place manually.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { reelLocation = locationDraft.trim(); showLocationPicker = false }) { Text("Save location") } },
+            dismissButton = { TextButton(onClick = { showLocationPicker = false }) { Text("Cancel") } })
+    }
     }
 }
 
