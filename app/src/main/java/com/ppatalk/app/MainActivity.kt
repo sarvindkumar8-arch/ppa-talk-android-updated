@@ -3714,6 +3714,20 @@ fun CreatePostScreen(
     initialPicker: String? = null, onPublished: () -> Unit = {}, onClose: () -> Unit = {},
     onReelUploadProgress: (String, Int) -> Unit = { _, _ -> }
 ) {
+    var composerProfilePhotoUrl by remember(uid) { mutableStateOf("") }
+    DisposableEffect(uid) {
+        val db = FirebaseFirestore.getInstance()
+        val directoryListener = db.collection("profileDirectory").document(uid).addSnapshotListener { s, _ ->
+            s?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { composerProfilePhotoUrl = it }
+        }
+        val publicListener = db.collection("publicProfiles").document(uid).addSnapshotListener { s, _ ->
+            s?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { composerProfilePhotoUrl = it }
+        }
+        val userListener = db.collection("users").document(uid).addSnapshotListener { s, _ ->
+            s?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { composerProfilePhotoUrl = it }
+        }
+        onDispose { directoryListener.remove(); publicListener.remove(); userListener.remove() }
+    }
     var postText by remember { mutableStateOf("") }
     var showPostSettings by remember { mutableStateOf(false) }
     var postCommentAudience by remember { mutableStateOf("Public") }
@@ -4011,7 +4025,12 @@ fun CreatePostScreen(
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(Modifier.size(64.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                Icon(Icons.Default.AccountCircle, contentDescription = "Your profile", tint = RoyalBlue, modifier = Modifier.padding(4.dp))
+                if (composerProfilePhotoUrl.isNotBlank()) {
+                    AsyncImage(model = composerProfilePhotoUrl, contentDescription = "Your profile photo",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                } else {
+                    Icon(Icons.Default.AccountCircle, contentDescription = "Your profile", tint = RoyalBlue, modifier = Modifier.padding(4.dp))
+                }
             }
             Spacer(Modifier.width(14.dp))
             Text(displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
