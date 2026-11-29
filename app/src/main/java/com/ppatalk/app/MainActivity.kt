@@ -3774,6 +3774,7 @@ fun CreatePostScreen(
     var showPostCropDialog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var buttonDiagnostic by remember { mutableStateOf("") }
     var success by remember { mutableStateOf(false) }
     var showReelCreator by remember { mutableStateOf(false) }
     var videoMuted by remember { mutableStateOf(false) }
@@ -4317,6 +4318,14 @@ fun CreatePostScreen(
             }
         }
         }
+        if (buttonDiagnostic.isNotBlank()) {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(containerColor = if (buttonDiagnostic.contains("error:", true)) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+                Text(buttonDiagnostic, Modifier.padding(12.dp),
+                    color = if (buttonDiagnostic.contains("error:", true)) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("Gallery", "GIF", "Live", "Background color").forEach { action ->
@@ -4325,11 +4334,17 @@ fun CreatePostScreen(
                         Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFC850C0), Color(0xFF6366F1), Color(0xFF00C9A7))),
                         RoundedCornerShape(18.dp)) else Modifier)
                     .clickable {
-                    when (action) {
-                        "Gallery" -> imagePicker.launch("image/*")
-                        "GIF" -> { gifSearch = ""; gifPickerLoading = true; showGifPicker = true }
-                        "Live" -> { showLiveEligibility = true; liveEligibilityLoading = true; liveEligibilityError = "" }
-                        "Background color" -> showPostBackgroundPicker = true
+                    buttonDiagnostic = "Tapped: $action"
+                    try {
+                        when (action) {
+                            "Gallery" -> imagePicker.launch("image/*")
+                            "GIF" -> { gifSearch = ""; gifPickerLoading = true; showGifPicker = true }
+                            "Live" -> { showLiveEligibility = true; liveEligibilityLoading = true; liveEligibilityError = "" }
+                            "Background color" -> showPostBackgroundPicker = true
+                        }
+                    } catch (e: Exception) {
+                        buttonDiagnostic = "$action error: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                        android.util.Log.e("PPA_CREATE_POST_BUTTON", buttonDiagnostic, e)
                     }
                 }, shape = RoundedCornerShape(18.dp),
                     color = if (action == "Background color") Color.Transparent else MaterialTheme.colorScheme.surface,
