@@ -4324,10 +4324,10 @@ fun CreatePostScreen(
                     .then(if (action == "Background color") Modifier.background(
                         Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFC850C0), Color(0xFF6366F1), Color(0xFF00C9A7))),
                         RoundedCornerShape(18.dp)) else Modifier)
-                    .clickable(enabled = !busy) {
+                    .clickable {
                     when (action) {
                         "Gallery" -> imagePicker.launch("image/*")
-                        "GIF" -> { showGifPicker = true; gifSearch = "" }
+                        "GIF" -> { gifSearch = ""; gifPickerLoading = true; showGifPicker = true }
                         "Live" -> { showLiveEligibility = true; liveEligibilityLoading = true; liveEligibilityError = "" }
                         "Background color" -> showPostBackgroundPicker = true
                     }
