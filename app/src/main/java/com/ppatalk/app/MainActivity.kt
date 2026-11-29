@@ -3951,37 +3951,37 @@ fun CreatePostScreen(
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
                 if (initialPicker == "media") onClose()
                 else { postText = ""; selectedMedia = null; mediaType = ""; message = "" }
-            }) {
-                Icon(Icons.Default.Close, contentDescription = "Close")
-            }
+            }) { Icon(Icons.Default.Close, contentDescription = "Close post composer") }
             Text(if (mediaType == "video" || isReelComposer) {
                 if (reelStage == "settings") "Reel Settings" else "Create Reel"
-            } else "New post", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            } else "New post", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (mediaType == "video" && reelStage == "settings") {
                 TextButton(onClick = { reelStage = "editor" }) { Text("Back") }
-            } else TextButton(onClick = { showReelCreator = true }, enabled = !busy) {
-                Icon(Icons.Default.PlayCircle, contentDescription = "Create Reel", tint = RoyalBlue)
-                Text("Reel", color = RoyalBlue)
-            }
-            if (!(mediaType == "video" && reelStage == "settings")) {
+            } else {
+                if (!isReelComposer) {
+                    TextButton(onClick = { showReelCreator = true }, enabled = !busy) {
+                        Icon(Icons.Default.PlayCircle, contentDescription = "Create Reel", tint = RoyalBlue)
+                        Text("Reel", color = RoyalBlue)
+                    }
+                } else Spacer(Modifier.width(56.dp))
                 TextButton(enabled = !busy && (postText.isNotBlank() || selectedMedia != null) && postText.trim().length <= 5000,
-                    onClick = {
-                        if (mediaType == "video") reelStage = "settings"
-                        else message = "Add media or caption, then Share."
-                    }) { Text("Next", color = RoyalBlue) }
+                    onClick = { if (mediaType == "video") reelStage = "settings" else message = "Add media or caption, then Share." }) {
+                    Text("Next", color = if (postText.isNotBlank() || selectedMedia != null) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(Modifier.size(52.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(Modifier.size(64.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(Icons.Default.AccountCircle, contentDescription = "Your profile", tint = RoyalBlue, modifier = Modifier.padding(4.dp))
             }
-            Spacer(Modifier.width(12.dp))
-            Text(displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(14.dp))
+            Text(displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SuggestionChip(onClick = { message = "Music selection will be added later." }, label = { Text("♫  Music") })
@@ -4238,15 +4238,26 @@ fun CreatePostScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.weight(1f), enabled = !busy) {
-                Icon(Icons.Default.Photo, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Gallery")
-            }
-            OutlinedButton(onClick = { showGifPicker = true; gifSearch = "" }, modifier = Modifier.weight(1f), enabled = !busy) {
-                Icon(Icons.Default.Gif, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("GIF")
-            }
-            OutlinedButton(onClick = { showLiveEligibility = true; liveEligibilityLoading = true; liveEligibilityError = "" }, modifier = Modifier.weight(1f), enabled = !busy) {
-                Icon(Icons.Default.Videocam, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Live")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("Gallery", "GIF", "Live", "Background color").forEach { action ->
+                Surface(modifier = Modifier.width(142.dp).height(96.dp).clickable(enabled = !busy) {
+                    when (action) {
+                        "Gallery" -> imagePicker.launch("image/*")
+                        "GIF" -> { showGifPicker = true; gifSearch = "" }
+                        "Live" -> { showLiveEligibility = true; liveEligibilityLoading = true; liveEligibilityError = "" }
+                        "Background color" -> showPostBackgroundPicker = true
+                    }
+                }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)), shadowElevation = 3.dp) {
+                    Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Icon(when (action) { "Gallery" -> Icons.Default.Photo; "GIF" -> Icons.Default.Gif; "Live" -> Icons.Default.Videocam; else -> Icons.Default.ColorLens },
+                            contentDescription = action, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text(action, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
