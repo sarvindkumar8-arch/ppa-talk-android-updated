@@ -5223,6 +5223,86 @@ private fun PhotoCropDialog(
     }
 }
 
+@Composable
+private fun LiveCameraPreviewScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var cameraPermission by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    var audioPermission by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    var permissionRequested by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        cameraPermission = result[android.Manifest.permission.CAMERA] == true
+        audioPermission = result[android.Manifest.permission.RECORD_AUDIO] == true
+    }
+    var cameraProvider by remember { mutableStateOf<androidx.camera.lifecycle.ProcessCameraProvider?>(null) }
+    var previewView by remember { mutableStateOf<androidx.camera.view.PreviewView?>(null) }
+    var lensFacing by remember { mutableIntStateOf(androidx.camera.core.CameraSelector.LENS_FACING_BACK) }
+    var flashOn by remember { mutableStateOf(false) }
+    var micMuted by remember { mutableStateOf(false) }
+    var description by remember { mutableStateOf("") }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) {
+        if (!cameraPermission || !audioPermission) {
+            permissionRequested = true
+            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
+        }
+    }
+    LaunchedEffect(cameraPermission, lensFacing, previewView) {
+        val view = previewView ?: return@LaunchedEffect
+        if (!cameraPermission) return@LaunchedEffect
+        val providerFuture = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(context)
+        providerFuture.addListener({
+            runCatching {
+                val provider = providerFuture.get()
+                cameraProvider = provider
+                val preview = androidx.camera.core.Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
+                val selector = androidx.camera.core.CameraSelector.Builder().requireLensFacing(lensFacing).build()
+                provider.unbindAll()
+                val camera = provider.bindToLifecycle(lifecycleOwner, selector, preview)
+                camera.cameraInfo.hasFlashUnit().also { hasFlash ->
+                    if (!hasFlash) flashOn = false
+                }
+            }
+        }, androidx.core.content.ContextCompat.getMainExecutor(context))
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (cameraPermission) {
+                androidx.compose.ui.viewinterop.AndroidView(factory = { view ->
+                    androidx.camera.view.PreviewView(view).also { previewView = it }
+                }, modifier = Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Camera permission is required.", color = Color.White)
+                }
+            }
+            Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
+                    Text("Live video setup", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                }
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    TextButton(onClick = { flashOn = !flashOn }, enabled = cameraPermission) { Text(if (flashOn) "Flash on" else "Flash off", color = Color.White) }
+                    TextButton(onClick = { lensFacing = if (lensFacing == androidx.camera.core.CameraSelector.LENS_FACING_BACK) androidx.camera.core.CameraSelector.LENS_FACING_FRONT else androidx.camera.core.CameraSelector.LENS_FACING_BACK }, enabled = cameraPermission) { Text("Rotate camera", color = Color.White) }
+                    TextButton(onClick = { micMuted = !micMuted }, enabled = audioPermission) { Text(if (micMuted) "Mic muted" else "Mute mic", color = Color.White) }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.OutlinedTextField(value = description, onValueChange = { description = it },
+                        modifier = Modifier.fillMaxWidth(), placeholder = { Text("Tap to add a description…") },
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedContainerColor = Color(0x55000000), unfocusedContainerColor = Color(0x55000000),
+                            focusedPlaceholderColor = Color.LightGray, unfocusedPlaceholderColor = Color.LightGray))
+                    Text("Public audience", color = Color.White)
+                    Button(onClick = { /* LiveKit connection will be added later. */ },
+                        modifier = Modifier.fillMaxWidth(), enabled = cameraPermission) {
+                        Text("Go live (streaming not connected yet)")
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Modifier = Modifier) {
