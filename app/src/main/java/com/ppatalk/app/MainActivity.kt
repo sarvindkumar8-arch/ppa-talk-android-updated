@@ -65,6 +65,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontStyle
@@ -4282,7 +4283,10 @@ fun CreatePostScreen(
                         "Background color" -> showPostBackgroundPicker = true
                     }
                 }, shape = RoundedCornerShape(18.dp),
-                    color = if (action == "Background color") RoyalBlue else MaterialTheme.colorScheme.surface,
+                    color = if (action == "Background color") Color.Transparent else MaterialTheme.colorScheme.surface,
+                    modifier = if (action == "Background color") Modifier
+                        .background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFC850C0), Color(0xFF6366F1), Color(0xFF00C9A7))), RoundedCornerShape(18.dp))
+                    else Modifier,
                     border = if (action == "Background color") null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                     shadowElevation = 3.dp) {
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
