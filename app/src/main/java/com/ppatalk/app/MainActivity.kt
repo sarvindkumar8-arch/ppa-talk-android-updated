@@ -3720,6 +3720,8 @@ fun CreatePostScreen(
     var reelClosedCaptions by remember { mutableStateOf(true) }
     var reelSettingsExpanded by remember { mutableStateOf(false) }
     var reelSettingsNotice by remember { mutableStateOf("") }
+    var showGifPicker by remember { mutableStateOf(false) }
+    var gifSearch by remember { mutableStateOf("") }
     var showTagPicker by remember { mutableStateOf(false) }
     var showFeelingPicker by remember { mutableStateOf(false) }
     var feelingTab by remember { mutableStateOf("Feelings") }
@@ -3742,6 +3744,12 @@ fun CreatePostScreen(
     val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         galleryPermissionGranted = result.values.any { it }
         if (galleryPermissionGranted) deviceGalleryItems = runCatching { loadDeviceGallery(context) }.getOrDefault(emptyList())
+    }
+    val gifPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        selectedMedia = uri
+        mediaType = if (uri != null) "gif" else ""
+        selectedPhotoFilter = "Original"
+        message = ""
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         selectedMedia = uri
@@ -4215,7 +4223,7 @@ fun CreatePostScreen(
             OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.weight(1f), enabled = !busy) {
                 Icon(Icons.Default.Photo, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Gallery")
             }
-            OutlinedButton(onClick = { message = "GIF picker coming soon." }, modifier = Modifier.weight(1f), enabled = !busy) {
+            OutlinedButton(onClick = { showGifPicker = true; gifSearch = "" }, modifier = Modifier.weight(1f), enabled = !busy) {
                 Icon(Icons.Default.Gif, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("GIF")
             }
             OutlinedButton(onClick = { videoPicker.launch("video/*") }, modifier = Modifier.weight(1f), enabled = !busy) {
@@ -4287,7 +4295,7 @@ fun CreatePostScreen(
                 if (uri == null) {
                     savePost("")
                 } else {
-                    val extension = if (mediaType == "video") "mp4" else "jpg"
+                    val extension = when (mediaType) { "video" -> "mp4"; "gif" -> "gif"; else -> "jpg" }
                     val folder = if (mediaType == "video") "reels" else "post_photos"
                     val mediaRef = FirebaseStorage.getInstance().reference.child("$folder/$uid/${System.currentTimeMillis()}.$extension")
                     try {
@@ -4296,7 +4304,7 @@ fun CreatePostScreen(
                         val sourceUri = if (mediaType == "image" && (selectedPhotoFilter != "Original" || photoBrightness != 0f || photoContrast != 1f || photoSaturation != 1f)) {
                             createFilteredPhotoUri(context, uri, selectedPhotoFilter, photoBrightness, photoContrast, photoSaturation) ?: uri
                         } else uri
-                        val suffix = if (mediaType == "video") ".mp4" else ".jpg"
+                        val suffix = when (mediaType) { "video" -> ".mp4"; "gif" -> ".gif"; else -> ".jpg" }
                         val cachedMedia = java.io.File(context.cacheDir, "ppa_upload_${System.currentTimeMillis()}$suffix")
                         context.contentResolver.openInputStream(sourceUri)?.use { input ->
                             cachedMedia.outputStream().use { output -> input.copyTo(output) }
@@ -4304,7 +4312,7 @@ fun CreatePostScreen(
                         if (!cachedMedia.exists() || cachedMedia.length() <= 0L) throw java.io.IOException("Selected media file is empty.")
                         val uploadUri = Uri.fromFile(cachedMedia)
                         val uploadMetadata = com.google.firebase.storage.StorageMetadata.Builder()
-                            .setContentType(if (mediaType == "video") "video/mp4" else "image/jpeg")
+                            .setContentType(when (mediaType) { "video" -> "video/mp4"; "gif" -> "image/gif"; else -> "image/jpeg" })
                             .build()
                         message = "Uploading media…"
                         android.util.Log.i("PpaFeedUpload", "Start upload uid=$uid type=$mediaType path=${mediaRef.path} cachedBytes=${cachedMedia.length()}")
@@ -4922,6 +4930,23 @@ fun CreatePostScreen(
             },
             confirmButton = { TextButton(onClick = { selectedFeeling = ""; showFeelingPicker = false }) { Text("Clear") } },
             dismissButton = { TextButton(onClick = { showFeelingPicker = false }) { Text("Close") } })
+    }
+    if (showGifPicker) {
+        AlertDialog(onDismissRequest = { showGifPicker = false }, title = { Text("Select GIF") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = gifSearch, onValueChange = { gifSearch = it },
+                        modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search GIFs") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search GIFs") }, singleLine = true)
+                    Text("Online GIF search needs a configured GIF provider. You can choose a GIF from your device now.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") },
+                        modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Gif, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Choose GIF from device")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGifPicker = false }) { Text("Close") } })
     }
     if (showTagPicker) {
         AlertDialog(onDismissRequest = { showTagPicker = false },
