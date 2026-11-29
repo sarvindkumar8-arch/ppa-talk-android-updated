@@ -5176,35 +5176,56 @@ fun CreatePostScreen(
     }
     if (showPostBackgroundPicker) {
         val backgroundOptions = listOf(
-            "None" to Color.Transparent, "Blue" to Color(0xFF1877F2), "Purple" to Color(0xFF7B2CBF),
-            "Pink" to Color(0xFFE84393), "Red" to Color(0xFFE53935), "Orange" to Color(0xFFFF9800),
+            "None" to Color.Transparent, "Ice" to Color(0xFFB8D9F5), "Ocean" to Color(0xFF2878C8),
+            "Blue" to Color(0xFF1877F2), "Purple" to Color(0xFF7B2CBF), "Pink" to Color(0xFFE84393),
+            "Rose" to Color(0xFFB84A6A), "Red" to Color(0xFFE53935), "Orange" to Color(0xFFFF9800),
             "Yellow" to Color(0xFFFFC107), "Green" to Color(0xFF2E7D32), "Teal" to Color(0xFF00897B),
-            "Dark" to Color(0xFF263238), "Sunset" to Color(0xFFFF7043), "Cyan" to Color(0xFF0097A7)
+            "Dark" to Color(0xFF263238), "Sunset" to Color(0xFFFF7043), "Cyan" to Color(0xFF0097A7),
+            "Lavender" to Color(0xFFD5C9FA), "Mint" to Color(0xFFB9E7D5), "Cream" to Color(0xFFFFF1DF),
+            "Sky" to Color(0xFF9FD7F2), "Coral" to Color(0xFFFF8C79)
         )
-        AlertDialog(onDismissRequest = { showPostBackgroundPicker = false },
-            title = { Text("Choose post background") },
-            text = {
-                LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(backgroundOptions.size) { index ->
-                        val option = backgroundOptions[index]
-                        Column(Modifier.fillMaxWidth().clickable {
-                            postBackgroundColor = if (option.first == "None") null else option.second
-                            showPostBackgroundPicker = false
-                        }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (option.first == "None") MaterialTheme.colorScheme.surfaceVariant else option.second),
-                                contentAlignment = Alignment.Center) {
-                                if (option.first == "None") Text("None")
-                                else Text("Aa", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Dialog(onDismissRequest = { showPostBackgroundPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(48.dp).height(5.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.45f)))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=12.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Text("Style", modifier=Modifier.weight(1f), style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+                        IconButton(onClick={showPostBackgroundPicker=false}) { Icon(Icons.Default.Check, contentDescription="Done", tint=RoyalBlue) }
+                    }
+                    Text("Choose a background", modifier=Modifier.padding(horizontal=20.dp, vertical=6.dp),
+                        style=MaterialTheme.typography.titleSmall)
+                    LazyVerticalGrid(columns=GridCells.Fixed(5), modifier=Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding=PaddingValues(14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp),
+                        verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        items(backgroundOptions.size) { index ->
+                            val option=backgroundOptions[index]
+                            val selected=(option.first=="None" && postBackgroundColor==null) || (option.first!="None" && postBackgroundColor==option.second)
+                            Column(horizontalAlignment=Alignment.CenterHorizontally, modifier=Modifier.clickable {
+                                postBackgroundColor=if(option.first=="None") null else option.second
+                                showPostBackgroundPicker=false
+                            }) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                                    .border(if(selected) 3.dp else 1.dp, if(selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha=.3f), RoundedCornerShape(16.dp))
+                                    .background(if(option.first=="None") MaterialTheme.colorScheme.surfaceVariant else option.second),
+                                    contentAlignment=Alignment.Center) {
+                                    if(option.first=="None") Icon(Icons.Default.Block, contentDescription="No background")
+                                    else Text("Aa", color=if(option.first in listOf("Lavender","Mint","Cream","Sky","Ice","Yellow")) Color(0xFF172033) else Color.White,
+                                        fontWeight=FontWeight.Bold, fontSize=20.sp)
+                                }
+                                Text(option.first, style=MaterialTheme.typography.labelSmall, maxLines=1)
                             }
-                            Text(option.first, style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement=Arrangement.End) {
+                        TextButton(onClick={postBackgroundColor=null;showPostBackgroundPicker=false}) { Text("Remove background") }
+                        TextButton(onClick={showPostBackgroundPicker=false}) { Text("Done") }
+                    }
                 }
-            },
-            confirmButton = { TextButton(onClick = { postBackgroundColor = null; showPostBackgroundPicker = false }) { Text("Remove background") } },
-            dismissButton = { TextButton(onClick = { showPostBackgroundPicker = false }) { Text("Close") } })
+            }
+        }
     }
     if (showGifPicker) {
         Dialog(onDismissRequest = { showGifPicker = false },
