@@ -3202,7 +3202,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
             Spacer(Modifier.height(4.dp))
             if (post.text.isNotBlank()) Text(post.text, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             // Path-backed uploads intentionally store an empty mediaUrl; use storagePath as the media-presence signal.
-            if ((post.mediaUrl.isNotBlank() || post.storagePath.isNotBlank()) && post.mediaType == "image") {
+            if ((post.mediaUrl.isNotBlank() || post.storagePath.isNotBlank()) && (post.mediaType == "image" || post.mediaType == "gif")) {
                 Spacer(Modifier.height(10.dp))
                 if (secureMediaUrl.startsWith("MEDIA_ERROR:")) {
                     Text("Photo could not load: " + secureMediaUrl.removePrefix("MEDIA_ERROR:"),
@@ -3215,7 +3215,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                 } else {
                     AsyncImage(
                         model = secureMediaUrl,
-                        contentDescription = "Open post photo full screen",
+                        contentDescription = if (post.mediaType == "gif") "Animated GIF" else "Open post photo full screen",
                         modifier = Modifier.fillMaxWidth().wrapContentHeight()
                             .clickable { showPhotoViewer = true },
                         contentScale = ContentScale.Fit
@@ -3398,7 +3398,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
         }
     }
     if (showLikesDialog) PostLikesDialog(post, onDismiss = { showLikesDialog = false })
-    if (showPhotoViewer && post.mediaUrl.isNotBlank() && post.mediaType == "image") {
+    if (showPhotoViewer && post.mediaUrl.isNotBlank() && (post.mediaType == "image" || post.mediaType == "gif")) {
         Dialog(
             onDismissRequest = { showPhotoViewer = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -4029,9 +4029,9 @@ fun CreatePostScreen(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { selectedMedia = null; mediaType = ""; selectedPhotoFilter = "Original"; photoBrightness = 0f; photoContrast = 1f; photoSaturation = 1f }) { Text("Remove") }
             }
-            if (mediaType == "image") {
+            if (mediaType == "image" || mediaType == "gif") {
                 AsyncImage(
-                    model = uri, contentDescription = "Full photo preview",
+                    model = uri, contentDescription = if (mediaType == "gif") "Animated GIF preview" else "Full photo preview",
                     modifier = Modifier.fillMaxWidth().wrapContentHeight(),
                     contentScale = ContentScale.Fit,
                     colorFilter = if (selectedPhotoFilter == "Original") null else
