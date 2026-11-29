@@ -5069,6 +5069,7 @@ fun CreatePostScreen(
                 message = "Photo cropped. You can now share it."
             }
         )
+    }
     DisposableEffect(uid) {
         val friendReg = FirebaseFirestore.getInstance().collection("friends").document(uid).collection("list")
             .addSnapshotListener { snap, _ ->
@@ -5320,7 +5321,6 @@ fun CreatePostScreen(
             },
             confirmButton = { TextButton(onClick = { reelLocation = locationDraft.trim(); showLocationPicker = false }) { Text("Save location") } },
             dismissButton = { TextButton(onClick = { showLocationPicker = false }) { Text("Cancel") } })
-    }
     }
 }
 
