@@ -4335,6 +4335,7 @@ fun CreatePostScreen(
                         "mediaType" to mediaType,
                         "postType" to if (mediaType == "video") "reel" else "post",
                         "audience" to if (mediaType == "video") reelAudience.lowercase() else "public",
+"commentAudience" to postCommentAudience.lowercase(), "shareToStory" to reelShareToStory, "shareToGroups" to reelShareToGroups, "aiLabel" to reelAiLabel,
                         "location" to reelLocation.trim(),
                         "feeling" to selectedFeeling,
                         "taggedUsers" to reelTags.split(",").map { it.trim().removePrefix("@") }.filter { it.isNotBlank() },
