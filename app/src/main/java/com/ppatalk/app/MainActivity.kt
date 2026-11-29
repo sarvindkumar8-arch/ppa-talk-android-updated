@@ -3692,6 +3692,10 @@ fun CreatePostScreen(
     var postText by remember { mutableStateOf("") }
     var showPostSettings by remember { mutableStateOf(false) }
     var postCommentAudience by remember { mutableStateOf("Public") }
+    var schedulePost by remember { mutableStateOf(false) }
+    var scheduledDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var scheduledHour by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
+    var scheduledMinute by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.MINUTE)) }
     var postBackgroundColor by remember { mutableStateOf<Color?>(null) }
     var showPostBackgroundPicker by remember { mutableStateOf(false) }
     var postTextBold by remember { mutableStateOf(false) }
@@ -4287,8 +4291,25 @@ fun CreatePostScreen(
                 }
                 Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f)) { Text("Scheduling options", fontWeight = FontWeight.SemiBold); Text("Post now. Scheduling is not available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                    Column(Modifier.weight(1f)) {
+                        Text("Scheduling options", fontWeight = FontWeight.SemiBold)
+                        Text(if (schedulePost) "Scheduled for " + java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault()).format(java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis; set(java.util.Calendar.HOUR_OF_DAY, scheduledHour); set(java.util.Calendar.MINUTE, scheduledMinute) }.time) else "Post now", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = schedulePost, onCheckedChange = { schedulePost = it })
+                }
+                if (schedulePost) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis }
+                            android.app.DatePickerDialog(context, { _, year, month, day ->
+                                cal.set(year, month, day); scheduledDateMillis = cal.timeInMillis
+                            }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                        }) { Text(java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(scheduledDateMillis))) }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                            android.app.TimePickerDialog(context, { _, hour, minute -> scheduledHour = hour; scheduledMinute = minute },
+                                scheduledHour, scheduledMinute, false).show()
+                        }) { Text(String.format(java.util.Locale.getDefault(), "%02d:%02d", scheduledHour, scheduledMinute)) }
+                    }
                 }
                 Row(Modifier.fillMaxWidth().clickable { reelShareToStory = !reelShareToStory }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
@@ -4336,6 +4357,7 @@ fun CreatePostScreen(
                         "postType" to if (mediaType == "video") "reel" else "post",
                         "audience" to if (mediaType == "video") reelAudience.lowercase() else "public",
 "commentAudience" to postCommentAudience.lowercase(), "shareToStory" to reelShareToStory, "shareToGroups" to reelShareToGroups, "aiLabel" to reelAiLabel,
+"status" to if (schedulePost) "scheduled" else "published", "scheduledAt" to if (schedulePost) java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis; set(java.util.Calendar.HOUR_OF_DAY, scheduledHour); set(java.util.Calendar.MINUTE, scheduledMinute); set(java.util.Calendar.SECOND, 0 }.time else null,
                         "location" to reelLocation.trim(),
                         "feeling" to selectedFeeling,
                         "taggedUsers" to reelTags.split(",").map { it.trim().removePrefix("@") }.filter { it.isNotBlank() },
@@ -4345,11 +4367,11 @@ fun CreatePostScreen(
                         "sticker" to reelSticker,
                         "effect" to reelEffect,
                         "originalAudioMuted" to videoMuted,
-                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                     )
                     db.collection("posts").add(post)
                         .addOnSuccessListener {
-                            if (mediaType == "video" && reelShareToStory) {
+                            if (mediaType == "video" && reelShareToStory && !schedulePost) {
                                 val story = hashMapOf(
                                     "uid" to uid, "authorName" to displayName,
                                     "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "", "storagePath" to storagePath, "mediaType" to "video",
@@ -4363,7 +4385,7 @@ fun CreatePostScreen(
                             selectedMedia = null
                             mediaType = ""
                             success = true
-                            message = "Your post was published!"
+                            message = if (schedulePost) "Post scheduled (automatic publishing requires scheduled backend support)." else "Your post was published!"
                             onPublished()
                         }
                         .addOnFailureListener { ex ->
