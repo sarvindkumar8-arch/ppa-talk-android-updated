@@ -5140,6 +5140,24 @@ fun CreatePostScreen(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true,
                         placeholder = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) })
                     LazyColumn {
+                        if (feelingSearch.isNotBlank()) {
+                            item(key = "custom-${feelingTab}-${feelingSearch.trim().lowercase()}") {
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    val customValue = feelingSearch.trim()
+                                    selectedFeeling = (if (feelingTab == "Feelings") "😊 " else "✨ ") +
+                                        customValue + if (feelingTab == "Activities") "…" else ""
+                                    showFeelingPicker = false
+                                }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (feelingTab == "Feelings") "😊" else "✨",
+                                        modifier = Modifier.width(52.dp), style = MaterialTheme.typography.titleLarge)
+                                    Column {
+                                        Text("Use \"${feelingSearch.trim()}\"", fontWeight = FontWeight.SemiBold)
+                                        Text(if (feelingTab == "Activities") "Set a custom activity" else "Set a custom feeling",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                         items(options.filter { it.second.contains(feelingSearch, true) }, key = { it.second }) { option ->
                             Row(Modifier.fillMaxWidth().clickable {
                                 selectedFeeling = option.first + " " + (if (feelingTab == "Feelings") option.second else option.second + "…")
