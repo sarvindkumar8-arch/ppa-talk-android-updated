@@ -1457,7 +1457,19 @@ private fun acceptFriendRequestSafely(
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "")
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "")
+
+private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
+    "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
+    "aurora" -> Brush.linearGradient(listOf(Color(0xFF00C9A7), Color(0xFF247BA0), Color(0xFF6A00F4)))
+    "ocean" -> Brush.linearGradient(listOf(Color(0xFF005BEA), Color(0xFF00C6FB), Color(0xFF00D4A6)))
+    "candy" -> Brush.linearGradient(listOf(Color(0xFFFF4D8D), Color(0xFFB721FF), Color(0xFF21D4FD)))
+    "sunrise" -> Brush.linearGradient(listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD452)))
+    "galaxy" -> Brush.linearGradient(listOf(Color(0xFF090979), Color(0xFF4B1B9B), Color(0xFFB5179E)))
+    "floral" -> Brush.linearGradient(listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB)))
+    else -> null
+}
+
 data class FeedComment(val id: String, val uid: String, val authorName: String, val text: String, val parentId: String, val createdAt: Date?)
 
 private fun observeVisibleContentOwners(
@@ -1536,7 +1548,7 @@ fun ReelsScreen(
                                     FeedPost(doc.id, doc.getString("uid").orEmpty(),
                                         doc.getString("authorName") ?: "PPA Talk user",
                                         doc.getString("text").orEmpty(), doc.getTimestamp("createdAt")?.toDate(),
-                                        doc.getString("mediaUrl").orEmpty(), mediaType, postType, doc.getString("storagePath").orEmpty())
+                                        doc.getString("mediaUrl").orEmpty(), mediaType, postType, doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty())
                                 }
                                 reels = (reels.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -1852,7 +1864,7 @@ fun HomeFeed(
                             doc.getString("authorName") ?: "PPA Talk user",
                             doc.getString("text") ?: "", doc.getTimestamp("createdAt")?.toDate(),
                             doc.getString("mediaUrl") ?: "", doc.getString("mediaType") ?: "",
-                            doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty())
+                            doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty())
                     }
                     posts = (posts.filterNot { it.uid == currentUid } + ownPosts)
                         .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -1890,7 +1902,7 @@ fun HomeFeed(
                                         doc.getString("authorName") ?: "PPA Talk user",
                                         doc.getString("text") ?: "",
                                         doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl") ?: "",
-                                        doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty())
+                                        doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty())
                                 }
                                 posts = (posts.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -3205,7 +3217,16 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                 color = MaterialTheme.colorScheme.primary)
             if (feedNotice.isNotBlank()) Text(feedNotice, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(4.dp))
-            if (post.text.isNotBlank()) Text(post.text, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            if (post.text.isNotBlank()) {
+                if (post.textBackgroundStyle.isNotBlank()) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).aspectRatio(0.8f)
+                        .clip(RoundedCornerShape(16.dp)).background(ppaTextBackgroundBrush(post.textBackgroundStyle) ?: Color.Transparent)
+                        .padding(22.dp), contentAlignment = Alignment.Center) {
+                        Text(post.text, color = Color.White, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                } else Text(post.text, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            }
             // Path-backed uploads intentionally store an empty mediaUrl; use storagePath as the media-presence signal.
             if ((post.mediaUrl.isNotBlank() || post.storagePath.isNotBlank()) && (post.mediaType == "image" || post.mediaType == "gif")) {
                 Spacer(Modifier.height(10.dp))
@@ -3761,6 +3782,7 @@ fun CreatePostScreen(
     var scheduledHour by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
     var scheduledMinute by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.MINUTE)) }
     var postBackgroundColor by remember { mutableStateOf<Color?>(null) }
+    var postBackgroundStyle by remember { mutableStateOf("") }
     var showPostBackgroundPicker by remember { mutableStateOf(false) }
     var postTextBold by remember { mutableStateOf(false) }
     var postTextItalic by remember { mutableStateOf(false) }
@@ -4069,19 +4091,23 @@ fun CreatePostScreen(
             SuggestionChip(onClick = { showLocationPicker = true; locationDraft = reelLocation; message = "" }, label = { Text("⌖  " + (reelLocation.ifBlank { "Location" })) })
             SuggestionChip(onClick = { showFeelingPicker = true; feelingSearch = ""; message = "" }, label = { Text("☺  " + selectedFeeling.ifBlank { "Feeling" }) })
         }
-        OutlinedTextField(
-            value = postText, onValueChange = { postText = it; success = false; message = "" },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(horizontal = 18.dp),
-            placeholder = { Text("What's on your mind?", style = if (postTextSize == "Large") MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, color = if (postBackgroundColor != null) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant) },
-            textStyle = androidx.compose.ui.text.TextStyle(color = if (postBackgroundColor != null) Color.White else MaterialTheme.colorScheme.onSurface,
-                fontWeight = if (postTextBold) FontWeight.Bold else FontWeight.Normal,
-                fontStyle = if (postTextItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
-                fontSize = if (postTextSize == "Large") 26.sp else 18.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-            maxLines = 12, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
-                unfocusedContainerColor = if (postBackgroundColor != null) postBackgroundColor!! else Color.Transparent,
-                focusedContainerColor = if (postBackgroundColor != null) postBackgroundColor!! else Color.Transparent)
-        )
+        Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+            .then(if (postBackgroundStyle.isNotBlank()) Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(18.dp))
+                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Color.Transparent) else Modifier), contentAlignment = Alignment.Center) {
+            OutlinedTextField(
+                value = postText, onValueChange = { postText = it; success = false; message = "" },
+                modifier = if (postBackgroundStyle.isNotBlank()) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxWidth().heightIn(min = 88.dp),
+                placeholder = { Text("What's on your mind?", style = if (postTextSize == "Large") MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, color = if (postBackgroundStyle.isNotBlank() || postBackgroundColor != null) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                textStyle = androidx.compose.ui.text.TextStyle(color = if (postBackgroundStyle.isNotBlank() || postBackgroundColor != null) Color.White else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (postTextBold) FontWeight.Bold else FontWeight.Normal,
+                    fontStyle = if (postTextItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                    fontSize = if (postTextSize == "Large") 26.sp else 18.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                maxLines = 12, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
+                    unfocusedContainerColor = if (postBackgroundStyle.isBlank() && postBackgroundColor != null) postBackgroundColor!! else Color.Transparent,
+                    focusedContainerColor = if (postBackgroundStyle.isBlank() && postBackgroundColor != null) postBackgroundColor!! else Color.Transparent)
+            )
+        }
         if (mediaType == "video" && reelStage == "settings") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -4441,6 +4467,7 @@ fun CreatePostScreen(
 
                         "text" to postText.trim(),
                         "textBackgroundColor" to (postBackgroundColor?.toArgb() ?: 0),
+                        "textBackgroundStyle" to postBackgroundStyle,
                         "textBold" to postTextBold, "textItalic" to postTextItalic, "textSizeStyle" to postTextSize,
                         "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
                         "storagePath" to storagePath,
@@ -5203,6 +5230,7 @@ fun CreatePostScreen(
                         val option=backgroundOptions[index]
                         val selected=(option.first=="None" && postBackgroundColor==null) || (option.first!="None" && postBackgroundColor==option.second)
                         Column(horizontalAlignment=Alignment.CenterHorizontally, modifier=Modifier.clickable {
+                            postBackgroundStyle = ""
                             postBackgroundColor=if(option.first=="None") null else option.second
                         }) {
                             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
@@ -5216,8 +5244,28 @@ fun CreatePostScreen(
                         }
                     }
                 }
+                Text("Facebook-style gradients", modifier = Modifier.padding(start = 16.dp, top = 10.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                val gradientStyles = listOf(
+                    "sunset" to listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)),
+                    "aurora" to listOf(Color(0xFF00C9A7), Color(0xFF247BA0), Color(0xFF6A00F4)),
+                    "ocean" to listOf(Color(0xFF005BEA), Color(0xFF00C6FB), Color(0xFF00D4A6)),
+                    "candy" to listOf(Color(0xFFFF4D8D), Color(0xFFB721FF), Color(0xFF21D4FD)),
+                    "sunrise" to listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD452)),
+                    "galaxy" to listOf(Color(0xFF090979), Color(0xFF4B1B9B), Color(0xFFB5179E)),
+                    "floral" to listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB))
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    gradientStyles.forEach { (style, colors) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp).clickable { postBackgroundStyle = style; postBackgroundColor = null }) {
+                            Box(Modifier.size(68.dp).clip(RoundedCornerShape(14.dp))
+                                .border(if (postBackgroundStyle == style) 3.dp else 1.dp, if (postBackgroundStyle == style) RoyalBlue else MaterialTheme.colorScheme.outline.copy(alpha = .25f), RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) { Text("Aa", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+                            Text(style.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=8.dp), horizontalArrangement=Arrangement.SpaceBetween) {
-                    TextButton(onClick={postBackgroundColor=null}) { Text("Remove background") }
+                    TextButton(onClick={postBackgroundColor=null; postBackgroundStyle=""}) { Text("Remove background") }
                     TextButton(onClick={showPostBackgroundPicker=false}) { Text("Done") }
                 }
             }
