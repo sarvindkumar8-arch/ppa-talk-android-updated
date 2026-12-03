@@ -1467,6 +1467,13 @@ private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunrise" -> Brush.linearGradient(listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD452)))
     "galaxy" -> Brush.linearGradient(listOf(Color(0xFF090979), Color(0xFF4B1B9B), Color(0xFFB5179E)))
     "floral" -> Brush.linearGradient(listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB)))
+    "midnight" -> Brush.linearGradient(listOf(Color(0xFF141E30), Color(0xFF243B55), Color(0xFF4568DC)))
+    "emerald" -> Brush.linearGradient(listOf(Color(0xFF134E5E), Color(0xFF2E8B72), Color(0xFF71B280)))
+    "rose" -> Brush.linearGradient(listOf(Color(0xFF8E2DE2), Color(0xFFE94057), Color(0xFFFFA6C1)))
+    "sapphire" -> Brush.linearGradient(listOf(Color(0xFF0F2027), Color(0xFF203A73), Color(0xFF2C77B8)))
+    "fire" -> Brush.linearGradient(listOf(Color(0xFF8A0000), Color(0xFFFF512F), Color(0xFFF09819)))
+    "lavender" -> Brush.linearGradient(listOf(Color(0xFF654EA3), Color(0xFF9B8AC4), Color(0xFFEAAFC8)))
+    "graphite" -> Brush.linearGradient(listOf(Color(0xFF232526), Color(0xFF414345), Color(0xFF606C88)))
     else -> null
 }
 
@@ -5270,7 +5277,14 @@ fun CreatePostScreen(
                     "candy" to listOf(Color(0xFFFF4D8D), Color(0xFFB721FF), Color(0xFF21D4FD)),
                     "sunrise" to listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD452)),
                     "galaxy" to listOf(Color(0xFF090979), Color(0xFF4B1B9B), Color(0xFFB5179E)),
-                    "floral" to listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB))
+                    "floral" to listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB)),
+                    "midnight" to listOf(Color(0xFF141E30), Color(0xFF243B55), Color(0xFF4568DC)),
+                    "emerald" to listOf(Color(0xFF134E5E), Color(0xFF2E8B72), Color(0xFF71B280)),
+                    "rose" to listOf(Color(0xFF8E2DE2), Color(0xFFE94057), Color(0xFFFFA6C1)),
+                    "sapphire" to listOf(Color(0xFF0F2027), Color(0xFF203A73), Color(0xFF2C77B8)),
+                    "fire" to listOf(Color(0xFF8A0000), Color(0xFFFF512F), Color(0xFFF09819)),
+                    "lavender" to listOf(Color(0xFF654EA3), Color(0xFF9B8AC4), Color(0xFFEAAFC8)),
+                    "graphite" to listOf(Color(0xFF232526), Color(0xFF414345), Color(0xFF606C88))
                 )
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     gradientStyles.forEach { (style, colors) ->
