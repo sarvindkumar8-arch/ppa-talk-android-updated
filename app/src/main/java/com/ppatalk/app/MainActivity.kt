@@ -5228,77 +5228,77 @@ fun CreatePostScreen(
         LiveCameraPreviewScreen(onClose = { showLiveCamera = false })
     }
     if (showPostBackgroundPicker) {
-        val backgroundOptions = listOf(
-            "None" to Color.Transparent, "Midnight" to Color(0xFF0D1B2A), "Galaxy" to Color(0xFF142B4A),
-            "Ocean" to Color(0xFF2878C8), "Blue" to Color(0xFF1877F2), "Electric" to Color(0xFF244BFF),
-            "Purple" to Color(0xFF7B2CBF), "Violet" to Color(0xFF8E24AA), "Pink" to Color(0xFFE84393),
-            "Rose" to Color(0xFFB84A6A), "Red" to Color(0xFFE53935), "Coral" to Color(0xFFFF8C79),
-            "Orange" to Color(0xFFFF9800), "Sunset" to Color(0xFFFF7043), "Yellow" to Color(0xFFFFC107),
-            "Lime" to Color(0xFFB2FF59), "Green" to Color(0xFF2E7D32), "Teal" to Color(0xFF00897B),
-            "Cyan" to Color(0xFF0097A7), "Ice" to Color(0xFFB8D9F5), "Sky" to Color(0xFF9FD7F2),
-            "Lavender" to Color(0xFFD5C9FA), "Mint" to Color(0xFFB9E7D5), "Cream" to Color(0xFFFFF1DF),
-            "Cloud" to Color(0xFFECEFF4), "Slate" to Color(0xFF607D8B)
+        val styleOptions = listOf(
+            "sunset" to listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)),
+            "aurora" to listOf(Color(0xFF00C9A7), Color(0xFF247BA0), Color(0xFF6A00F4)),
+            "ocean" to listOf(Color(0xFF005BEA), Color(0xFF00C6FB), Color(0xFF00D4A6)),
+            "candy" to listOf(Color(0xFFFF4D8D), Color(0xFFB721FF), Color(0xFF21D4FD)),
+            "sunrise" to listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD452)),
+            "galaxy" to listOf(Color(0xFF090979), Color(0xFF4B1B9B), Color(0xFFB5179E)),
+            "floral" to listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB)),
+            "midnight" to listOf(Color(0xFF141E30), Color(0xFF243B55), Color(0xFF4568DC)),
+            "emerald" to listOf(Color(0xFF134E5E), Color(0xFF2E8B72), Color(0xFF71B280)),
+            "rose" to listOf(Color(0xFF8E2DE2), Color(0xFFE94057), Color(0xFFFFA6C1)),
+            "sapphire" to listOf(Color(0xFF0F2027), Color(0xFF203A73), Color(0xFF2C77B8)),
+            "fire" to listOf(Color(0xFF8A0000), Color(0xFFFF512F), Color(0xFFF09819)),
+            "lavender" to listOf(Color(0xFF654EA3), Color(0xFF9B8AC4), Color(0xFFEAAFC8)),
+            "graphite" to listOf(Color(0xFF232526), Color(0xFF414345), Color(0xFF606C88)),
+            "cotton-candy" to listOf(Color(0xFFFFC3A0), Color(0xFFFFAFBD), Color(0xFFC2E9FB)),
+            "peach" to listOf(Color(0xFFFFD3A5), Color(0xFFFFAAA6), Color(0xFFFFE6B8)),
+            "mint-dream" to listOf(Color(0xFFB7F8DB), Color(0xFF50A7C2), Color(0xFFB7F8DB)),
+            "blue-haze" to listOf(Color(0xFF89F7FE), Color(0xFF66A6FF), Color(0xFFB8C6DB)),
+            "berry" to listOf(Color(0xFF7F00FF), Color(0xFFE100FF), Color(0xFFFF6A88)),
+            "coral" to listOf(Color(0xFFFF9966), Color(0xFFFF5E62), Color(0xFFFFC371)),
+            "rainbow" to listOf(Color(0xFFFF5F6D), Color(0xFFFFC371), Color(0xFF47CFB5), Color(0xFF5B86E5)),
+            "ice-crystal" to listOf(Color(0xFFE0F7FA), Color(0xFF80DEEA), Color(0xFFB39DDB)),
+            "violet-sky" to listOf(Color(0xFF654EA3), Color(0xFFDA98B8), Color(0xFF5B86E5)),
+            "golden-hour" to listOf(Color(0xFFF6D365), Color(0xFFFDA085), Color(0xFFFFC371)),
+            "deep-sea" to listOf(Color(0xFF000428), Color(0xFF004E92), Color(0xFF00B4D8)),
+            "soft-blush" to listOf(Color(0xFFFBC2EB), Color(0xFFA6C1EE), Color(0xFFFAD0C4)),
+            "neon-pop" to listOf(Color(0xFFFC00FF), Color(0xFF00DBDE), Color(0xFFFFD200)),
+            "forest" to listOf(Color(0xFF134E5E), Color(0xFF71B280), Color(0xFF0B3D2E)),
+            "smoke" to listOf(Color(0xFF232526), Color(0xFF8E9EAB), Color(0xFFEEF2F3)),
+            "dream" to listOf(Color(0xFFA1C4FD), Color(0xFFC2E9FB), Color(0xFFFBC2EB))
         )
         ModalBottomSheet(onDismissRequest = { showPostBackgroundPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().heightIn(min=360.dp, max=520.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=18.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
-                    Text("Style", modifier=Modifier.weight(1f), style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold,
-                        textAlign= androidx.compose.ui.text.style.TextAlign.Center)
-                    IconButton(onClick={showPostBackgroundPicker=false}) { Icon(Icons.Default.Check, contentDescription="Done", tint=RoyalBlue) }
-                }
-                LazyVerticalGrid(columns=GridCells.Fixed(5), modifier=Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding=PaddingValues(12.dp), horizontalArrangement=Arrangement.spacedBy(8.dp),
-                    verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    items(backgroundOptions.size) { index ->
-                        val option=backgroundOptions[index]
-                        val selected=(option.first=="None" && postBackgroundColor==null) || (option.first!="None" && postBackgroundColor==option.second)
-                        Column(horizontalAlignment=Alignment.CenterHorizontally, modifier=Modifier.clickable {
-                            postBackgroundStyle = ""
-                            postBackgroundColor=if(option.first=="None") null else option.second
-                        }) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                                .border(if(selected) 3.dp else 1.dp, if(selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha=.25f), RoundedCornerShape(16.dp))
-                                .background(if(option.first=="None") MaterialTheme.colorScheme.surfaceVariant else option.second),
-                                contentAlignment=Alignment.Center) {
-                                if(option.first=="None") Icon(Icons.Default.Block, contentDescription="No background")
-                                else Text("Aa", color=if(option.first in listOf("Lavender","Mint","Cream","Sky","Ice","Yellow")) Color(0xFF172033) else Color.White,
-                                    fontWeight=FontWeight.Bold, fontSize=20.sp)
-                            }
-                        }
+            Column(Modifier.fillMaxWidth().heightIn(min = 360.dp, max = 560.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(48.dp))
+                    Text("Style", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    IconButton(onClick = { showPostBackgroundPicker = false }) {
+                        Icon(Icons.Default.Check, contentDescription = "Done", tint = Color.Black)
                     }
                 }
-                Text("Facebook-style gradients", modifier = Modifier.padding(start = 16.dp, top = 10.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                val gradientStyles = listOf(
-                    "sunset" to listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)),
-                    "aurora" to listOf(Color(0xFF00C9A7), Color(0xFF247BA0), Color(0xFF6A00F4)),
-                    "ocean" to listOf(Color(0xFF005BEA), Color(0xFF00C6FB), Color(0xFF00D4A6)),
-                    "candy" to listOf(Color(0xFFFF4D8D), Color(0xFFB721FF), Color(0xFF21D4FD)),
-                    "sunrise" to listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD452)),
-                    "galaxy" to listOf(Color(0xFF090979), Color(0xFF4B1B9B), Color(0xFFB5179E)),
-                    "floral" to listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB)),
-                    "midnight" to listOf(Color(0xFF141E30), Color(0xFF243B55), Color(0xFF4568DC)),
-                    "emerald" to listOf(Color(0xFF134E5E), Color(0xFF2E8B72), Color(0xFF71B280)),
-                    "rose" to listOf(Color(0xFF8E2DE2), Color(0xFFE94057), Color(0xFFFFA6C1)),
-                    "sapphire" to listOf(Color(0xFF0F2027), Color(0xFF203A73), Color(0xFF2C77B8)),
-                    "fire" to listOf(Color(0xFF8A0000), Color(0xFFFF512F), Color(0xFFF09819)),
-                    "lavender" to listOf(Color(0xFF654EA3), Color(0xFF9B8AC4), Color(0xFFEAAFC8)),
-                    "graphite" to listOf(Color(0xFF232526), Color(0xFF414345), Color(0xFF606C88))
-                )
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    gradientStyles.forEach { (style, colors) ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp).clickable { postBackgroundStyle = style; postBackgroundColor = null }) {
-                            Box(Modifier.size(68.dp).clip(RoundedCornerShape(14.dp))
-                                .border(if (postBackgroundStyle == style) 3.dp else 1.dp, if (postBackgroundStyle == style) RoyalBlue else MaterialTheme.colorScheme.outline.copy(alpha = .25f), RoundedCornerShape(14.dp))
-                                .background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) { Text("Aa", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
-                            Text(style.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                LazyVerticalGrid(columns = GridCells.Fixed(5), modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item(key = "no-background") {
+                        val selected = postBackgroundStyle.isBlank() && postBackgroundColor == null
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .25f), RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { postBackgroundStyle = ""; postBackgroundColor = null },
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Block, contentDescription = "No background", tint = Color.Black,
+                                modifier = Modifier.size(30.dp))
                         }
                     }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=8.dp), horizontalArrangement=Arrangement.SpaceBetween) {
-                    TextButton(onClick={postBackgroundColor=null; postBackgroundStyle=""}) { Text("Remove background") }
-                    TextButton(onClick={showPostBackgroundPicker=false}) { Text("Done") }
+                    items(styleOptions.size, key = { styleOptions[it].first }) { index ->
+                        val (style, colors) = styleOptions[index]
+                        val selected = postBackgroundStyle == style
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .18f), RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(colors))
+                            .clickable { postBackgroundStyle = style; postBackgroundColor = null },
+                            contentAlignment = Alignment.Center) {
+                            if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
+                                tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
                 }
             }
         }
