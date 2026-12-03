@@ -3220,7 +3220,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
             if (post.text.isNotBlank()) {
                 if (post.textBackgroundStyle.isNotBlank()) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).aspectRatio(0.8f)
-                        .clip(RoundedCornerShape(16.dp)).background(ppaTextBackgroundBrush(post.textBackgroundStyle) ?: Color.Transparent)
+                        .clip(RoundedCornerShape(16.dp)).background(ppaTextBackgroundBrush(post.textBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
                         .padding(22.dp), contentAlignment = Alignment.Center) {
                         Text(post.text, color = Color.White, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -4093,7 +4093,7 @@ fun CreatePostScreen(
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)
             .then(if (postBackgroundStyle.isNotBlank()) Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(18.dp))
-                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Color.Transparent) else Modifier), contentAlignment = Alignment.Center) {
+                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))) else Modifier), contentAlignment = Alignment.Center) {
             OutlinedTextField(
                 value = postText, onValueChange = { postText = it; success = false; message = "" },
                 modifier = if (postBackgroundStyle.isNotBlank()) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxWidth().heightIn(min = 88.dp),
