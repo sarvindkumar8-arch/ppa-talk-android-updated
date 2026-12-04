@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -4174,7 +4175,8 @@ fun CreatePostScreen(
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)
             .then(if (postBackgroundStyle.isNotBlank()) Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(18.dp))
-                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))\n                .ppaStyleTexture(postBackgroundStyle) else Modifier), contentAlignment = Alignment.Center) {
+                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                .ppaStyleTexture(postBackgroundStyle) else Modifier), contentAlignment = Alignment.Center) {
             OutlinedTextField(
                 value = postText, onValueChange = { postText = it; success = false; message = "" },
                 modifier = if (postBackgroundStyle.isNotBlank()) Modifier.fillMaxWidth().heightIn(min = 88.dp).wrapContentHeight().padding(16.dp) else Modifier.fillMaxWidth().heightIn(min = 88.dp),
