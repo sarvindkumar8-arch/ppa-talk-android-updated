@@ -1474,8 +1474,82 @@ private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "fire" -> Brush.linearGradient(listOf(Color(0xFF8A0000), Color(0xFFFF512F), Color(0xFFF09819)))
     "lavender" -> Brush.linearGradient(listOf(Color(0xFF654EA3), Color(0xFF9B8AC4), Color(0xFFEAAFC8)))
     "graphite" -> Brush.linearGradient(listOf(Color(0xFF232526), Color(0xFF414345), Color(0xFF606C88)))
+    "birthday" -> Brush.linearGradient(listOf(Color(0xFFF7B6CF), Color(0xFFFFE1D6), Color(0xFFE9C7F5)))
+    "candlelight" -> Brush.linearGradient(listOf(Color(0xFF17131D), Color(0xFF50352D), Color(0xFFB87842)))
+    "petals" -> Brush.linearGradient(listOf(Color(0xFFE7F0EC), Color(0xFFD4E2DC), Color(0xFFF2D7E4)))
+    "sunset-pier" -> Brush.linearGradient(listOf(Color(0xFF542D58), Color(0xFFEF806F), Color(0xFFFFC69C)))
+    "pastel-pop" -> Brush.linearGradient(listOf(Color(0xFFFFB6D9), Color(0xFFB9E8FF), Color(0xFFFFE6A8)))
+    "silk-rose" -> Brush.linearGradient(listOf(Color(0xFF7F294B), Color(0xFFD77B9B), Color(0xFFFFD1D8)))
+    "night-sky" -> Brush.linearGradient(listOf(Color(0xFF07152E), Color(0xFF152E55), Color(0xFF5A548C)))
+    "cloud-nine" -> Brush.linearGradient(listOf(Color(0xFFB8D9EA), Color(0xFFE7EAF2), Color(0xFFFFDCE8)))
+    "confetti" -> Brush.linearGradient(listOf(Color(0xFFFFC04D), Color(0xFFFFA64D), Color(0xFFFFD98A)))
+    "heart-bokeh" -> Brush.linearGradient(listOf(Color(0xFFFFA6B8), Color(0xFFFFD1D8), Color(0xFFFF789A)))
+    "watercolor" -> Brush.linearGradient(listOf(Color(0xFFB6DDEB), Color(0xFFE7C7DF), Color(0xFFFFE0B5)))
+    "ice-crystal" -> Brush.linearGradient(listOf(Color(0xFFE0F7FA), Color(0xFF80DEEA), Color(0xFFB39DDB)))
+    "violet-sky" -> Brush.linearGradient(listOf(Color(0xFF654EA3), Color(0xFFDA98B8), Color(0xFF5B86E5)))
+    "golden-hour" -> Brush.linearGradient(listOf(Color(0xFFF6D365), Color(0xFFFDA085), Color(0xFFFFC371)))
+    "deep-sea" -> Brush.linearGradient(listOf(Color(0xFF000428), Color(0xFF004E92), Color(0xFF00B4D8)))
+    "soft-blush" -> Brush.linearGradient(listOf(Color(0xFFFBC2EB), Color(0xFFA6C1EE), Color(0xFFFAD0C4)))
+    "neon-pop" -> Brush.linearGradient(listOf(Color(0xFFFC00FF), Color(0xFF00DBDE), Color(0xFFFFD200)))
+    "forest" -> Brush.linearGradient(listOf(Color(0xFF134E5E), Color(0xFF71B280), Color(0xFF0B3D2E)))
+    "smoke" -> Brush.linearGradient(listOf(Color(0xFF232526), Color(0xFF8E9EAB), Color(0xFFEEF2F3)))
+    "dream" -> Brush.linearGradient(listOf(Color(0xFFA1C4FD), Color(0xFFC2E9FB), Color(0xFFFBC2EB)))
     else -> null
 }
+
+private fun Modifier.ppaStyleTexture(style: String): Modifier = this.then(
+    androidx.compose.ui.draw.drawWithContent {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        when (style) {
+            "confetti", "birthday" -> {
+                val colors = listOf(Color(0xFFFF4D6D), Color(0xFF3A86FF), Color(0xFFFFBE0B), Color(0xFF8338EC), Color(0xFF06D6A0))
+                repeat(44) { i ->
+                    val x = ((i * 73) % 997) / 997f * w
+                    val y = ((i * 137 + 41) % 991) / 991f * h
+                    val c = colors[i % colors.size].copy(alpha = if (style == "birthday") .58f else .72f)
+                    if (i % 3 == 0) drawCircle(c, radius = w * .012f, center = androidx.compose.ui.geometry.Offset(x, y))
+                    else drawLine(c, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x + w * .025f, y + h * .012f), strokeWidth = w * .009f)
+                }
+            }
+            "heart-bokeh", "cloud-nine" -> {
+                repeat(18) { i ->
+                    val x = ((i * 151 + 29) % 997) / 997f * w
+                    val y = ((i * 83 + 17) % 991) / 991f * h
+                    drawCircle(Color.White.copy(alpha = if (style == "heart-bokeh") .18f else .28f),
+                        radius = w * (.035f + (i % 4) * .012f), center = androidx.compose.ui.geometry.Offset(x, y))
+                }
+            }
+            "petals", "floral" -> {
+                val petal = Color(0xFFFFF7FB).copy(alpha = .52f)
+                listOf(androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(w, 0f),
+                    androidx.compose.ui.geometry.Offset(0f, h), androidx.compose.ui.geometry.Offset(w, h)).forEach { corner ->
+                    repeat(7) { i ->
+                        drawCircle(petal.copy(alpha = .22f + i * .035f), radius = w * (.025f + i * .006f),
+                            center = androidx.compose.ui.geometry.Offset(corner.x + (if (corner.x == 0f) 1 else -1) * i * w * .025f,
+                                corner.y + (if (corner.y == 0f) 1 else -1) * i * h * .025f))
+                    }
+                }
+            }
+            "silk-rose", "sunset-pier", "watercolor" -> {
+                repeat(9) { i ->
+                    val y = h * (i / 8f)
+                    drawLine(Color.White.copy(alpha = .07f), androidx.compose.ui.geometry.Offset(0f, y),
+                        androidx.compose.ui.geometry.Offset(w, y + h * .10f), strokeWidth = h * .018f)
+                }
+            }
+            "candlelight", "night-sky" -> {
+                repeat(26) { i ->
+                    val x = ((i * 127 + 31) % 997) / 997f * w
+                    val y = ((i * 197 + 13) % 991) / 991f * h
+                    drawCircle(Color(0xFFFFE5A3).copy(alpha = .65f), radius = w * (if (i % 5 == 0) .009f else .0035f),
+                        center = androidx.compose.ui.geometry.Offset(x, y))
+                }
+            }
+        }
+    }
+)
 
 data class FeedComment(val id: String, val uid: String, val authorName: String, val text: String, val parentId: String, val createdAt: Date?)
 
@@ -4100,7 +4174,7 @@ fun CreatePostScreen(
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)
             .then(if (postBackgroundStyle.isNotBlank()) Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(18.dp))
-                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))) else Modifier), contentAlignment = Alignment.Center) {
+                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))\n                .ppaStyleTexture(postBackgroundStyle) else Modifier), contentAlignment = Alignment.Center) {
             OutlinedTextField(
                 value = postText, onValueChange = { postText = it; success = false; message = "" },
                 modifier = if (postBackgroundStyle.isNotBlank()) Modifier.fillMaxWidth().heightIn(min = 88.dp).wrapContentHeight().padding(16.dp) else Modifier.fillMaxWidth().heightIn(min = 88.dp),
@@ -5258,7 +5332,18 @@ fun CreatePostScreen(
             "neon-pop" to listOf(Color(0xFFFC00FF), Color(0xFF00DBDE), Color(0xFFFFD200)),
             "forest" to listOf(Color(0xFF134E5E), Color(0xFF71B280), Color(0xFF0B3D2E)),
             "smoke" to listOf(Color(0xFF232526), Color(0xFF8E9EAB), Color(0xFFEEF2F3)),
-            "dream" to listOf(Color(0xFFA1C4FD), Color(0xFFC2E9FB), Color(0xFFFBC2EB))
+            "dream" to listOf(Color(0xFFA1C4FD), Color(0xFFC2E9FB), Color(0xFFFBC2EB)),
+            "birthday" to listOf(Color(0xFFF7B6CF), Color(0xFFFFE1D6), Color(0xFFE9C7F5)),
+            "candlelight" to listOf(Color(0xFF17131D), Color(0xFF50352D), Color(0xFFB87842)),
+            "petals" to listOf(Color(0xFFE7F0EC), Color(0xFFD4E2DC), Color(0xFFF2D7E4)),
+            "sunset-pier" to listOf(Color(0xFF542D58), Color(0xFFEF806F), Color(0xFFFFC69C)),
+            "pastel-pop" to listOf(Color(0xFFFFB6D9), Color(0xFFB9E8FF), Color(0xFFFFE6A8)),
+            "silk-rose" to listOf(Color(0xFF7F294B), Color(0xFFD77B9B), Color(0xFFFFD1D8)),
+            "night-sky" to listOf(Color(0xFF07152E), Color(0xFF152E55), Color(0xFF5A548C)),
+            "cloud-nine" to listOf(Color(0xFFB8D9EA), Color(0xFFE7EAF2), Color(0xFFFFDCE8)),
+            "confetti" to listOf(Color(0xFFFFC04D), Color(0xFFFFA64D), Color(0xFFFFD98A)),
+            "heart-bokeh" to listOf(Color(0xFFFFA6B8), Color(0xFFFFD1D8), Color(0xFFFF789A)),
+            "watercolor" to listOf(Color(0xFFB6DDEB), Color(0xFFE7C7DF), Color(0xFFFFE0B5))
         )
         ModalBottomSheet(onDismissRequest = { showPostBackgroundPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
