@@ -288,6 +288,27 @@ fun PPATalkApp() {
     val preferences = remember { context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE) }
     var isDarkMode by remember { mutableStateOf(preferences.getBoolean("dark_mode", false)) }
     val auth = remember { FirebaseAuth.getInstance() }
+    // Clear the Google Sign-In app session on logout so the next sign-in opens
+    // Google's account chooser instead of silently reusing the last Gmail account.
+    val googleSignInClient = remember(context) {
+        val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+            .requestIdToken(context.getString(R.string.default_web_client_id))
+            .build()
+        GoogleSignIn.getClient(context, options)
+    }
+    val signOutAccount: () -> Unit = {
+        val isGoogleUser = auth.currentUser?.providerData?.any { it.providerId == "google.com" } == true
+        if (isGoogleUser) {
+            googleSignInClient.signOut().addOnCompleteListener {
+                auth.signOut()
+                user = null
+            }
+        } else {
+            auth.signOut()
+            user = null
+        }
+    }
     var user by remember {
         mutableStateOf(auth.currentUser?.takeIf {
             it.phoneNumber != null || it.providerData.any { provider -> provider.providerId == "phone" } || it.isEmailVerified
@@ -356,10 +377,7 @@ fun PPATalkApp() {
                         googleProfileNeedsSetup = false
                         user = FirebaseAuth.getInstance().currentUser
                     },
-                    onSignOut = {
-                        FirebaseAuth.getInstance().signOut()
-                        user = null
-                    }
+                    onSignOut = { signOutAccount() }
                 )
             } else {
                 MainSocialApp(
