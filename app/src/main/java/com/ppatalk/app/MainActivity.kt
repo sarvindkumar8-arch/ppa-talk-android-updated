@@ -13,6 +13,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1498,56 +1500,23 @@ private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     else -> null
 }
 
-private fun Modifier.ppaStyleTexture(style: String): Modifier = this.drawWithContent {
-        drawContent()
-        val w = size.width
-        val h = size.height
-        when (style) {
-            "confetti", "birthday" -> {
-                val colors = listOf(Color(0xFFFF4D6D), Color(0xFF3A86FF), Color(0xFFFFBE0B), Color(0xFF8338EC), Color(0xFF06D6A0))
-                repeat(44) { i ->
-                    val x = ((i * 73) % 997) / 997f * w
-                    val y = ((i * 137 + 41) % 991) / 991f * h
-                    val c = colors[i % colors.size].copy(alpha = if (style == "birthday") .58f else .72f)
-                    if (i % 3 == 0) drawCircle(c, radius = w * .012f, center = androidx.compose.ui.geometry.Offset(x, y))
-                    else drawLine(c, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(x + w * .025f, y + h * .012f), strokeWidth = w * .009f)
-                }
-            }
-            "heart-bokeh", "cloud-nine" -> {
-                repeat(18) { i ->
-                    val x = ((i * 151 + 29) % 997) / 997f * w
-                    val y = ((i * 83 + 17) % 991) / 991f * h
-                    drawCircle(Color.White.copy(alpha = if (style == "heart-bokeh") .18f else .28f),
-                        radius = w * (.035f + (i % 4) * .012f), center = androidx.compose.ui.geometry.Offset(x, y))
-                }
-            }
-            "petals", "floral" -> {
-                val petal = Color(0xFFFFF7FB).copy(alpha = .52f)
-                listOf(androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(w, 0f),
-                    androidx.compose.ui.geometry.Offset(0f, h), androidx.compose.ui.geometry.Offset(w, h)).forEach { corner ->
-                    repeat(7) { i ->
-                        drawCircle(petal.copy(alpha = .22f + i * .035f), radius = w * (.025f + i * .006f),
-                            center = androidx.compose.ui.geometry.Offset(corner.x + (if (corner.x == 0f) 1 else -1) * i * w * .025f,
-                                corner.y + (if (corner.y == 0f) 1 else -1) * i * h * .025f))
-                    }
-                }
-            }
-            "silk-rose", "sunset-pier", "watercolor" -> {
-                repeat(9) { i ->
-                    val y = h * (i / 8f)
-                    drawLine(Color.White.copy(alpha = .07f), androidx.compose.ui.geometry.Offset(0f, y),
-                        androidx.compose.ui.geometry.Offset(w, y + h * .10f), strokeWidth = h * .018f)
-                }
-            }
-            "candlelight", "night-sky" -> {
-                repeat(26) { i ->
-                    val x = ((i * 127 + 31) % 997) / 997f * w
-                    val y = ((i * 197 + 13) % 991) / 991f * h
-                    drawCircle(Color(0xFFFFE5A3).copy(alpha = .65f), radius = w * (if (i % 5 == 0) .009f else .0035f),
-                        center = androidx.compose.ui.geometry.Offset(x, y))
-                }
-            }
-        }
+@Composable
+private fun PpaStyleTileBackground(style: String, modifier: Modifier = Modifier) {
+    val image = remember { androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.ppa_style_backgrounds) }
+    val index = when (style) {
+        "birthday-photo" -> 0; "candle-photo" -> 1; "petals-photo" -> 2; "flower-mist" -> 3; "sunset-pier-photo" -> 4
+        "pastel-shapes" -> 5; "silk-blue" -> 6; "watercolor-paper" -> 7; "silk-rose-photo" -> 8; "night-dunes" -> 9
+        "floral-marble" -> 10; "clouds" -> 11; "wave-coral" -> 12; "lime-wave" -> 13; "golden-leaf" -> 14
+        "lavender-flower" -> 15; "mint-texture" -> 16; "confetti-photo" -> 17; "bokeh-photo" -> 18; "pastel-rainbow" -> 19
+        else -> 5
+    }
+    Canvas(modifier) {
+        val cellWidth = image.width / 5
+        val cellHeight = image.height / 4
+        drawImage(image, srcOffset = androidx.compose.ui.unit.IntOffset((index % 5) * cellWidth, (index / 5) * cellHeight),
+            srcSize = androidx.compose.ui.unit.IntSize(cellWidth, cellHeight),
+            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+    }
 }
 
 data class FeedComment(val id: String, val uid: String, val authorName: String, val text: String, val parentId: String, val createdAt: Date?)
@@ -3300,8 +3269,8 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
             if (post.text.isNotBlank()) {
                 if (post.textBackgroundStyle.isNotBlank()) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).aspectRatio(0.8f)
-                        .clip(RoundedCornerShape(16.dp)).background(ppaTextBackgroundBrush(post.textBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
-                        .padding(22.dp), contentAlignment = Alignment.Center) {
+                        .clip(RoundedCornerShape(16.dp)).padding(22.dp), contentAlignment = Alignment.Center) {
+                        PpaStyleTileBackground(post.textBackgroundStyle, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
                         Text(post.text, color = Color.White, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     }
@@ -4172,9 +4141,8 @@ fun CreatePostScreen(
             SuggestionChip(onClick = { showFeelingPicker = true; feelingSearch = ""; message = "" }, label = { Text("☺  " + selectedFeeling.ifBlank { "Feeling" }) })
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)
-            .then(if (postBackgroundStyle.isNotBlank()) Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(18.dp))
-                .background(ppaTextBackgroundBrush(postBackgroundStyle) ?: Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
-                .ppaStyleTexture(postBackgroundStyle) else Modifier), contentAlignment = Alignment.Center) {
+            .then(if (postBackgroundStyle.isNotBlank()) Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(18.dp)) else Modifier), contentAlignment = Alignment.Center) {
+            if (postBackgroundStyle.isNotBlank()) PpaStyleTileBackground(postBackgroundStyle, Modifier.matchParentSize().clip(RoundedCornerShape(18.dp)))
             OutlinedTextField(
                 value = postText, onValueChange = { postText = it; success = false; message = "" },
                 modifier = if (postBackgroundStyle.isNotBlank()) Modifier.fillMaxWidth().heightIn(min = 88.dp).wrapContentHeight().padding(16.dp) else Modifier.fillMaxWidth().heightIn(min = 88.dp),
@@ -5303,47 +5271,16 @@ fun CreatePostScreen(
     }
     if (showPostBackgroundPicker) {
         val styleOptions = listOf(
-            "sunset" to listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)),
-            "aurora" to listOf(Color(0xFF00C9A7), Color(0xFF247BA0), Color(0xFF6A00F4)),
-            "ocean" to listOf(Color(0xFF005BEA), Color(0xFF00C6FB), Color(0xFF00D4A6)),
-            "candy" to listOf(Color(0xFFFF4D8D), Color(0xFFB721FF), Color(0xFF21D4FD)),
-            "sunrise" to listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD452)),
-            "galaxy" to listOf(Color(0xFF090979), Color(0xFF4B1B9B), Color(0xFFB5179E)),
-            "floral" to listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB)),
-            "midnight" to listOf(Color(0xFF141E30), Color(0xFF243B55), Color(0xFF4568DC)),
-            "emerald" to listOf(Color(0xFF134E5E), Color(0xFF2E8B72), Color(0xFF71B280)),
-            "rose" to listOf(Color(0xFF8E2DE2), Color(0xFFE94057), Color(0xFFFFA6C1)),
-            "sapphire" to listOf(Color(0xFF0F2027), Color(0xFF203A73), Color(0xFF2C77B8)),
-            "fire" to listOf(Color(0xFF8A0000), Color(0xFFFF512F), Color(0xFFF09819)),
-            "lavender" to listOf(Color(0xFF654EA3), Color(0xFF9B8AC4), Color(0xFFEAAFC8)),
-            "graphite" to listOf(Color(0xFF232526), Color(0xFF414345), Color(0xFF606C88)),
-            "cotton-candy" to listOf(Color(0xFFFFC3A0), Color(0xFFFFAFBD), Color(0xFFC2E9FB)),
-            "peach" to listOf(Color(0xFFFFD3A5), Color(0xFFFFAAA6), Color(0xFFFFE6B8)),
-            "mint-dream" to listOf(Color(0xFFB7F8DB), Color(0xFF50A7C2), Color(0xFFB7F8DB)),
-            "blue-haze" to listOf(Color(0xFF89F7FE), Color(0xFF66A6FF), Color(0xFFB8C6DB)),
-            "berry" to listOf(Color(0xFF7F00FF), Color(0xFFE100FF), Color(0xFFFF6A88)),
-            "coral" to listOf(Color(0xFFFF9966), Color(0xFFFF5E62), Color(0xFFFFC371)),
-            "rainbow" to listOf(Color(0xFFFF5F6D), Color(0xFFFFC371), Color(0xFF47CFB5), Color(0xFF5B86E5)),
-            "ice-crystal" to listOf(Color(0xFFE0F7FA), Color(0xFF80DEEA), Color(0xFFB39DDB)),
-            "violet-sky" to listOf(Color(0xFF654EA3), Color(0xFFDA98B8), Color(0xFF5B86E5)),
-            "golden-hour" to listOf(Color(0xFFF6D365), Color(0xFFFDA085), Color(0xFFFFC371)),
-            "deep-sea" to listOf(Color(0xFF000428), Color(0xFF004E92), Color(0xFF00B4D8)),
-            "soft-blush" to listOf(Color(0xFFFBC2EB), Color(0xFFA6C1EE), Color(0xFFFAD0C4)),
-            "neon-pop" to listOf(Color(0xFFFC00FF), Color(0xFF00DBDE), Color(0xFFFFD200)),
-            "forest" to listOf(Color(0xFF134E5E), Color(0xFF71B280), Color(0xFF0B3D2E)),
-            "smoke" to listOf(Color(0xFF232526), Color(0xFF8E9EAB), Color(0xFFEEF2F3)),
-            "dream" to listOf(Color(0xFFA1C4FD), Color(0xFFC2E9FB), Color(0xFFFBC2EB)),
-            "birthday" to listOf(Color(0xFFF7B6CF), Color(0xFFFFE1D6), Color(0xFFE9C7F5)),
-            "candlelight" to listOf(Color(0xFF17131D), Color(0xFF50352D), Color(0xFFB87842)),
-            "petals" to listOf(Color(0xFFE7F0EC), Color(0xFFD4E2DC), Color(0xFFF2D7E4)),
-            "sunset-pier" to listOf(Color(0xFF542D58), Color(0xFFEF806F), Color(0xFFFFC69C)),
-            "pastel-pop" to listOf(Color(0xFFFFB6D9), Color(0xFFB9E8FF), Color(0xFFFFE6A8)),
-            "silk-rose" to listOf(Color(0xFF7F294B), Color(0xFFD77B9B), Color(0xFFFFD1D8)),
-            "night-sky" to listOf(Color(0xFF07152E), Color(0xFF152E55), Color(0xFF5A548C)),
-            "cloud-nine" to listOf(Color(0xFFB8D9EA), Color(0xFFE7EAF2), Color(0xFFFFDCE8)),
-            "confetti" to listOf(Color(0xFFFFC04D), Color(0xFFFFA64D), Color(0xFFFFD98A)),
-            "heart-bokeh" to listOf(Color(0xFFFFA6B8), Color(0xFFFFD1D8), Color(0xFFFF789A)),
-            "watercolor" to listOf(Color(0xFFB6DDEB), Color(0xFFE7C7DF), Color(0xFFFFE0B5))
+            "birthday-photo" to "Birthday Cake", "candle-photo" to "Candlelight",
+            "petals-photo" to "Floating Petals", "flower-mist" to "Flower Mist",
+            "sunset-pier-photo" to "Sunset Pier", "pastel-shapes" to "Pastel Shapes",
+            "silk-blue" to "Blue Silk", "watercolor-paper" to "Watercolor",
+            "silk-rose-photo" to "Rose Silk", "night-dunes" to "Night Dunes",
+            "floral-marble" to "Floral Marble", "clouds" to "Dream Clouds",
+            "wave-coral" to "Coral Waves", "lime-wave" to "Lime Waves",
+            "golden-leaf" to "Golden Leaves", "lavender-flower" to "Lavender Bloom",
+            "mint-texture" to "Mint Texture", "confetti-photo" to "Confetti",
+            "bokeh-photo" to "Color Bokeh", "pastel-rainbow" to "Pastel Rainbow"
         )
         ModalBottomSheet(onDismissRequest = { showPostBackgroundPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -5373,7 +5310,7 @@ fun CreatePostScreen(
                         }
                     }
                     items(styleOptions.size, key = { styleOptions[it].first }) { index ->
-                        val (style, colors) = styleOptions[index]
+                        val (style, title) = styleOptions[index]
                         val selected = postBackgroundStyle == style
                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
                             .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .18f), RoundedCornerShape(16.dp))
