@@ -307,11 +307,9 @@ fun PPATalkApp() {
                 googleProfileNeedsSetup = null
                 FirebaseFirestore.getInstance().collection("publicProfiles").document(current!!.uid).get()
                     .addOnSuccessListener { profile ->
-                        googleProfileNeedsSetup = !(
-                            profile.exists() &&
-                            !profile.getString("displayName").isNullOrBlank() &&
-                            !profile.getString("username").isNullOrBlank()
-                        )
+                        // A profile document marks an account that has already entered PPA CONNECT.
+                        // Do not force existing Google users through first-time onboarding again.
+                        googleProfileNeedsSetup = !profile.exists()
                     }
                     .addOnFailureListener {
                         // Fail closed: do not send a Google user to Home if profile status cannot be verified.
