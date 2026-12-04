@@ -5314,9 +5314,9 @@ fun CreatePostScreen(
                         val selected = postBackgroundStyle == style
                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
                             .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .18f), RoundedCornerShape(16.dp))
-                            .background(Brush.linearGradient(colors))
                             .clickable { postBackgroundStyle = style; postBackgroundColor = null },
                             contentAlignment = Alignment.Center) {
+                            PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
                             if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
                                 tint = Color.White, modifier = Modifier.size(24.dp))
                         }
