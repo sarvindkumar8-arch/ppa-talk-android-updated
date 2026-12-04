@@ -1503,7 +1503,7 @@ private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
 
 @Composable
 private fun PpaStyleTileBackground(style: String, modifier: Modifier = Modifier) {
-    val image = remember { ImageBitmap.imageResource(R.drawable.ppa_style_backgrounds) }
+    val image = ImageBitmap.imageResource(R.drawable.ppa_style_backgrounds)
     val index = when (style) {
         "birthday-photo" -> 0; "candle-photo" -> 1; "petals-photo" -> 2; "flower-mist" -> 3; "sunset-pier-photo" -> 4
         "pastel-shapes" -> 5; "silk-blue" -> 6; "watercolor-paper" -> 7; "silk-rose-photo" -> 8; "night-dunes" -> 9
