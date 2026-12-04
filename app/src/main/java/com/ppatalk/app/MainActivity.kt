@@ -4567,7 +4567,7 @@ fun CreatePostScreen(
             }
         }
         } else {
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showPostSettings = false }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back to post") }
                     Text("Post settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -4829,7 +4829,7 @@ fun CreatePostScreen(
                 }
                 }
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)
         ) { Text(if (showPostSettings) (if (busy) "POSTING…" else "POST") else "Next") }
         if (postText.trim().length > 5000) Text("Post must be 5,000 characters or less.", color = MaterialTheme.colorScheme.error)
         if (message.isNotBlank()) Text(message, color = if (success) RoyalBlue else MaterialTheme.colorScheme.error)
