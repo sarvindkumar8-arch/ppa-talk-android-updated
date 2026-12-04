@@ -293,12 +293,32 @@ fun PPATalkApp() {
             it.phoneNumber != null || it.providerData.any { provider -> provider.providerId == "phone" } || it.isEmailVerified
         })
     }
+    // null = checking; true = Google account still needs its first PPA CONNECT profile.
+    var googleProfileNeedsSetup by remember { mutableStateOf<Boolean?>(null) }
 
     DisposableEffect(auth) {
         val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            val current = firebaseAuth.currentUser
-            user = current?.takeIf {
+            val current = firebaseAuth.currentUser?.takeIf {
                 it.phoneNumber != null || it.providerData.any { provider -> provider.providerId == "phone" } || it.isEmailVerified
+            }
+            user = current
+            val isGoogleUser = current?.providerData?.any { it.providerId == "google.com" } == true
+            if (isGoogleUser) {
+                googleProfileNeedsSetup = null
+                FirebaseFirestore.getInstance().collection("publicProfiles").document(current!!.uid).get()
+                    .addOnSuccessListener { profile ->
+                        googleProfileNeedsSetup = !(
+                            profile.exists() &&
+                            !profile.getString("displayName").isNullOrBlank() &&
+                            !profile.getString("username").isNullOrBlank()
+                        )
+                    }
+                    .addOnFailureListener {
+                        // Fail closed: do not send a Google user to Home if profile status cannot be verified.
+                        googleProfileNeedsSetup = true
+                    }
+            } else {
+                googleProfileNeedsSetup = false
             }
         }
         auth.addAuthStateListener(authListener)
@@ -328,6 +348,21 @@ fun PPATalkApp() {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (user == null) {
                 AuthScreen(onAuthenticated = { user = FirebaseAuth.getInstance().currentUser })
+            } else if (user!!.providerData.any { it.providerId == "google.com" } && googleProfileNeedsSetup == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = RoyalBlue)
+                }
+            } else if (user!!.providerData.any { it.providerId == "google.com" } && googleProfileNeedsSetup == true) {
+                GoogleFirstProfileSetupScreen(
+                    onProfileSaved = {
+                        googleProfileNeedsSetup = false
+                        user = FirebaseAuth.getInstance().currentUser
+                    },
+                    onSignOut = {
+                        FirebaseAuth.getInstance().signOut()
+                        user = null
+                    }
+                )
             } else {
                 MainSocialApp(
                     uid = user!!.uid,
@@ -345,6 +380,129 @@ fun PPATalkApp() {
     }
 }
 
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GoogleFirstProfileSetupScreen(
+    onProfileSaved: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    var fullName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color.White)
+            .imePadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("PPA CONNECT", color = Color(0xFF123B86),
+            style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+        Text("Complete your profile", color = Color(0xFF101828),
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Choose the name and username people will see on PPA CONNECT.",
+            color = Color(0xFF667085), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(
+            value = fullName, onValueChange = { fullName = it },
+            label = { Text("Full name") }, placeholder = { Text("Enter your full name") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = username,
+            onValueChange = { value -> username = value.lowercase().filter { it.isLetterOrDigit() || it == '_' || it == '.' } },
+            label = { Text("Username") }, placeholder = { Text("Choose a unique username") },
+            prefix = { Text("@") }, supportingText = { Text("4–20 characters: a-z, 0-9, underscore or dot") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                val cleanName = fullName.trim()
+                val cleanUsername = username.trim().lowercase()
+                val currentUser = FirebaseAuth.getInstance().currentUser
+                if (cleanName.isBlank() || cleanName.length > 60) {
+                    isError = true
+                    message = "Enter your full name (1–60 characters)."
+                } else if (!cleanUsername.matches(Regex("^[a-z0-9_.]{4,20}$"))) {
+                    isError = true
+                    message = "Username 4–20 characters ka hona chahiye: a-z, 0-9, _ ya ."
+                } else if (currentUser == null) {
+                    isError = true
+                    message = "Session expired. Please sign in again."
+                } else {
+                    saving = true
+                    message = ""
+                    isError = false
+                    val db = FirebaseFirestore.getInstance()
+                    val profileRef = db.collection("publicProfiles").document(currentUser.uid)
+                    val usernameRef = db.collection("usernameClaims").document(cleanUsername)
+                    val directoryRef = db.collection("profileDirectory").document(currentUser.uid)
+                    val usersRef = db.collection("users").document(currentUser.uid)
+                    val timestamp = com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    db.runTransaction { transaction ->
+                        val claim = transaction.get(usernameRef)
+                        val existingProfile = transaction.get(profileRef)
+                        if (claim.exists() && claim.getString("uid") != currentUser.uid) {
+                            throw com.google.firebase.firestore.FirebaseFirestoreException(
+                                "Username already taken. Please choose another.",
+                                com.google.firebase.firestore.FirebaseFirestoreException.Code.ABORTED
+                            )
+                        }
+                        val visibility = existingProfile.getString("profileVisibility") ?: "public"
+                        transaction.set(usernameRef, mapOf(
+                            "uid" to currentUser.uid, "username" to cleanUsername, "createdAt" to timestamp
+                        ))
+                        transaction.set(profileRef, mapOf(
+                            "uid" to currentUser.uid, "displayName" to cleanName, "username" to cleanUsername,
+                            "profileVisibility" to visibility, "updatedAt" to timestamp
+                        ), com.google.firebase.firestore.SetOptions.merge())
+                        transaction.set(directoryRef, mapOf(
+                            "uid" to currentUser.uid, "displayName" to cleanName, "username" to cleanUsername,
+                            "profileVisibility" to visibility, "updatedAt" to timestamp
+                        ), com.google.firebase.firestore.SetOptions.merge())
+                        transaction.set(usersRef, mapOf(
+                            "uid" to currentUser.uid, "email" to currentUser.email.orEmpty(),
+                            "displayName" to cleanName, "updatedAt" to timestamp
+                        ), com.google.firebase.firestore.SetOptions.merge())
+                        null
+                    }.addOnSuccessListener {
+                        currentUser.updateProfile(
+                            com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                                .setDisplayName(cleanName).build()
+                        ).addOnCompleteListener {
+                            saving = false
+                            onProfileSaved()
+                        }
+                    }.addOnFailureListener { exception ->
+                        saving = false
+                        isError = true
+                        val detail = exception.localizedMessage ?: "Could not save profile."
+                        message = if (detail.contains("already taken", ignoreCase = true)) {
+                            "This username is already taken. Please choose another."
+                        } else detail
+                    }
+                }
+            },
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (saving) CircularProgressIndicator(
+                modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp
+            ) else Text("Save and Continue")
+        }
+        if (message.isNotBlank()) {
+            Text(message, color = if (isError) MaterialTheme.colorScheme.error else RoyalBlue,
+                modifier = Modifier.padding(top = 10.dp))
+        }
+        TextButton(onClick = onSignOut, enabled = !saving) { Text("Sign out") }
+    }
+}
 
 private fun finishPhoneSignup(
     auth: FirebaseAuth,
