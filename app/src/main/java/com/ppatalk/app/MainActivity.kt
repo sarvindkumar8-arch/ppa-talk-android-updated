@@ -1503,9 +1503,31 @@ private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
 
 @Composable
 private fun PpaStyleTileBackground(style: String, modifier: Modifier = Modifier) {
-    if (style.startsWith("solid-")) {
-        val solid = runCatching { Color(android.graphics.Color.parseColor("#" + style.removePrefix("solid-"))) }.getOrDefault(Color.LightGray)
-        Canvas(modifier) { drawRect(solid) }
+    if (style.startsWith("gradient-")) {
+        val palettes = listOf(
+            listOf(Color(0xFFFF6A88), Color(0xFFFFA07A), Color(0xFFFFD1C1)),
+            listOf(Color(0xFF7F00FF), Color(0xFFE100FF), Color(0xFFFF6A00)),
+            listOf(Color(0xFF00C9A7), Color(0xFF3A7BD5), Color(0xFF6A11CB)),
+            listOf(Color(0xFF00C6FF), Color(0xFF0072FF), Color(0xFF00E5C3)),
+            listOf(Color(0xFFFF00CC), Color(0xFF7B2FF7), Color(0xFF00C6FF)),
+            listOf(Color(0xFFFF512F), Color(0xFFF09819), Color(0xFFFFD86F)),
+            listOf(Color(0xFF240046), Color(0xFF7B2CBF), Color(0xFFE056FD)),
+            listOf(Color(0xFFFFD3A5), Color(0xFFFD6585), Color(0xFFFFC3A0)),
+            listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)),
+            listOf(Color(0xFF11998E), Color(0xFF38EF7D), Color(0xFFB7F8DB)),
+            listOf(Color(0xFFFF416C), Color(0xFFFF4B2B), Color(0xFFFFC371)),
+            listOf(Color(0xFF1D2671), Color(0xFFC33764), Color(0xFFFF7EB3)),
+            listOf(Color(0xFFFF9A9E), Color(0xFFFAD0C4), Color(0xFFFBC2EB)),
+            listOf(Color(0xFF89F7FE), Color(0xFF66A6FF), Color(0xFFB8C0FF)),
+            listOf(Color(0xFFFC466B), Color(0xFF3F5EFB), Color(0xFF00D2FF)),
+            listOf(Color(0xFFFDC830), Color(0xFFF37335), Color(0xFFFF5F6D)),
+            listOf(Color(0xFF00B09B), Color(0xFF96C93D), Color(0xFFE0F7A9)),
+            listOf(Color(0xFF654EA3), Color(0xFFEAafC8), Color(0xFFFFDDE1)),
+            listOf(Color(0xFF232526), Color(0xFF414345), Color(0xFF8E9EAB)),
+            listOf(Color(0xFFEE9CA7), Color(0xFFFFDDE1), Color(0xFFB8C6DB))
+        )
+        val index = (style.removePrefix("gradient-").toIntOrNull() ?: 1).minus(1).coerceIn(palettes.indices)
+        Canvas(modifier) { drawRect(brush = Brush.linearGradient(palettes[index], start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width, size.height))) }
         return
     }
     val image = ImageBitmap.imageResource(R.drawable.ppa_style_backgrounds)
@@ -5327,15 +5349,8 @@ fun CreatePostScreen(
                                 tint = Color.White, modifier = Modifier.size(24.dp))
                         }
                     }
-                    val normalColors = listOf(
-                        "FFFFFF", "F1F3F5", "D9E2F3", "B7D7F0", "8EC5FC",
-                        "2563EB", "0EA5E9", "14B8A6", "22C55E", "84CC16",
-                        "FACC15", "F59E0B", "F97316", "EF4444", "E11D48",
-                        "EC4899", "D946EF", "A855F7", "64748B", "1F2937"
-                    )
-                    items(normalColors.size, key = { "solid-" + normalColors[it] }) { index ->
-                        val hex = normalColors[index]
-                        val style = "solid-$hex"
+                    items(20, key = { "gradient-" + (it + 1) }) { index ->
+                        val style = "gradient-${index + 1}"
                         val selected = postBackgroundStyle == style
                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
                             .border(if (selected) 3.dp else 1.dp,
@@ -5345,8 +5360,7 @@ fun CreatePostScreen(
                             contentAlignment = Alignment.Center) {
                             PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
                             if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
-                                tint = if (hex == "FFFFFF" || hex == "F1F3F5") Color.Black else Color.White,
-                                modifier = Modifier.size(24.dp))
+                                tint = Color.White, modifier = Modifier.size(24.dp))
                         }
                     }
                 }
