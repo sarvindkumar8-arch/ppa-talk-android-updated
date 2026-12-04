@@ -3319,7 +3319,22 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                                     offset = androidx.compose.ui.geometry.Offset(1.5f, 2f), blurRadius = 5f)
                             ))
                     }
-                } else Text(post.text, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                } else Text(post.text, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    color = if (post.textFontColor == "AUTO") MaterialTheme.colorScheme.onSurface else runCatching { Color(android.graphics.Color.parseColor("#" + post.textFontColor)) }.getOrDefault(MaterialTheme.colorScheme.onSurface),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = when (post.textFontFamily) {
+                            "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+                            "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace
+                            "Cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
+                            else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+                        },
+                        fontSize = if (post.textSizeStyle == "Large") 26.sp else 18.sp,
+                        fontWeight = if (post.textBold) FontWeight.Bold else FontWeight.Normal,
+                        fontStyle = if (post.textItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                        shadow = if (post.textShadowColor == "00000000") null else androidx.compose.ui.graphics.Shadow(
+                            color = runCatching { Color(android.graphics.Color.parseColor("#" + post.textShadowColor)) }.getOrDefault(Color.Black),
+                            offset = androidx.compose.ui.geometry.Offset(1.5f, 2f), blurRadius = 5f)
+                    ))
             }
             // Path-backed uploads intentionally store an empty mediaUrl; use storagePath as the media-presence signal.
             if ((post.mediaUrl.isNotBlank() || post.storagePath.isNotBlank()) && (post.mediaType == "image" || post.mediaType == "gif")) {
@@ -4195,7 +4210,7 @@ fun CreatePostScreen(
                 value = postText, onValueChange = { postText = it; success = false; message = "" },
                 modifier = if (postBackgroundStyle.isNotBlank()) Modifier.fillMaxWidth().heightIn(min = 88.dp).wrapContentHeight().padding(16.dp) else Modifier.fillMaxWidth().heightIn(min = 88.dp),
                 placeholder = { Text("What's on your mind?", style = if (postTextSize == "Large") MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, color = if (postBackgroundStyle.isNotBlank() || postBackgroundColor != null) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant) },
-                textStyle = androidx.compose.ui.text.TextStyle(color = if (postBackgroundStyle.isNotBlank() || postBackgroundColor != null) Color.White else MaterialTheme.colorScheme.onSurface,
+                textStyle = androidx.compose.ui.text.TextStyle(
                     fontWeight = if (postTextBold) FontWeight.Bold else FontWeight.Normal,
                     fontStyle = if (postTextItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
                     fontSize = if (postTextSize == "Large") 26.sp else 18.sp,
