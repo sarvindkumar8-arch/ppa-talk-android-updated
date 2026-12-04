@@ -1461,7 +1461,7 @@ private fun acceptFriendRequestSafely(
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "")
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal")
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
@@ -1625,7 +1625,10 @@ fun ReelsScreen(
                                     FeedPost(doc.id, doc.getString("uid").orEmpty(),
                                         doc.getString("authorName") ?: "PPA Talk user",
                                         doc.getString("text").orEmpty(), doc.getTimestamp("createdAt")?.toDate(),
-                                        doc.getString("mediaUrl").orEmpty(), mediaType, postType, doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty())
+                                        doc.getString("mediaUrl").orEmpty(), mediaType, postType, doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
+                                        doc.getString("textFontFamily") ?: "Sans", doc.getString("textFontColor") ?: "AUTO",
+                                        doc.getString("textShadowColor") ?: "00000000", doc.getBoolean("textBold") ?: false,
+                                        doc.getBoolean("textItalic") ?: false, doc.getString("textSizeStyle") ?: "Normal")
                                 }
                                 reels = (reels.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -3299,8 +3302,22 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).aspectRatio(0.8f)
                         .clip(RoundedCornerShape(16.dp)).padding(22.dp), contentAlignment = Alignment.Center) {
                         PpaStyleTileBackground(post.textBackgroundStyle, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
-                        Text(post.text, color = Color.White, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text(post.text, color = if (post.textFontColor == "AUTO") Color.White else runCatching { Color(android.graphics.Color.parseColor("#" + post.textFontColor)) }.getOrDefault(Color.White),
+                            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontFamily = when (post.textFontFamily) {
+                                    "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+                                    "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace
+                                    "Cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
+                                    else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+                                },
+                                fontSize = if (post.textSizeStyle == "Large") 26.sp else 18.sp,
+                                fontStyle = if (post.textItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                                fontWeight = if (post.textBold) FontWeight.Bold else FontWeight.SemiBold,
+                                shadow = if (post.textShadowColor == "00000000") null else androidx.compose.ui.graphics.Shadow(
+                                    color = runCatching { Color(android.graphics.Color.parseColor("#" + post.textShadowColor)) }.getOrDefault(Color.Black),
+                                    offset = androidx.compose.ui.geometry.Offset(1.5f, 2f), blurRadius = 5f)
+                            ))
                     }
                 } else Text(post.text, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
@@ -3864,6 +3881,9 @@ fun CreatePostScreen(
     var postTextBold by remember { mutableStateOf(false) }
     var postTextItalic by remember { mutableStateOf(false) }
     var postTextSize by remember { mutableStateOf("Normal") }
+    var postFontFamily by remember { mutableStateOf("Sans") }
+    var postFontColor by remember { mutableStateOf("AUTO") }
+    var postFontShadowColor by remember { mutableStateOf("00000000") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var mediaType by remember { mutableStateOf("") }
     var selectedPhotoFilter by remember { mutableStateOf("Original") }
@@ -4179,11 +4199,61 @@ fun CreatePostScreen(
                     fontWeight = if (postTextBold) FontWeight.Bold else FontWeight.Normal,
                     fontStyle = if (postTextItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
                     fontSize = if (postTextSize == "Large") 26.sp else 18.sp,
+                    fontFamily = when (postFontFamily) {
+                        "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+                        "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace
+                        "Cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
+                        else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+                    },
+                    color = if (postFontColor == "AUTO") {
+                        if (postBackgroundStyle.isNotBlank() || postBackgroundColor != null) Color.White else MaterialTheme.colorScheme.onSurface
+                    } else runCatching { Color(android.graphics.Color.parseColor("#" + postFontColor)) }.getOrDefault(Color.White),
+                    shadow = if (postFontShadowColor == "00000000") null else androidx.compose.ui.graphics.Shadow(
+                        color = runCatching { Color(android.graphics.Color.parseColor("#" + postFontShadowColor)) }.getOrDefault(Color.Black),
+                        offset = androidx.compose.ui.geometry.Offset(1.5f, 2f), blurRadius = 5f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                 maxLines = 12, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
                     unfocusedContainerColor = if (postBackgroundStyle.isBlank() && postBackgroundColor != null) postBackgroundColor!! else Color.Transparent,
                     focusedContainerColor = if (postBackgroundStyle.isBlank() && postBackgroundColor != null) postBackgroundColor!! else Color.Transparent)
             )
+        }
+        if (mediaType != "video" && showReelCreator.not()) {
+            val fontColors = listOf("FFFFFF", "000000", "FF1744", "FF9800", "FFEB3B", "00C853", "00B0FF", "651FFF", "FF40A1")
+            val shadowColors = listOf("00000000", "000000", "FFFFFF", "FF1744", "FF9800", "00B0FF", "651FFF")
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Text style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Sans", "Serif", "Monospace", "Cursive").forEach { family ->
+                        FilterChip(selected = postFontFamily == family, onClick = { postFontFamily = family }, label = { Text(family) })
+                    }
+                    FilterChip(selected = postTextBold, onClick = { postTextBold = !postTextBold }, label = { Text("Bold") })
+                    FilterChip(selected = postTextItalic, onClick = { postTextItalic = !postTextItalic }, label = { Text("Italic") })
+                    FilterChip(selected = postTextSize == "Large", onClick = { postTextSize = if (postTextSize == "Large") "Normal" else "Large" }, label = { Text("Large") })
+                }
+                Text("Font colour", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = postFontColor == "AUTO", onClick = { postFontColor = "AUTO" }, label = { Text("Auto") })
+                    fontColors.forEach { hex ->
+                        val chosen = postFontColor == hex
+                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$hex")))
+                            .border(if (chosen) 3.dp else 1.dp, if (chosen) RoyalBlue else MaterialTheme.colorScheme.outline, CircleShape)
+                            .clickable { postFontColor = hex })
+                    }
+                }
+                Text("Font shadow colour", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = postFontShadowColor == "00000000", onClick = { postFontShadowColor = "00000000" }, label = { Text("Off") })
+                    shadowColors.drop(1).forEach { hex ->
+                        val chosen = postFontShadowColor == hex
+                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$hex")))
+                            .border(if (chosen) 3.dp else 1.dp, if (chosen) RoyalBlue else MaterialTheme.colorScheme.outline, CircleShape)
+                            .clickable { postFontShadowColor = hex })
+                    }
+                }
+            }
         }
         if (mediaType == "video" && reelStage == "settings") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
@@ -4546,6 +4616,8 @@ fun CreatePostScreen(
                         "textBackgroundColor" to (postBackgroundColor?.toArgb() ?: 0),
                         "textBackgroundStyle" to postBackgroundStyle,
                         "textBold" to postTextBold, "textItalic" to postTextItalic, "textSizeStyle" to postTextSize,
+                        "textFontFamily" to postFontFamily, "textFontColor" to postFontColor,
+                        "textShadowColor" to postFontShadowColor,
                         "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
                         "storagePath" to storagePath,
                         "mediaType" to mediaType,
