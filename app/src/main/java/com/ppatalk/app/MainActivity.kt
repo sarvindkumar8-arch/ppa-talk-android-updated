@@ -1503,6 +1503,11 @@ private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
 
 @Composable
 private fun PpaStyleTileBackground(style: String, modifier: Modifier = Modifier) {
+    if (style.startsWith("solid-")) {
+        val solid = runCatching { Color(android.graphics.Color.parseColor("#" + style.removePrefix("solid-"))) }.getOrDefault(Color.LightGray)
+        Canvas(modifier) { drawRect(solid) }
+        return
+    }
     val image = ImageBitmap.imageResource(R.drawable.ppa_style_backgrounds)
     val index = when (style) {
         "birthday-photo" -> 0; "candle-photo" -> 1; "petals-photo" -> 2; "flower-mist" -> 3; "sunset-pier-photo" -> 4
@@ -5320,6 +5325,28 @@ fun CreatePostScreen(
                             PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
                             if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
                                 tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    val normalColors = listOf(
+                        "FFFFFF", "F1F3F5", "D9E2F3", "B7D7F0", "8EC5FC",
+                        "2563EB", "0EA5E9", "14B8A6", "22C55E", "84CC16",
+                        "FACC15", "F59E0B", "F97316", "EF4444", "E11D48",
+                        "EC4899", "D946EF", "A855F7", "64748B", "1F2937"
+                    )
+                    items(normalColors.size, key = { "solid-" + normalColors[it] }) { index ->
+                        val hex = normalColors[index]
+                        val style = "solid-$hex"
+                        val selected = postBackgroundStyle == style
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                            .border(if (selected) 3.dp else 1.dp,
+                                if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .2f),
+                                RoundedCornerShape(16.dp))
+                            .clickable { postBackgroundStyle = style; postBackgroundColor = null },
+                            contentAlignment = Alignment.Center) {
+                            PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
+                            if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
+                                tint = if (hex == "FFFFFF" || hex == "F1F3F5") Color.Black else Color.White,
+                                modifier = Modifier.size(24.dp))
                         }
                     }
                 }
