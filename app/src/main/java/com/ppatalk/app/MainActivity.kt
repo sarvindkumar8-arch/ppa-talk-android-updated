@@ -3886,6 +3886,8 @@ fun CreatePostScreen(
     var postText by remember { mutableStateOf("") }
     var showPostSettings by remember { mutableStateOf(false) }
     var postCommentAudience by remember { mutableStateOf("Public") }
+    var postAudience by remember { mutableStateOf("Public") }
+    var showPostAudienceDialog by remember { mutableStateOf(false) }
     var schedulePost by remember { mutableStateOf(false) }
     var scheduledDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var scheduledHour by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
@@ -4570,10 +4572,51 @@ fun CreatePostScreen(
                     Text("Post settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 }
                 HorizontalDivider()
-                Row(Modifier.fillMaxWidth().clickable { reelAudience = when (reelAudience) { "Public" -> "Friends"; "Friends" -> "Only me"; else -> "Public" } }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { showPostAudienceDialog = true }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f)) { Text("Post audience", fontWeight = FontWeight.SemiBold); Text(reelAudience, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(Modifier.weight(1f)) { Text("Post audience", fontWeight = FontWeight.SemiBold); Text(if (mediaType == "video") reelAudience else postAudience, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                if (showPostAudienceDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showPostAudienceDialog = false },
+                        title = { Text("Who can see your post?") },
+                        text = {
+                            Column {
+                                listOf("Public", "Friends", "Only me").forEach { option ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            if (mediaType == "video") reelAudience = option else postAudience = option
+                                            showPostAudienceDialog = false
+                                        }.padding(vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = (if (mediaType == "video") reelAudience else postAudience) == option,
+                                            onClick = {
+                                                if (mediaType == "video") reelAudience = option else postAudience = option
+                                                showPostAudienceDialog = false
+                                            }
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            Text(option, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                when (option) {
+                                                    "Public" -> "Anyone can see this post"
+                                                    "Friends" -> "Only your friends can see this post"
+                                                    else -> "Only you can see this post"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showPostAudienceDialog = false }) { Text("Done") } }
+                    )
                 }
                 Row(Modifier.fillMaxWidth().clickable { postCommentAudience = when (postCommentAudience) { "Public" -> "Friends"; "Friends" -> "Only me"; else -> "Public" } }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
@@ -4649,7 +4692,7 @@ fun CreatePostScreen(
                         "storagePath" to storagePath,
                         "mediaType" to mediaType,
                         "postType" to if (mediaType == "video") "reel" else "post",
-                        "audience" to if (mediaType == "video") reelAudience.lowercase() else "public",
+                        "audience" to (if (mediaType == "video") reelAudience else postAudience).lowercase(),
 "commentAudience" to postCommentAudience.lowercase(), "shareToStory" to reelShareToStory, "shareToGroups" to reelShareToGroups, "aiLabel" to reelAiLabel,
 "status" to if (schedulePost) "scheduled" else "published", "scheduledAt" to (if (schedulePost) java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis; set(java.util.Calendar.HOUR_OF_DAY, scheduledHour); set(java.util.Calendar.MINUTE, scheduledMinute); set(java.util.Calendar.SECOND, 0) }.time else null),
                         "location" to reelLocation.trim(),
