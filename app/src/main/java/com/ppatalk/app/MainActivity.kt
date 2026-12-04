@@ -4687,10 +4687,13 @@ fun CreatePostScreen(
                         }) { Text(String.format(java.util.Locale.getDefault(), "%02d:%02d", scheduledHour, scheduledMinute)) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().clickable { reelShareToStory = !reelShareToStory }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f)) { Text("Share to story", fontWeight = FontWeight.SemiBold); Text(if (reelShareToStory) "Enabled" else "Disabled", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                    Column(Modifier.weight(1f)) {
+                        Text("Share to story", fontWeight = FontWeight.SemiBold)
+                        Text(if (reelShareToStory) "Enabled" else "Disabled", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = reelShareToStory, onCheckedChange = { reelShareToStory = it })
                 }
                 Row(Modifier.fillMaxWidth().clickable { reelShareToGroups = !reelShareToGroups }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
