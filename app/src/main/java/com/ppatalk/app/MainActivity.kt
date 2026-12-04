@@ -3888,6 +3888,7 @@ fun CreatePostScreen(
     var postCommentAudience by remember { mutableStateOf("Public") }
     var postAudience by remember { mutableStateOf("Public") }
     var showPostAudienceDialog by remember { mutableStateOf(false) }
+    var showCommentAudienceDialog by remember { mutableStateOf(false) }
     var schedulePost by remember { mutableStateOf(false) }
     var scheduledDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var scheduledHour by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
@@ -4618,10 +4619,51 @@ fun CreatePostScreen(
                         confirmButton = { TextButton(onClick = { showPostAudienceDialog = false }) { Text("Done") } }
                     )
                 }
-                Row(Modifier.fillMaxWidth().clickable { postCommentAudience = when (postCommentAudience) { "Public" -> "Friends"; "Friends" -> "Only me"; else -> "Public" } }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { showCommentAudienceDialog = true }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
                     Column(Modifier.weight(1f)) { Text("Who can comment", fontWeight = FontWeight.SemiBold); Text(postCommentAudience, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+                if (showCommentAudienceDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showCommentAudienceDialog = false },
+                        title = { Text("Who can comment on your post?") },
+                        text = {
+                            Column {
+                                listOf("Public", "Friends", "Only me").forEach { option ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            postCommentAudience = option
+                                            showCommentAudienceDialog = false
+                                        }.padding(vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = postCommentAudience == option,
+                                            onClick = {
+                                                postCommentAudience = option
+                                                showCommentAudienceDialog = false
+                                            }
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            Text(option, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                when (option) {
+                                                    "Public" -> "Anyone can comment"
+                                                    "Friends" -> "Only your friends can comment"
+                                                    else -> "Comments are disabled for everyone else"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showCommentAudienceDialog = false }) { Text("Done") } }
+                    )
                 }
                 Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
@@ -4785,7 +4827,7 @@ fun CreatePostScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
-        ) { Text(if (showPostSettings) (if (busy) "SHARE" else "SHARE") else "Next") }
+        ) { Text(if (showPostSettings) (if (busy) "POSTING…" else "POST") else "Next") }
         if (postText.trim().length > 5000) Text("Post must be 5,000 characters or less.", color = MaterialTheme.colorScheme.error)
         if (message.isNotBlank()) Text(message, color = if (success) RoyalBlue else MaterialTheme.colorScheme.error)
     }
