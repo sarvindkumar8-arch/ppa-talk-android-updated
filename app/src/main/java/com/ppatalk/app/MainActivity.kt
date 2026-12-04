@@ -297,6 +297,11 @@ fun PPATalkApp() {
             .build()
         GoogleSignIn.getClient(context, options)
     }
+    var user by remember {
+        mutableStateOf(auth.currentUser?.takeIf {
+            it.phoneNumber != null || it.providerData.any { provider -> provider.providerId == "phone" } || it.isEmailVerified
+        })
+    }
     val signOutAccount: () -> Unit = {
         val isGoogleUser = auth.currentUser?.providerData?.any { it.providerId == "google.com" } == true
         if (isGoogleUser) {
@@ -308,11 +313,6 @@ fun PPATalkApp() {
             auth.signOut()
             user = null
         }
-    }
-    var user by remember {
-        mutableStateOf(auth.currentUser?.takeIf {
-            it.phoneNumber != null || it.providerData.any { provider -> provider.providerId == "phone" } || it.isEmailVerified
-        })
     }
     // null = checking; true = Google account still needs its first PPA CONNECT profile.
     var googleProfileNeedsSetup by remember { mutableStateOf<Boolean?>(null) }
@@ -386,10 +386,7 @@ fun PPATalkApp() {
                     displayName = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore("@").orEmpty(),
                     isDarkMode = isDarkMode,
                     onThemeModeChange = { enabled -> isDarkMode = enabled; preferences.edit().putBoolean("dark_mode", enabled).apply() },
-                    onSignOut = {
-                        FirebaseAuth.getInstance().signOut()
-                        user = null
-                    }
+                    onSignOut = { signOutAccount() }
                 )
             }
         }
