@@ -4234,7 +4234,8 @@ fun CreatePostScreen(
             )
         }
         if (mediaType != "video" && showReelCreator.not()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { showTextFormatting = !showTextFormatting },
                     modifier = Modifier.fillMaxWidth(),
@@ -4243,44 +4244,41 @@ fun CreatePostScreen(
                     Text(if (showTextFormatting) "Hide text style & colour" else "Aa  Text style & colour")
                 }
                 if (showTextFormatting) {
-                val fontColors = listOf("FFFFFF", "000000", "FF1744", "FF9800", "FFEB3B", "00C853", "00B0FF", "651FFF", "FF40A1")
-                val shadowColors = listOf("00000000", "000000", "FFFFFF", "FF1744", "FF9800", "00B0FF", "651FFF")
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Text style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Sans", "Serif", "Monospace", "Cursive").forEach { family ->
-                            FilterChip(selected = postFontFamily == family, onClick = { postFontFamily = family }, label = { Text(family) })
+                    val fontColors = listOf("FFFFFF", "000000", "FF1744", "FF9800", "FFEB3B", "00C853", "00B0FF", "651FFF", "FF40A1")
+                    val shadowColors = listOf("00000000", "000000", "FFFFFF", "FF1744", "FF9800", "00B0FF", "651FFF")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Text style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Sans", "Serif", "Monospace", "Cursive").forEach { family ->
+                                FilterChip(selected = postFontFamily == family, onClick = { postFontFamily = family }, label = { Text(family) })
+                            }
+                            FilterChip(selected = postTextBold, onClick = { postTextBold = !postTextBold }, label = { Text("Bold") })
+                            FilterChip(selected = postTextItalic, onClick = { postTextItalic = !postTextItalic }, label = { Text("Italic") })
+                            FilterChip(selected = postTextSize == "Large", onClick = { postTextSize = if (postTextSize == "Large") "Normal" else "Large" }, label = { Text("Large") })
                         }
-                        FilterChip(selected = postTextBold, onClick = { postTextBold = !postTextBold }, label = { Text("Bold") })
-                        FilterChip(selected = postTextItalic, onClick = { postTextItalic = !postTextItalic }, label = { Text("Italic") })
-                        FilterChip(selected = postTextSize == "Large", onClick = { postTextSize = if (postTextSize == "Large") "Normal" else "Large" }, label = { Text("Large") })
-                    }
-                    Text("Font colour", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = postFontColor == "AUTO", onClick = { postFontColor = "AUTO" }, label = { Text("Auto") })
-                        fontColors.forEach { hex ->
-                            val chosen = postFontColor == hex
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$hex")))
-                                .border(if (chosen) 3.dp else 1.dp, if (chosen) RoyalBlue else MaterialTheme.colorScheme.outline, CircleShape)
-                                .clickable { postFontColor = hex })
+                        Text("Font colour", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            FilterChip(selected = postFontColor == "AUTO", onClick = { postFontColor = "AUTO" }, label = { Text("Auto") })
+                            fontColors.forEach { hex ->
+                                val chosen = postFontColor == hex
+                                Box(Modifier.size(30.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$hex")))
+                                    .border(if (chosen) 3.dp else 1.dp, if (chosen) RoyalBlue else MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable { postFontColor = hex })
+                            }
+                        }
+                        Text("Font shadow colour", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            FilterChip(selected = postFontShadowColor == "00000000", onClick = { postFontShadowColor = "00000000" }, label = { Text("Off") })
+                            shadowColors.drop(1).forEach { hex ->
+                                val chosen = postFontShadowColor == hex
+                                Box(Modifier.size(30.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$hex")))
+                                    .border(if (chosen) 3.dp else 1.dp, if (chosen) RoyalBlue else MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable { postFontShadowColor = hex })
+                            }
                         }
                     }
-                    Text("Font shadow colour", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = postFontShadowColor == "00000000", onClick = { postFontShadowColor = "00000000" }, label = { Text("Off") })
-                        shadowColors.drop(1).forEach { hex ->
-                            val chosen = postFontShadowColor == hex
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor("#$hex")))
-                                .border(if (chosen) 3.dp else 1.dp, if (chosen) RoyalBlue else MaterialTheme.colorScheme.outline, CircleShape)
-                                .clickable { postFontShadowColor = hex })
-                        }
-                    }
-                }
-            }
-    
                 }
             }
         }
