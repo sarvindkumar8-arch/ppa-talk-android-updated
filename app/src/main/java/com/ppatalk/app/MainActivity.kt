@@ -1498,8 +1498,7 @@ private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     else -> null
 }
 
-private fun Modifier.ppaStyleTexture(style: String): Modifier = this.then(
-    androidx.compose.ui.draw.drawWithContent {
+private fun Modifier.ppaStyleTexture(style: String): Modifier = this.drawWithContent {
         drawContent()
         val w = size.width
         val h = size.height
@@ -1549,8 +1548,7 @@ private fun Modifier.ppaStyleTexture(style: String): Modifier = this.then(
                 }
             }
         }
-    }
-)
+}
 
 data class FeedComment(val id: String, val uid: String, val authorName: String, val text: String, val parentId: String, val createdAt: Date?)
 
