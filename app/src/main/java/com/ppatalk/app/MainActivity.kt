@@ -4123,6 +4123,7 @@ fun CreatePostScreen(
     var selectedFeeling by remember { mutableStateOf("") }
     var showLocationPicker by remember { mutableStateOf(false) }
     var tagSearch by remember { mutableStateOf("") }
+    var tagPickerTab by remember { mutableStateOf("Tag people") }
     var locationDraft by remember { mutableStateOf("") }
     var taggedFriendIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var taggedFriendNames by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -5795,45 +5796,181 @@ fun CreatePostScreen(
         }
     }
     if (showTagPicker) {
-        AlertDialog(onDismissRequest = { showTagPicker = false },
-            title = { Text("Tag friends and groups") },
-            text = {
-                Column(Modifier.heightIn(max = 420.dp)) {
-                    OutlinedTextField(tagSearch, { tagSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search friends or groups") })
-                    Text("Friends", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                    LazyColumn(Modifier.weight(1f, fill = false)) {
-                        items(availableTagFriends.filter { it.name.contains(tagSearch, true) }, key = { it.uid }) { person ->
-                            Row(Modifier.fillMaxWidth().clickable {
-                                taggedFriendIds = if (person.uid in taggedFriendIds) taggedFriendIds - person.uid else taggedFriendIds + person.uid
-                                taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
-                            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = person.uid in taggedFriendIds, onCheckedChange = { checked ->
-                                    taggedFriendIds = if (checked) taggedFriendIds + person.uid else taggedFriendIds - person.uid
-                                    taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
-                                }); Text(person.name)
-                            }
-                        }
-                        if (availableTagFriends.isEmpty()) item { Text("Your accepted friends will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Dialog(
+            onDismissRequest = { showTagPicker = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Column(
+                Modifier.fillMaxSize().background(Color.White)
+                    .padding(top = 12.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showTagPicker = false }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color(0xFF101828))
                     }
-                    Text("Groups", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                    LazyColumn(Modifier.weight(1f, fill = false)) {
-                        items(availableTagGroups.filter { it["name"].orEmpty().contains(tagSearch, true) }, key = { it["id"].orEmpty() }) { group ->
-                            Row(Modifier.fillMaxWidth().clickable {
-                                val id = group["id"].orEmpty()
-                                selectedTagGroups = if (id in selectedTagGroups) selectedTagGroups - id else selectedTagGroups + id
-                            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = group["id"].orEmpty() in selectedTagGroups, onCheckedChange = { checked ->
-                                    val id = group["id"].orEmpty()
-                                    selectedTagGroups = if (checked) selectedTagGroups + id else selectedTagGroups - id
-                                }); Text(group["name"].orEmpty())
-                            }
+                    Text(
+                        "Tag and collaborate",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF101828),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.width(44.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("Tag people", "Invite collaborator").forEach { tab ->
+                        val selected = tagPickerTab == tab
+                        Surface(
+                            onClick = { tagPickerTab = tab; tagSearch = "" },
+                            shape = RoundedCornerShape(24.dp),
+                            color = if (selected) Color(0xFFE0F0FF) else Color.Transparent
+                        ) {
+                            Text(
+                                tab,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                                color = if (selected) Color(0xFF0866C6) else Color(0xFF101828),
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
                         }
-                        if (availableTagGroups.isEmpty()) item { Text("Groups will appear if group documents use memberIds.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showTagPicker = false; tagSearch = "" }) { Text("Done") } },
-            dismissButton = { TextButton(onClick = { showTagPicker = false }) { Text("Cancel") } })
+                Text(
+                    if (tagPickerTab == "Tag people")
+                        "Friends of people you tag may see this post."
+                    else "Invite someone to collaborate on this post.",
+                    modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 16.dp),
+                    color = Color(0xFF73777D),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                OutlinedTextField(
+                    value = tagSearch,
+                    onValueChange = { tagSearch = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                    singleLine = true,
+                    placeholder = { Text("Who are you with?") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+                    shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = Color(0xFFF0F2F5),
+                        focusedContainerColor = Color(0xFFF0F2F5),
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedBorderColor = Color.Transparent
+                    )
+                )
+                Text(
+                    "Suggestions",
+                    modifier = Modifier.padding(start = 22.dp, top = 34.dp, bottom = 14.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF101828)
+                )
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 12.dp)
+                ) {
+                    items(
+                        availableTagFriends.filter { it.name.contains(tagSearch, true) },
+                        key = { it.uid }
+                    ) { person ->
+                        val checked = person.uid in taggedFriendIds
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                taggedFriendIds = if (checked) taggedFriendIds - person.uid else taggedFriendIds + person.uid
+                                taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
+                            }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (person.photoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = person.photoUrl,
+                                    contentDescription = person.name,
+                                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.AccountCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp),
+                                    tint = Color(0xFF9AA0A6)
+                                )
+                            }
+                            Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                                Text(person.name, color = Color(0xFF101828), fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleMedium)
+                                Text("Friend", color = Color(0xFF73777D), style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { value ->
+                                    taggedFriendIds = if (value) taggedFriendIds + person.uid else taggedFriendIds - person.uid
+                                    taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
+                                },
+                                colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0866FF))
+                            )
+                        }
+                    }
+                    if (availableTagFriends.isEmpty()) {
+                        item {
+                            Text(
+                                "Your accepted friends will appear here.",
+                                color = Color(0xFF73777D),
+                                modifier = Modifier.padding(vertical = 16.dp)
+                            )
+                        }
+                    }
+                    if (tagPickerTab == "Tag people" && availableTagGroups.isNotEmpty()) {
+                        item {
+                            Text("Groups", modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                                fontWeight = FontWeight.Bold, color = Color(0xFF101828))
+                        }
+                        items(
+                            availableTagGroups.filter { it["name"].orEmpty().contains(tagSearch, true) },
+                            key = { it["id"].orEmpty() }
+                        ) { group ->
+                            val id = group["id"].orEmpty()
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    selectedTagGroups = if (id in selectedTagGroups) selectedTagGroups - id else selectedTagGroups + id
+                                }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Groups, contentDescription = null,
+                                    modifier = Modifier.size(44.dp), tint = Color(0xFF7A8491))
+                                Text(group["name"].orEmpty(), Modifier.weight(1f).padding(start = 18.dp),
+                                    color = Color(0xFF101828), fontWeight = FontWeight.SemiBold)
+                                Checkbox(checked = id in selectedTagGroups, onCheckedChange = { value ->
+                                    selectedTagGroups = if (value) selectedTagGroups + id else selectedTagGroups - id
+                                })
+                            }
+                        }
+                    }
+                }
+                Surface(shadowElevation = 6.dp, color = Color.White) {
+                    Button(
+                        onClick = { showTagPicker = false; tagSearch = ""; tagPickerTab = "Tag people" },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))
+                    ) {
+                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
     }
     if (showLocationPicker) {
         AlertDialog(onDismissRequest = { showLocationPicker = false }, title = { Text("Add location") },
