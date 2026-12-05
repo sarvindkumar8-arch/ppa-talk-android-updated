@@ -64,6 +64,21 @@ service firebase.storage {
       allow create, update: if owns(uid) && validStoryUpload(fileName);
       allow delete: if owns(uid);
     }
+    // Marketplace product photos: owner-only uploads, signed-in reads.
+    match /listings/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if owns(uid)
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp']
+        && fileName.matches('^[A-Za-z0-9_-]+[.](jpg|jpeg|png|webp)      allow read: if false;
+      allow create, update: if owns(uid) && validReelUpload(fileName);
+      allow delete: if owns(uid);
+    }
+  }
+}
+);
+      allow delete: if owns(uid);
+    }
     match /reels/{uid}/{fileName} {
       allow read: if false;
       allow create, update: if owns(uid) && validReelUpload(fileName);
