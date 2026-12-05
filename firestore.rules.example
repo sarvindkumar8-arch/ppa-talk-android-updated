@@ -101,6 +101,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(allowedUserFields());
       allow delete: if owns(userId);
 
+      // Share-to-groups preferences are private to the account owner.
+      match /settings/{settingId} {
+        allow read: if owns(userId) && settingId == 'shareToGroups';
+        allow create, update: if owns(userId)
+          && settingId == 'shareToGroups'
+          && request.resource.data.keys().hasOnly(['enabled', 'frequency'])
+          && request.resource.data.enabled is bool
+          && request.resource.data.frequency in ['ALWAYS', 'ONCE'];
+        allow delete: if owns(userId) && settingId == 'shareToGroups';
+      }
+
       // Each signed-in user can manage only their own device push tokens.
       // Cloud Functions Admin SDK reads these tokens server-side.
       match /savedPosts/{postId} {
@@ -222,6 +233,25 @@ service cloud.firestore {
 
     // Marketplace listings: only authenticated users can browse.
     // Buyers cannot edit stock or listing status from the client.
+    // Group post references expose only the post ID and author metadata.
+    // A user may create a reference only in a group whose memberIds includes them.
+    match /groups/{groupId}/posts/{postId} {
+      function isGroupMember() {
+        return signedIn()
+          && exists(/databases/$(database)/documents/groups/$(groupId))
+          && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds;
+      }
+      allow read: if isGroupMember();
+      allow create: if isGroupMember()
+        && request.resource.data.keys().hasOnly(['postId', 'authorId', 'sharedAt'])
+        && request.resource.data.postId == postId
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.sharedAt == request.time
+        && exists(/databases/$(database)/documents/posts/$(postId))
+        && get(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     match /listings/{listingId} {
       allow read: if signedIn();
       allow create: if signedIn()
