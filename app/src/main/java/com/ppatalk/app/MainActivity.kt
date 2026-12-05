@@ -8169,7 +8169,8 @@ private fun PpaAddTextEditor(
                 if (mode == "हिन्दी") {
                     val keys = "अ आ इ ई उ ऊ ए ऐ ओ औ क ख ग घ च छ ज झ ट ठ ड ढ त थ द ध न प फ ब भ म य र ल व श स ह ा ि ी ु ू े ै ो ौ ं ् ।".split(" ")
                     LazyVerticalGrid(columns = GridCells.Fixed(8), modifier = Modifier.heightIn(max = 180.dp)) {
-                        items(keys) { key ->
+                        items(keys.size) { keyIndex ->
+                            val key = keys[keyIndex]
                             Text(key, Modifier.clickable {
                                 val s = value.selection.start
                                 val e = value.selection.end
