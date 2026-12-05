@@ -4123,7 +4123,6 @@ fun CreatePostScreen(
     var showPostCropDialog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var buttonDiagnostic by remember { mutableStateOf("") }
     var success by remember { mutableStateOf(false) }
     var showReelCreator by remember { mutableStateOf(false) }
     var videoMuted by remember { mutableStateOf(false) }
@@ -4782,19 +4781,10 @@ fun CreatePostScreen(
             }
         }
         }
-        if (buttonDiagnostic.isNotBlank()) {
-            Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                colors = CardDefaults.cardColors(containerColor = if (buttonDiagnostic.contains("error:", true)) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant)) {
-                Text(buttonDiagnostic, Modifier.padding(12.dp),
-                    color = if (buttonDiagnostic.contains("error:", true)) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("Gallery", "GIF", "Live", "Background color").forEach { action ->
                 Surface(onClick = {
-                    buttonDiagnostic = "Tapped: $action"
                     try {
                         when (action) {
                             "Gallery" -> imagePicker.launch("image/*")
@@ -4803,8 +4793,7 @@ fun CreatePostScreen(
                             "Background color" -> showPostBackgroundPicker = true
                         }
                     } catch (e: Exception) {
-                        buttonDiagnostic = "$action error: ${e.localizedMessage ?: e.javaClass.simpleName}"
-                        android.util.Log.e("PPA_CREATE_POST_BUTTON", buttonDiagnostic, e)
+                        android.util.Log.e("PPA_CREATE_POST_BUTTON", "$action error: ${e.localizedMessage ?: e.javaClass.simpleName}", e)
                     }
                 }, modifier = Modifier.width(142.dp).height(96.dp)
                     .then(if (action == "Background color") Modifier.background(
@@ -4817,7 +4806,7 @@ fun CreatePostScreen(
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Icon(when (action) { "Gallery" -> Icons.Default.Photo; "GIF" -> Icons.Default.Gif; "Live" -> Icons.Default.Videocam; else -> Icons.Default.ColorLens },
-                            contentDescription = action, modifier = Modifier.size(16.dp),
+                            contentDescription = action, modifier = Modifier.size(12.dp),
                             tint = if (action == "Background color") Color.White else MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.height(6.dp))
                         Text(action, maxLines = 1, style = MaterialTheme.typography.labelLarge,
