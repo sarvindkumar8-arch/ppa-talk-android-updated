@@ -2133,11 +2133,14 @@ private fun ReelFullscreenViewer(
                     }
                     Spacer(Modifier.width(9.dp))
                     Text(reel.authorName, color = Color.White, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f).clickable { onOpenUserProfile(reel.uid) }, maxLines = 1)
+                        modifier = Modifier.clickable { onOpenUserProfile(reel.uid) },
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (reel.uid != currentUid) {
+                        Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = { onOpenUserProfile(reel.uid) },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                            Text("Follow", color = Color.White)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 34.dp)) {
+                            Text("Follow", color = Color.White, maxLines = 1)
                         }
                     }
                 }
