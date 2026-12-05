@@ -1509,9 +1509,15 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 navigateTo("Profile")
             }, onBack = { handleBack() }, screenTitle = "Search Friends")
             "Messenger" -> MessengerScreen(uid, onOpenChat = { friendUid, friendName -> activeChatUid = friendUid; activeChatName = friendName }, modifier = Modifier.padding(padding))
-            "Create" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding), onPublished = { backStack.clear(); selected = "Home" })
-            "CreatePhoto" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding), initialPicker = "image", onPublished = { backStack.clear(); selected = "Home" })
-            "CreateVideo" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding), initialPicker = "video", onPublished = { backStack.clear(); selected = "Home" })
+            "Create" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding),
+                onPublished = { backStack.clear(); selected = "Home" },
+                onClose = { backStack.clear(); selected = "Home" })
+            "CreatePhoto" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding), initialPicker = "image",
+                onPublished = { backStack.clear(); selected = "Home" },
+                onClose = { backStack.clear(); selected = "Home" })
+            "CreateVideo" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding), initialPicker = "video",
+                onPublished = { backStack.clear(); selected = "Home" },
+                onClose = { backStack.clear(); selected = "Home" })
             "CreateReel" -> CreatePostScreen(
                 uid, displayName, email, Modifier.padding(padding), initialPicker = "media",
                 onPublished = {
@@ -4401,10 +4407,20 @@ fun CreatePostScreen(
         if (!showPostSettings) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                if (initialPicker == "media") onClose()
-                else { postText = ""; selectedMedia = null; mediaType = ""; message = "" }
-            }) { Icon(Icons.Default.Close, contentDescription = "Close post composer") }
+            IconButton(
+                onClick = {
+                    if (!busy) {
+                        showPostSettings = false
+                        showPostBackgroundPicker = false
+                        showTextFormatting = false
+                        showAddTextEditor = false
+                        showTagPicker = false
+                        showLocationPicker = false
+                        onClose()
+                    }
+                },
+                enabled = !busy
+            ) { Icon(Icons.Default.Close, contentDescription = "Close post composer") }
             Text(if (mediaType == "video" || isReelComposer) {
                 if (reelStage == "settings") "Reel Settings" else "Create Reel"
             } else "New post", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
