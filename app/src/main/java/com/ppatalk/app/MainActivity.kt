@@ -115,6 +115,10 @@ private data class ProfileGalleryItem(
     val securePath: String? = null
 )
 
+private data class LocationSuggestion(
+    val title: String, val subtitle: String, val lat: Double? = null, val lng: Double? = null
+)
+
 private data class DeviceGalleryMedia(
     val uri: Uri,
     val type: String,
@@ -4125,6 +4129,12 @@ fun CreatePostScreen(
     var tagSearch by remember { mutableStateOf("") }
     var tagPickerTab by remember { mutableStateOf("Tag people") }
     var locationDraft by remember { mutableStateOf("") }
+    var locationResults by remember { mutableStateOf<List<LocationSuggestion>>(emptyList()) }
+    var locationSearching by remember { mutableStateOf(false) }
+    var locationPermissionGranted by remember { mutableStateOf(false) }
+    var locationLoading by remember { mutableStateOf(false) }
+    var currentLocationSuggestion by remember { mutableStateOf<LocationSuggestion?>(null) }
+    var recentLocationSuggestions by remember { mutableStateOf<List<LocationSuggestion>>(emptyList()) }
     var taggedFriendIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var taggedFriendNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var availableTagFriends by remember { mutableStateOf<List<PPAUser>>(emptyList()) }
@@ -4136,6 +4146,10 @@ fun CreatePostScreen(
     var galleryPermissionGranted by remember { mutableStateOf(false) }
     var gallerySelectMultiple by remember { mutableStateOf(false) }
     var gallerySelectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        locationPermissionGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    }
     val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         galleryPermissionGranted = result.values.any { it }
         if (galleryPermissionGranted) deviceGalleryItems = runCatching { loadDeviceGallery(context) }.getOrDefault(emptyList())
@@ -5973,19 +5987,211 @@ fun CreatePostScreen(
         }
     }
     if (showLocationPicker) {
-        AlertDialog(onDismissRequest = { showLocationPicker = false }, title = { Text("Add location") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = locationDraft, onValueChange = { locationDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search or enter a location") }, placeholder = { Text("City, place, or address") }, singleLine = true)
-                    Text("Suggestions", style = MaterialTheme.typography.titleSmall)
-                    listOf("Delhi, India", "Mumbai, India", "Bengaluru, India", "New Delhi, India").filter { it.contains(locationDraft, true) || locationDraft.isBlank() }.forEach { suggestion ->
-                        TextButton(onClick = { locationDraft = suggestion }) { Text(suggestion) }
+        LaunchedEffect(showLocationPicker, locationDraft) {
+            if (!showLocationPicker) return@LaunchedEffect
+            val query = locationDraft.trim()
+            if (query.isBlank()) {
+                locationResults = emptyList()
+                locationSearching = false
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(500)
+            locationSearching = true
+            val found = withContext(Dispatchers.IO) {
+                runCatching {
+                    val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
+                    @Suppress("DEPRECATION")
+                    geocoder.getFromLocationName(query, 10).orEmpty().map { address ->
+                        val title = address.featureName?.takeIf { it.isNotBlank() }
+                            ?: address.locality?.takeIf { it.isNotBlank() }
+                            ?: query
+                        val subtitle = (0..address.maxAddressLineIndex).mapNotNull { index ->
+                            address.getAddressLine(index)?.takeIf { it.isNotBlank() }
+                        }.firstOrNull() ?: listOfNotNull(address.locality, address.adminArea, address.countryName).joinToString(", ")
+                        LocationSuggestion(title, subtitle, address.latitude, address.longitude)
                     }
-                    Text("Choose a suggestion or enter a place manually.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }.getOrDefault(emptyList())
+            }
+            if (showLocationPicker && locationDraft.trim() == query) locationResults = found
+            locationSearching = false
+        }
+        LaunchedEffect(showLocationPicker) {
+            if (showLocationPicker) {
+                val prefs = context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE)
+                val saved = prefs.getString("recent_locations", null)
+                recentLocationSuggestions = runCatching {
+                    org.json.JSONArray(saved ?: "[]").let { array ->
+                        (0 until array.length()).map { index ->
+                            val item = array.getJSONObject(index)
+                            LocationSuggestion(item.getString("title"), item.getString("subtitle"),
+                                item.optDouble("lat").takeIf { !it.isNaN() },
+                                item.optDouble("lng").takeIf { !it.isNaN() })
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                locationPermissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.ACCESS_FINE_LOCATION
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+        }
+        Dialog(
+            onDismissRequest = { showLocationPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Column(Modifier.fillMaxSize().background(Color.White)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showLocationPicker = false }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.Black)
+                    }
+                    Text("Add location", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.Black)
+                    IconButton(onClick = {
+                        locationDraft = ""
+                        locationResults = emptyList()
+                        if (locationPermissionGranted) {
+                            locationLoading = true
+                            val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+                            val provider = listOf(android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.GPS_PROVIDER)
+                                .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+                            if (provider != null && androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                try {
+                                    @Suppress("DEPRECATION")
+                                    manager.requestSingleUpdate(provider, object : android.location.LocationListener {
+                                        override fun onLocationChanged(location: android.location.Location) {
+                                            locationLoading = false
+                                            kotlinx.coroutines.MainScope().launch {
+                                                val suggestion = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
+                                                        @Suppress("DEPRECATION")
+                                                        val address = geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
+                                                        LocationSuggestion(
+                                                            address?.locality ?: address?.subLocality ?: "Current location",
+                                                            address?.getAddressLine(0) ?: address?.countryName.orEmpty(),
+                                                            location.latitude, location.longitude
+                                                        )
+                                                    }.getOrNull()
+                                                }
+                                                if (suggestion != null) currentLocationSuggestion = suggestion
+                                            }
+                                        }
+                                        @Deprecated("Deprecated")
+                                        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                                        override fun onProviderEnabled(provider: String) {}
+                                        override fun onProviderDisabled(provider: String) {}
+                                    }, android.os.Looper.getMainLooper())
+                                } catch (_: SecurityException) { locationLoading = false }
+                            } else locationLoading = false
+                        } else {
+                            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh location", tint = Color.Black)
+                    }
                 }
-            },
-            confirmButton = { TextButton(onClick = { reelLocation = locationDraft.trim(); showLocationPicker = false }) { Text("Save location") } },
-            dismissButton = { TextButton(onClick = { showLocationPicker = false }) { Text("Cancel") } })
+                HorizontalDivider()
+                OutlinedTextField(
+                    value = locationDraft, onValueChange = { locationDraft = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    placeholder = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true, shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = Color(0xFFF0F2F5), focusedContainerColor = Color(0xFFF0F2F5),
+                        unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent
+                    )
+                )
+                if (locationSearching) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (locationDraft.isBlank()) {
+                    if (!locationPermissionGranted) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 38.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(116.dp), tint = Color(0xFF8BB8E8))
+                            Text("Find places near you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.Black)
+                            Text("To see places near you, or to check in to a specific location, turn on Location Services",
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.Gray,
+                                modifier = Modifier.padding(top = 8.dp))
+                            Button(onClick = {
+                                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            }, modifier = Modifier.padding(top = 18.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))) { Text("Turn on") }
+                        }
+                    } else if (locationLoading) {
+                        CircularProgressIndicator(Modifier.padding(28.dp).align(Alignment.CenterHorizontally))
+                    } else {
+                        currentLocationSuggestion?.let { place ->
+                            Text("Current location", Modifier.padding(start = 20.dp, top = 10.dp, bottom = 6.dp),
+                                fontWeight = FontWeight.Bold, color = Color.Black)
+                            Row(Modifier.fillMaxWidth().clickable {
+                                reelLocation = place.title
+                                showLocationPicker = false
+                            }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.MyLocation, contentDescription = null, tint = Color(0xFF0866FF))
+                                Column(Modifier.padding(start = 14.dp)) {
+                                    Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    Text(place.subtitle, color = Color.Gray)
+                                }
+                            }
+                        }
+                    }
+                    if (recentLocationSuggestions.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+                        Text("Recent places", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.Black)
+                        LazyColumn {
+                            items(recentLocationSuggestions) { place ->
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    reelLocation = place.title
+                                    showLocationPicker = false
+                                }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Place, modifier = Modifier.size(42.dp), contentDescription = null,
+                                        tint = Color(0xFF667085))
+                                    Column(Modifier.padding(start = 14.dp)) {
+                                        Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
+                                        Text(place.subtitle, color = Color.Gray)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        items(locationResults) { place ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                val updated = (listOf(place) + recentLocationSuggestions.filterNot {
+                                    it.title == place.title && it.subtitle == place.subtitle
+                                }).take(10)
+                                recentLocationSuggestions = updated
+                                val array = org.json.JSONArray()
+                                updated.forEach { item ->
+                                    array.put(org.json.JSONObject().put("title", item.title).put("subtitle", item.subtitle)
+                                        .put("lat", item.lat ?: org.json.JSONObject.NULL).put("lng", item.lng ?: org.json.JSONObject.NULL))
+                                }
+                                context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE)
+                                    .edit().putString("recent_locations", array.toString()).apply()
+                                reelLocation = place.title
+                                showLocationPicker = false
+                            }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Place, modifier = Modifier.size(42.dp), contentDescription = null,
+                                    tint = Color(0xFF667085))
+                                Column(Modifier.padding(start = 14.dp)) {
+                                    Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    Text(place.subtitle, color = Color.Gray)
+                                }
+                            }
+                        }
+                        if (locationResults.isEmpty() && !locationSearching) {
+                            item { Text("No places found. Try another search.", Modifier.padding(24.dp), color = Color.Gray) }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
