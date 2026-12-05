@@ -2045,12 +2045,13 @@ private fun ReelFullscreenViewer(
                 Text("Reels", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f))
             }
-            Column(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp, top = 8.dp, bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            // Keep the action rail low on the right edge and tightly grouped.
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 148.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                 IconButton(onClick = {
                     reelMuted = !reelMuted
                     reelPlayer.volume = if (reelMuted) 0f else 1f
-                }, modifier = Modifier.size(38.dp)) {
+                }, modifier = Modifier.size(34.dp)) {
                     Icon(if (reelMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                         contentDescription = if (reelMuted) "Unmute reel" else "Mute reel", tint = Color.White,
                         modifier = Modifier.size(25.dp))
@@ -2074,7 +2075,7 @@ private fun ReelFullscreenViewer(
                         }
                     }
                     Box(
-                        modifier = Modifier.size(38.dp).combinedClickable(
+                        modifier = Modifier.size(34.dp).combinedClickable(
                             onClick = {
                                 val ref = db.collection("posts").document(reel.id).collection("likes").document(currentUid)
                                 if (liked) ref.delete() else ref.set(mapOf("uid" to currentUid, "reaction" to "👍",
@@ -2095,7 +2096,7 @@ private fun ReelFullscreenViewer(
                         lineHeight = 12.sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    IconButton(onClick = { showComments = true }, modifier = Modifier.size(38.dp)) {
+                    IconButton(onClick = { showComments = true }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Comment on reel",
                             tint = Color.White, modifier = Modifier.size(25.dp))
                     }
@@ -2106,23 +2107,23 @@ private fun ReelFullscreenViewer(
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, secureMediaUrl.ifBlank { "PPA Talk Reel" })
                     }
                     context.startActivity(Intent.createChooser(send, "Share reel"))
-                }, modifier = Modifier.size(38.dp)) {
+                }, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Default.Share, contentDescription = "Share reel", tint = Color.White, modifier = Modifier.size(25.dp))
                 }
                 IconButton(onClick = {
                     val ref = db.collection("users").document(currentUid).collection("savedPosts").document(reel.id)
                     if (saved) ref.delete() else ref.set(mapOf("postId" to reel.id, "ownerUid" to reel.uid,
                         "savedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-                }, modifier = Modifier.size(38.dp)) {
+                }, modifier = Modifier.size(34.dp)) {
                     Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                         contentDescription = "Save reel", tint = Color.White, modifier = Modifier.size(25.dp))
                 }
-                IconButton(onClick = { onHideReel(reel.id) }, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = { onHideReel(reel.id) }, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Default.MoreHoriz, contentDescription = "More reel options", tint = Color.White,
                         modifier = Modifier.size(25.dp))
                 }
             }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f)
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.90f)
                 .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(Modifier.size(38.dp).clickable { onOpenUserProfile(reel.uid) },
@@ -2135,7 +2136,7 @@ private fun ReelFullscreenViewer(
                         modifier = Modifier.weight(1f).clickable { onOpenUserProfile(reel.uid) }, maxLines = 1)
                     if (reel.uid != currentUid) {
                         OutlinedButton(onClick = { onOpenUserProfile(reel.uid) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 3.dp)) {
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
                             Text("Follow", color = Color.White)
                         }
                     }
