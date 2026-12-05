@@ -1645,7 +1645,7 @@ private fun acceptFriendRequestSafely(
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "")
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "")
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
@@ -1814,7 +1814,7 @@ fun ReelsScreen(
                                         doc.getString("textShadowColor") ?: "00000000", doc.getBoolean("textBold") ?: false,
                                         doc.getBoolean("textItalic") ?: false, doc.getString("textSizeStyle") ?: "Normal",
                                         doc.getString("statusType").orEmpty(), doc.getString("statusEmoji").orEmpty(),
-                                        doc.getString("statusLabel").orEmpty(), doc.getString("statusDetail").orEmpty())
+                                        doc.getString("statusLabel").orEmpty(), doc.getString("statusDetail").orEmpty(), doc.getString("location").orEmpty())
                                 }
                                 reels = (reels.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -2132,7 +2132,7 @@ fun HomeFeed(
                             doc.getString("mediaUrl") ?: "", doc.getString("mediaType") ?: "",
                             doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
                             statusType = doc.getString("statusType").orEmpty(), statusEmoji = doc.getString("statusEmoji").orEmpty(),
-                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty())
+                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty(), location = doc.getString("location").orEmpty())
                     }
                     posts = (posts.filterNot { it.uid == currentUid } + ownPosts)
                         .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -3415,6 +3415,10 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                                     if (post.statusEmoji.isNotBlank()) append(post.statusEmoji + " ")
                                     append(statusText)
                                 }
+                                if (post.location.isNotBlank()) {
+                                    append(" — 📍 ")
+                                    append(post.location)
+                                }
                             },
                             maxLines = 2,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -4442,6 +4446,10 @@ fun CreatePostScreen(
                         append(tag.emoji + " ")
                         append(tag.label)
                         if (tag.detail.isNotBlank()) append(" " + tag.detail)
+                    }
+                    if (reelLocation.isNotBlank()) {
+                        append(" — 📍 ")
+                        append(reelLocation.trim())
                     }
                 },
                 modifier = Modifier.weight(1f),
