@@ -4055,6 +4055,18 @@ fun CreatePostScreen(
 ) {
     var composerProfilePhotoUrl by remember(uid) { mutableStateOf("") }
     DisposableEffect(uid) {
+        val settingsRef = FirebaseFirestore.getInstance().collection("users").document(uid)
+            .collection("settings").document("shareToGroups")
+        val reg = settingsRef.addSnapshotListener { snap, _ ->
+            if (snap != null && snap.exists()) {
+                shareGroupsEnabled = snap.getBoolean("enabled") ?: true
+                shareGroupsFrequency = snap.getString("frequency") ?: "ALWAYS"
+                reelShareToGroups = shareGroupsEnabled
+            }
+        }
+        onDispose { reg.remove() }
+    }
+    DisposableEffect(uid) {
         val db = FirebaseFirestore.getInstance()
         val directoryListener = db.collection("profileDirectory").document(uid).addSnapshotListener { s, _ ->
             s?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { composerProfilePhotoUrl = it }
@@ -4131,6 +4143,9 @@ fun CreatePostScreen(
     var gifPickerLoading by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
     var showFeelingPicker by remember { mutableStateOf(false) }
+    var showShareToGroupsSettings by remember { mutableStateOf(false) }
+    var shareGroupsEnabled by remember { mutableStateOf(true) }
+    var shareGroupsFrequency by remember { mutableStateOf("ALWAYS") }
     var feelingTab by remember { mutableStateOf("Feelings") }
     var feelingSearch by remember { mutableStateOf("") }
     var selectedFeeling by remember { mutableStateOf("") }
@@ -4891,9 +4906,12 @@ fun CreatePostScreen(
                     }
                     Switch(checked = reelShareToStory, onCheckedChange = { reelShareToStory = it })
                 }
-                Row(Modifier.fillMaxWidth().clickable { reelShareToGroups = !reelShareToGroups }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { showShareToGroupsSettings = true }.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f)) { Text("Share to groups", fontWeight = FontWeight.SemiBold); Text(if (reelShareToGroups) "Auto-sharing to relevant groups" else "Disabled", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(Modifier.weight(1f)) {
+                        Text("Share to groups", fontWeight = FontWeight.SemiBold)
+                        Text(if (!shareGroupsEnabled) "Off" else if (shareGroupsFrequency == "ALWAYS") "Auto-sharing to relevant groups" else "Sharing this post to your groups", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Icon(Icons.Default.ChevronRight, contentDescription = null)
                 }
                 Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -5579,6 +5597,28 @@ fun CreatePostScreen(
                 } ?: emptyList()
             }
         onDispose { friendReg.remove(); groupReg.remove() }
+    }
+    if (showShareToGroupsSettings) {
+        ShareToGroupsSettingsDialog(
+            enabled = shareGroupsEnabled,
+            frequency = shareGroupsFrequency,
+            onDismiss = { showShareToGroupsSettings = false },
+            onEnabledChange = { enabled ->
+                shareGroupsEnabled = enabled
+                reelShareToGroups = enabled
+                FirebaseFirestore.getInstance().collection("users").document(uid)
+                    .collection("settings").document("shareToGroups")
+                    .set(mapOf("enabled" to enabled, "frequency" to shareGroupsFrequency))
+                    .addOnFailureListener { message = "Could not save group sharing settings: " + it.localizedMessage }
+            },
+            onFrequencySave = { frequency ->
+                shareGroupsFrequency = frequency
+                FirebaseFirestore.getInstance().collection("users").document(uid)
+                    .collection("settings").document("shareToGroups")
+                    .set(mapOf("enabled" to shareGroupsEnabled, "frequency" to frequency))
+                    .addOnFailureListener { message = "Could not save sharing frequency: " + it.localizedMessage }
+            }
+        )
     }
     if (showFeelingPicker) {
         FeelingActivityPickerDialog(
