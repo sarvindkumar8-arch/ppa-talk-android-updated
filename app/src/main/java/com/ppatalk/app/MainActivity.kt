@@ -1367,7 +1367,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
         topBar = {
             if (activeChatUid == null && selected !in setOf("Create", "CreatePhoto", "CreateVideo", "CreateReel")) {
                 Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-                TopAppBar(
+                if (selected != "Reels") TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                         titleContentColor = RoyalBlue,
@@ -1413,7 +1413,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                         }
                     }
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                if (selected != "Reels") HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                 Row(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1942,8 +1942,7 @@ private fun ReelFullscreenViewer(
         onDispose { likeListener.remove(); commentListener.remove(); savedListener.remove() }
     }
 
-    Dialog(onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.fillMaxSize().background(Color.Black)
             .pointerInput(index, reels.size) {
                 detectVerticalDragGestures(
@@ -2034,12 +2033,20 @@ private fun ReelFullscreenViewer(
                     Text("Video unavailable\\n$playerError", color = Color.White)
                 }
             }
-            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart)
-                .padding(start = 8.dp, top = 8.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Close reels", tint = Color.White)
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.Menu, contentDescription = "Close reels", tint = Color.White)
+                }
+                Text("Reels", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f))
             }
-            Column(Modifier.align(Alignment.CenterEnd).padding(end = 5.dp, top = 34.dp, bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp, top = 8.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 IconButton(onClick = {
                     reelMuted = !reelMuted
                     reelPlayer.volume = if (reelMuted) 0f else 1f
@@ -2138,7 +2145,6 @@ private fun ReelFullscreenViewer(
             }
 
         }
-    }
     if (showComments) PostCommentsDialog(reel, currentUid) { showComments = false }
 }
 
