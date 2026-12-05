@@ -3629,7 +3629,8 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                             androidx.media3.ui.PlayerView(viewContext).apply {
                                 player = inlinePlayer
                                 useController = false
-                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                // Fill the reel viewport; crop excess video instead of showing black letterbox bars.
+                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             }
                         },
                         update = { view -> view.player = inlinePlayer },
