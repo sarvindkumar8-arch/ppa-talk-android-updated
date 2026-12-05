@@ -233,6 +233,13 @@ service cloud.firestore {
 
     // Marketplace listings: only authenticated users can browse.
     // Buyers cannot edit stock or listing status from the client.
+    // Members can discover only the groups they belong to.
+    match /groups/{groupId} {
+      allow get, list: if signedIn()
+        && resource.data.memberIds is list
+        && request.auth.uid in resource.data.memberIds;
+    }
+
     // Group post references expose only the post ID and author metadata.
     // A user may create a reference only in a group whose memberIds includes them.
     match /groups/{groupId}/posts/{postId} {
