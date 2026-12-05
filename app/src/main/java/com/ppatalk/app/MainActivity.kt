@@ -1907,6 +1907,7 @@ private fun ReelPreviewPlayer(mediaUrl: String, modifier: Modifier = Modifier) {
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun ReelFullscreenViewer(
     reels: List<FeedPost>, initialIndex: Int, currentUid: String,
     onClose: () -> Unit, onOpenUserProfile: (String) -> Unit, onHideReel: (String) -> Unit
