@@ -4134,6 +4134,7 @@ fun CreatePostScreen(
     var feelingTab by remember { mutableStateOf("Feelings") }
     var feelingSearch by remember { mutableStateOf("") }
     var selectedFeeling by remember { mutableStateOf("") }
+    var selectedStatusTag by remember { mutableStateOf<PpaStatusTag?>(null) }
     var showLocationPicker by remember { mutableStateOf(false) }
     var tagSearch by remember { mutableStateOf("") }
     var tagPickerTab by remember { mutableStateOf("Tag people") }
@@ -4400,7 +4401,7 @@ fun CreatePostScreen(
             SuggestionChip(onClick = { message = "Music selection will be added later." }, label = { Text("♫  Music") })
             SuggestionChip(onClick = { showTagPicker = true; message = "" }, label = { Text("♙  Tag/collaborate" + if (taggedFriendIds.isNotEmpty() || selectedTagGroups.isNotEmpty()) " (" + (taggedFriendIds.size + selectedTagGroups.size) + ")" else "") })
             SuggestionChip(onClick = { showLocationPicker = true; locationDraft = reelLocation; message = "" }, label = { Text("⌖  " + (reelLocation.ifBlank { "Location" })) })
-            SuggestionChip(onClick = { showFeelingPicker = true; feelingSearch = ""; message = "" }, label = { Text("☺  " + selectedFeeling.ifBlank { "Feeling" }) })
+            SuggestionChip(onClick = { showFeelingPicker = true; feelingSearch = ""; message = "" }, label = { Text("☺  " + (selectedStatusTag?.displayText() ?: selectedFeeling.ifBlank { "Feeling/activity" })) })
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)
             .then(if (postBackgroundStyle.isNotBlank()) Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(18.dp)) else Modifier), contentAlignment = Alignment.Center) {
@@ -4937,6 +4938,10 @@ fun CreatePostScreen(
 "status" to if (schedulePost) "scheduled" else "published", "scheduledAt" to (if (schedulePost) java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis; set(java.util.Calendar.HOUR_OF_DAY, scheduledHour); set(java.util.Calendar.MINUTE, scheduledMinute); set(java.util.Calendar.SECOND, 0) }.time else null),
                         "location" to reelLocation.trim(),
                         "feeling" to selectedFeeling,
+                        "statusType" to (selectedStatusTag?.type ?: ""),
+                        "statusEmoji" to (selectedStatusTag?.emoji ?: ""),
+                        "statusLabel" to (selectedStatusTag?.label ?: ""),
+                        "statusDetail" to (selectedStatusTag?.detail ?: ""),
                         "taggedUsers" to reelTags.split(",").map { it.trim().removePrefix("@") }.filter { it.isNotBlank() },
                         "taggedFriendIds" to taggedFriendIds.toList(), "taggedFriendNames" to taggedFriendNames,
                         "taggedGroupIds" to selectedTagGroups.toList(),
@@ -4959,6 +4964,8 @@ fun CreatePostScreen(
                             }
                             busy = false
                             postText = ""
+                            selectedFeeling = ""
+                            selectedStatusTag = null
                             selectedMedia = null
                             mediaType = ""
                             success = true
@@ -5574,63 +5581,21 @@ fun CreatePostScreen(
         onDispose { friendReg.remove(); groupReg.remove() }
     }
     if (showFeelingPicker) {
-        val feelingOptions = listOf(
-            "😜" to "crazy", "😊" to "blissful", "😛" to "silly", "🙂" to "wonderful",
-            "😄" to "amused", "😌" to "positive", "🌷" to "hopeful", "😴" to "tired",
-            "😏" to "proud", "🤔" to "thoughtful", "🙂" to "nostalgic", "😌" to "grateful",
-            "😁" to "fantastic", "🎉" to "festive", "😎" to "cool", "😌" to "relaxed",
-            "😄" to "joyful", "😞" to "alone", "😠" to "angry", "😆" to "OK"
-        )
-        val activityOptions = listOf(
-            "🎉" to "Celebrating", "🕶️" to "Watching", "🍩" to "Eating", "🥤" to "Drinking",
-            "✈️" to "Traveling to", "🎧" to "Listening to", "🔎" to "Looking for",
-            "📖" to "Reading", "🎮" to "Playing", "💗" to "Supporting"
-        )
-        val options = if (feelingTab == "Feelings") feelingOptions else activityOptions
-        AlertDialog(onDismissRequest = { showFeelingPicker = false },
-            title = { Text(if (feelingTab == "Feelings") "How are you feeling?" else "What are you doing?") },
-            text = {
-                Column(Modifier.heightIn(max = 480.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FilterChip(selected = feelingTab == "Feelings", onClick = { feelingTab = "Feelings"; feelingSearch = "" }, label = { Text("Feelings") })
-                        FilterChip(selected = feelingTab == "Activities", onClick = { feelingTab = "Activities"; feelingSearch = "" }, label = { Text("Activities") })
-                    }
-                    OutlinedTextField(value = feelingSearch, onValueChange = { feelingSearch = it },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true,
-                        placeholder = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) })
-                    LazyColumn {
-                        if (feelingSearch.isNotBlank()) {
-                            item(key = "custom-${feelingTab}-${feelingSearch.trim().lowercase()}") {
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    val customValue = feelingSearch.trim()
-                                    selectedFeeling = (if (feelingTab == "Feelings") "😊 " else "✨ ") +
-                                        customValue + if (feelingTab == "Activities") "…" else ""
-                                    showFeelingPicker = false
-                                }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (feelingTab == "Feelings") "😊" else "✨",
-                                        modifier = Modifier.width(52.dp), style = MaterialTheme.typography.titleLarge)
-                                    Column {
-                                        Text("Use \"${feelingSearch.trim()}\"", fontWeight = FontWeight.SemiBold)
-                                        Text(if (feelingTab == "Activities") "Set a custom activity" else "Set a custom feeling",
-                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                        items(options.filter { it.second.contains(feelingSearch, true) }, key = { it.second }) { option ->
-                            Row(Modifier.fillMaxWidth().clickable {
-                                selectedFeeling = option.first + " " + (if (feelingTab == "Feelings") option.second else option.second + "…")
-                                showFeelingPicker = false
-                            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(option.first, modifier = Modifier.width(52.dp), style = MaterialTheme.typography.titleLarge)
-                                Text(option.second + if (feelingTab == "Activities") "…" else "")
-                            }
-                        }
-                    }
-                }
+        FeelingActivityPickerDialog(
+            current = selectedStatusTag,
+            onDismiss = { showFeelingPicker = false },
+            onClear = {
+                selectedStatusTag = null
+                selectedFeeling = ""
+                showFeelingPicker = false
             },
-            confirmButton = { TextButton(onClick = { selectedFeeling = ""; showFeelingPicker = false }) { Text("Clear") } },
-            dismissButton = { TextButton(onClick = { showFeelingPicker = false }) { Text("Close") } })
+            onSelected = { tag ->
+                selectedStatusTag = tag
+                selectedFeeling = tag.displayText()
+                showFeelingPicker = false
+                message = ""
+            }
+        )
     }
     LaunchedEffect(showLiveEligibility) {
         if (showLiveEligibility) {
