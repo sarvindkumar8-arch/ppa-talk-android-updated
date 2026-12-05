@@ -42,6 +42,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -1913,6 +1914,8 @@ private fun ReelFullscreenViewer(
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
     var liked by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
+    var selectedReaction by remember(reels.getOrNull(index)?.id) { mutableStateOf("") }
+    var showReactionPicker by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
     var likeCount by remember(reels.getOrNull(index)?.id) { mutableIntStateOf(0) }
     var commentCount by remember(reels.getOrNull(index)?.id) { mutableIntStateOf(0) }
     var saved by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
@@ -1927,7 +1930,9 @@ private fun ReelFullscreenViewer(
         val likeListener = db.collection("posts").document(reel.id).collection("likes")
             .addSnapshotListener { snap, _ ->
                 likeCount = snap?.size() ?: 0
-                liked = snap?.documents?.any { it.id == currentUid } == true
+                val myReaction = snap?.documents?.firstOrNull { it.id == currentUid }?.getString("reaction").orEmpty()
+                selectedReaction = myReaction
+                liked = myReaction.isNotBlank()
             }
         val commentListener = db.collection("posts").document(reel.id).collection("comments")
             .addSnapshotListener { snap, _ -> commentCount = snap?.size() ?: 0 }
@@ -2032,46 +2037,81 @@ private fun ReelFullscreenViewer(
                 .padding(start = 8.dp, top = 8.dp)) {
                 Icon(Icons.Default.Close, contentDescription = "Close reels", tint = Color.White)
             }
-            Column(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp, top = 34.dp, bottom = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(Modifier.align(Alignment.CenterEnd).padding(end = 5.dp, top = 34.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 IconButton(onClick = {
                     reelMuted = !reelMuted
                     reelPlayer.volume = if (reelMuted) 0f else 1f
-                }) {
+                }, modifier = Modifier.size(38.dp)) {
                     Icon(if (reelMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                         contentDescription = if (reelMuted) "Unmute reel" else "Mute reel", tint = Color.White,
-                        modifier = Modifier.size(32.dp))
+                        modifier = Modifier.size(25.dp))
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = {
-                        val ref = db.collection("posts").document(reel.id).collection("likes").document(currentUid)
-                        if (liked) ref.delete() else ref.set(mapOf("uid" to currentUid, "reaction" to "👍",
-                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-                    }) { Icon(Icons.Default.ThumbUp, contentDescription = "Like reel",
-                        tint = if (liked) RoyalBlue else Color.White, modifier = Modifier.size(32.dp)) }
-                    Text(likeCount.toString(), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = { showComments = true }) {
-                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Comment on reel",
-                            tint = Color.White, modifier = Modifier.size(32.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    if (showReactionPicker) {
+                        Row(
+                            modifier = Modifier.background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(24.dp))
+                                .padding(horizontal = 5.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥").forEach { emoji ->
+                                Text(emoji, modifier = Modifier.clickable {
+                                    val ref = db.collection("posts").document(reel.id).collection("likes").document(currentUid)
+                                    ref.set(mapOf("uid" to currentUid, "reaction" to emoji,
+                                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                    showReactionPicker = false
+                                }.padding(horizontal = 2.dp, vertical = 4.dp), fontSize = 19.sp)
+                            }
+                        }
                     }
-                    Text(commentCount.toString(), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Box(
+                        modifier = Modifier.size(38.dp).combinedClickable(
+                            onClick = {
+                                val ref = db.collection("posts").document(reel.id).collection("likes").document(currentUid)
+                                if (liked) ref.delete() else ref.set(mapOf("uid" to currentUid, "reaction" to "👍",
+                                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                            },
+                            onLongClick = { showReactionPicker = !showReactionPicker }
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selectedReaction.isNotBlank() && selectedReaction != "👍") {
+                            Text(selectedReaction, fontSize = 25.sp)
+                        } else {
+                            Icon(Icons.Default.ThumbUp, contentDescription = "Like reel; long press for reactions",
+                                tint = if (liked) Color(0xFF4D8DFF) else Color.White, modifier = Modifier.size(25.dp))
+                        }
+                    }
+                    Text(likeCount.toString(), color = Color.White, fontSize = 11.sp,
+                        lineHeight = 12.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    IconButton(onClick = { showComments = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Comment on reel",
+                            tint = Color.White, modifier = Modifier.size(25.dp))
+                    }
+                    Text(commentCount.toString(), color = Color.White, fontSize = 11.sp, lineHeight = 12.sp)
                 }
                 IconButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, secureMediaUrl.ifBlank { "PPA Talk Reel" })
                     }
                     context.startActivity(Intent.createChooser(send, "Share reel"))
-                }) { Icon(Icons.Default.Share, contentDescription = "Share reel", tint = Color.White, modifier = Modifier.size(32.dp)) }
+                }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.Share, contentDescription = "Share reel", tint = Color.White, modifier = Modifier.size(25.dp))
+                }
                 IconButton(onClick = {
                     val ref = db.collection("users").document(currentUid).collection("savedPosts").document(reel.id)
                     if (saved) ref.delete() else ref.set(mapOf("postId" to reel.id, "ownerUid" to reel.uid,
                         "savedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-                }) { Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                    contentDescription = "Save reel", tint = Color.White, modifier = Modifier.size(32.dp)) }
-                IconButton(onClick = { onHideReel(reel.id) }) {
-                    Icon(Icons.Default.MoreHoriz, contentDescription = "More reel options", tint = Color.White)
+                }, modifier = Modifier.size(38.dp)) {
+                    Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        contentDescription = "Save reel", tint = Color.White, modifier = Modifier.size(25.dp))
+                }
+                IconButton(onClick = { onHideReel(reel.id) }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.MoreHoriz, contentDescription = "More reel options", tint = Color.White,
+                        modifier = Modifier.size(25.dp))
                 }
             }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.82f)
