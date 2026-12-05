@@ -3617,6 +3617,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                 var reelMuted by remember(post.id) { mutableStateOf(true) }
                 var inlineVideoError by remember(post.id) { mutableStateOf("") }
                 var inlineVideoLoading by remember(post.id) { mutableStateOf(true) }
+                var inlineVideoAspectRatio by remember(post.id) { mutableFloatStateOf(9f / 16f) }
                 val inlineVideoContext = LocalContext.current
                 val inlinePlayer = remember(post.id) {
                     androidx.media3.exoplayer.ExoPlayer.Builder(inlineVideoContext).build().apply {
@@ -3626,6 +3627,12 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                 }
                 DisposableEffect(inlinePlayer) {
                     val listener = object : androidx.media3.common.Player.Listener {
+                        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                            if (videoSize.width > 0 && videoSize.height > 0) {
+                                val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+                                if (ratio.isFinite() && ratio in 0.35f..2.4f) inlineVideoAspectRatio = ratio
+                            }
+                        }
                         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                             inlineVideoLoading = false
                             inlineVideoError = error.localizedMessage ?: error.errorCodeName
@@ -3660,7 +3667,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                         else -> { inlineVideoLoading = false; inlineVideoError = "Invalid video URL." }
                     }
                 }
-                Box(Modifier.fillMaxWidth().aspectRatio(4f / 5f).background(Color.Black)
+                Box(Modifier.fillMaxWidth().aspectRatio(inlineVideoAspectRatio).background(Color.Black)
                     .clickable(enabled = post.postType == "reel") {
                         inlinePlayer.pause()
                         onOpenReel()
@@ -3670,8 +3677,8 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                             androidx.media3.ui.PlayerView(viewContext).apply {
                                 player = inlinePlayer
                                 useController = false
-                                // Fill the reel viewport; crop excess video instead of showing black letterbox bars.
-                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                // The container follows the video aspect ratio, so FIT fills it without black bars or cropping.
+                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
                         },
                         update = { view -> view.player = inlinePlayer },
