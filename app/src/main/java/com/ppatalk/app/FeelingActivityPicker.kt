@@ -1,6 +1,7 @@
 package com.ppatalk.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,7 +96,7 @@ internal fun FeelingActivityPickerDialog(
                                 onClick = { tab = option; query = "" },
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (selected) Color(0xFFE6DDF5) else Color.Transparent,
-                                border = if (selected) null else ButtonDefaults.outlinedButtonBorder
+                                border = if (selected) null else BorderStroke(1.dp, Color(0xFFD7DCE3))
                             ) {
                                 Text(option, modifier = Modifier.padding(horizontal = 17.dp, vertical = 11.dp),
                                     color = if (selected) Color(0xFF263047) else Color(0xFF667085),
