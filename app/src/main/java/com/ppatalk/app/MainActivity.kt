@@ -4055,18 +4055,6 @@ fun CreatePostScreen(
 ) {
     var composerProfilePhotoUrl by remember(uid) { mutableStateOf("") }
     DisposableEffect(uid) {
-        val settingsRef = FirebaseFirestore.getInstance().collection("users").document(uid)
-            .collection("settings").document("shareToGroups")
-        val reg = settingsRef.addSnapshotListener { snap, _ ->
-            if (snap != null && snap.exists()) {
-                shareGroupsEnabled = snap.getBoolean("enabled") ?: true
-                shareGroupsFrequency = snap.getString("frequency") ?: "ALWAYS"
-                reelShareToGroups = shareGroupsEnabled
-            }
-        }
-        onDispose { reg.remove() }
-    }
-    DisposableEffect(uid) {
         val db = FirebaseFirestore.getInstance()
         val directoryListener = db.collection("profileDirectory").document(uid).addSnapshotListener { s, _ ->
             s?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { composerProfilePhotoUrl = it }
@@ -4146,6 +4134,18 @@ fun CreatePostScreen(
     var showShareToGroupsSettings by remember { mutableStateOf(false) }
     var shareGroupsEnabled by remember { mutableStateOf(true) }
     var shareGroupsFrequency by remember { mutableStateOf("ALWAYS") }
+    DisposableEffect(uid) {
+        val settingsRef = FirebaseFirestore.getInstance().collection("users").document(uid)
+            .collection("settings").document("shareToGroups")
+        val reg = settingsRef.addSnapshotListener { snap, _ ->
+            if (snap != null && snap.exists()) {
+                shareGroupsEnabled = snap.getBoolean("enabled") ?: true
+                shareGroupsFrequency = snap.getString("frequency") ?: "ALWAYS"
+                reelShareToGroups = shareGroupsEnabled
+            }
+        }
+        onDispose { reg.remove() }
+    }
     var feelingTab by remember { mutableStateOf("Feelings") }
     var feelingSearch by remember { mutableStateOf("") }
     var selectedFeeling by remember { mutableStateOf("") }
