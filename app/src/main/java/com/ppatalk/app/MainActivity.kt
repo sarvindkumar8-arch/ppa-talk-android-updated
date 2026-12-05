@@ -4108,6 +4108,7 @@ fun CreatePostScreen(
     var postFontColor by remember { mutableStateOf("AUTO") }
     var postFontShadowColor by remember { mutableStateOf("00000000") }
     var showTextFormatting by remember { mutableStateOf(false) }
+    var showAddTextEditor by remember { mutableStateOf(false) }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var mediaType by remember { mutableStateOf("") }
     var selectedPhotoFilter by remember { mutableStateOf("Original") }
@@ -4487,6 +4488,9 @@ fun CreatePostScreen(
         if (mediaType != "video" && showReelCreator.not()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showAddTextEditor = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Add text · @ mention · हिन्दी")
+                }
                 Button(
                     onClick = { showTextFormatting = !showTextFormatting },
                     modifier = Modifier.fillMaxWidth(),
@@ -5907,6 +5911,18 @@ fun CreatePostScreen(
             localGifItems = withContext(Dispatchers.IO) { loadLocalGifs(context) }
             gifPickerLoading = false
         }
+    }
+    if (showAddTextEditor) {
+        PpaAddTextEditor(
+            initialText = postText,
+            friends = availableTagFriends,
+            onClose = { showAddTextEditor = false },
+            onSave = { postText = it; showAddTextEditor = false },
+            onStyleSelected = { index ->
+                postBackgroundStyle = if (index == 0) "" else "gradient-$index"
+                postBackgroundColor = null
+            }
+        )
     }
     if (showTagPicker) {
         Dialog(
@@ -8085,6 +8101,127 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
             }
         }
     }
+}
+
+@Composable
+private fun PpaAddTextEditor(
+    initialText: String,
+    friends: List<PPAUser>,
+    onClose: () -> Unit,
+    onSave: (String) -> Unit,
+    onStyleSelected: (Int) -> Unit
+) {
+    var value by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initialText)) }
+    var mode by remember { mutableStateOf("English") }
+    var showStyles by remember { mutableStateOf(false) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val before = value.text.take(value.selection.start.coerceIn(0, value.text.length))
+    val match = Regex("@([A-Za-z0-9_.]*)$").find(before)
+    val suggestions = if (match == null) emptyList() else friends.filter { it.name.contains(match.groupValues[1], true) }.take(8)
+    fun mention(friend: PPAUser) {
+        val m = match ?: return
+        val start = value.selection.start - m.value.length
+        val insert = "@" + friend.name.replace(" ", "") + " "
+        val text = value.text.replaceRange(start, value.selection.start, insert)
+        value = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(start + insert.length))
+    }
+    androidx.activity.compose.BackHandler { onClose() }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                    Text("Add text", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { focus.clearFocus(); onSave(value.text) }) { Text("Done", color = RoyalBlue) }
+                }
+                HorizontalDivider()
+                Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
+                    OutlinedTextField(
+                        value = value, onValueChange = { value = it },
+                        modifier = Modifier.fillMaxSize(),
+                        placeholder = { Text("What's on your mind?") },
+                        textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent)
+                    )
+                }
+                if (suggestions.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        suggestions.forEach { friend ->
+                            Text("@" + friend.name, Modifier.fillMaxWidth().clickable { mention(friend) }.padding(12.dp))
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = mode == "English", onClick = { mode = "English" }, label = { Text("English") })
+                    FilterChip(selected = mode == "A to अ", onClick = { mode = "A to अ" }, label = { Text("A to अ") })
+                    FilterChip(selected = mode == "हिन्दी", onClick = { mode = "हिन्दी" }, label = { Text("हिन्दी") })
+                    FilterChip(selected = showStyles, onClick = { showStyles = !showStyles }, label = { Text("Style") })
+                }
+                if (showStyles) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..20).forEach { index ->
+                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(
+                                Brush.linearGradient(listOf(Color(0xFF1877F2), Color(0xFFE100FF), Color(0xFFFFA07A)))
+                            ).clickable { onStyleSelected(index); showStyles = false })
+                        }
+                    }
+                }
+                if (mode == "हिन्दी") {
+                    val keys = "अ आ इ ई उ ऊ ए ऐ ओ औ क ख ग घ च छ ज झ ट ठ ड ढ त थ द ध न प फ ब भ म य र ल व श स ह ा ि ी ु ू े ै ो ौ ं ् ।".split(" ")
+                    LazyVerticalGrid(columns = GridCells.Fixed(8), modifier = Modifier.heightIn(max = 180.dp)) {
+                        items(keys) { key ->
+                            Text(key, Modifier.clickable {
+                                val s = value.selection.start
+                                val e = value.selection.end
+                                val t = value.text.replaceRange(s, e, key)
+                                value = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(s + key.length))
+                            }.padding(8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+                if (mode == "A to अ") {
+                    Text("Type a Roman Hindi word and press Space to convert.", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LaunchedEffect(value.text, value.selection) {
+                        val pos = value.selection.start
+                        if (pos > 0 && pos <= value.text.length && value.text[pos - 1] == ' ') {
+                            val beforeSpace = value.text.substring(0, pos - 1)
+                            val word = beforeSpace.takeLastWhile { it.isLetter() }
+                            if (word.isNotBlank()) {
+                                val converted = ppaRomanHindi(word)
+                                val start = pos - 1 - word.length
+                                val updated = value.text.replaceRange(start, pos - 1, converted)
+                                value = androidx.compose.ui.text.input.TextFieldValue(updated, androidx.compose.ui.text.TextRange(start + converted.length + 1))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            }
+        }
+    }
+}
+
+private fun ppaRomanHindi(input: String): String {
+    val consonants = listOf("kh" to "ख","gh" to "घ","chh" to "छ","ch" to "च","jh" to "झ","th" to "थ","dh" to "ध","ph" to "फ","bh" to "भ","sh" to "श","k" to "क","g" to "ग","j" to "ज","t" to "त","d" to "द","n" to "न","p" to "प","f" to "फ","b" to "ब","m" to "म","y" to "य","r" to "र","l" to "ल","v" to "व","w" to "व","s" to "स","h" to "ह")
+    val vowels = listOf("aa" to "ा","ee" to "ी","oo" to "ू","ai" to "ै","au" to "ौ","a" to "","i" to "ि","u" to "ु","e" to "े","o" to "ो")
+    val word = input.lowercase()
+    val out = StringBuilder()
+    var i = 0
+    var prev = false
+    while (i < word.length) {
+        val con = consonants.firstOrNull { word.startsWith(it.first, i) }
+        if (con != null) {
+            if (prev) out.append('्')
+            out.append(con.second); i += con.first.length; prev = true
+        } else {
+            val v = vowels.firstOrNull { word.startsWith(it.first, i) }
+            if (v != null) {
+                out.append(if (prev) v.second else when (v.first) { "a" -> "अ"; "i" -> "इ"; "u" -> "उ"; "e" -> "ए"; "o" -> "ओ"; "aa" -> "आ"; "ee" -> "ई"; "oo" -> "ऊ"; "ai" -> "ऐ"; else -> "औ" })
+                i += v.first.length; prev = false
+            } else { out.append(word[i]); i++; prev = false }
+        }
+    }
+    return out.toString()
 }
 
 data class PPAUser(val uid: String, val name: String, val photoUrl: String = "")
