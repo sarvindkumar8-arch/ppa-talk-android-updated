@@ -4970,7 +4970,55 @@ fun CreatePostScreen(
                         "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                     )
                     db.collection("posts").add(post)
-                        .addOnSuccessListener {
+                        .addOnSuccessListener { postRef ->
+                            if (reelShareToGroups && !schedulePost) {
+                                db.collection("groups").whereArrayContains("memberIds", uid).get()
+                                    .addOnSuccessListener { groupSnapshot ->
+                                        val targets = groupSnapshot.documents
+                                        if (targets.isEmpty()) {
+                                            if (shareGroupsFrequency == "ONCE") {
+                                                shareGroupsEnabled = false
+                                                reelShareToGroups = false
+                                                db.collection("users").document(uid).collection("settings")
+                                                    .document("shareToGroups").set(mapOf("enabled" to false, "frequency" to "ONCE"))
+                                            }
+                                        } else {
+                                            val chunks = targets.chunked(450)
+                                            var completed = 0
+                                            var failed = false
+                                            chunks.forEach { groupChunk ->
+                                                val batch = db.batch()
+                                                groupChunk.forEach { group ->
+                                                    val groupPost = group.reference.collection("posts").document(postRef.id)
+                                                    batch.set(groupPost, mapOf(
+                                                        "postId" to postRef.id,
+                                                        "authorId" to uid,
+                                                        "sharedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                    ))
+                                                }
+                                                batch.commit()
+                                                    .addOnSuccessListener {
+                                                        completed++
+                                                        if (completed == chunks.size && !failed && shareGroupsFrequency == "ONCE") {
+                                                            shareGroupsEnabled = false
+                                                            reelShareToGroups = false
+                                                            db.collection("users").document(uid).collection("settings")
+                                                                .document("shareToGroups").set(mapOf("enabled" to false, "frequency" to "ONCE"))
+                                                        }
+                                                    }
+                                                    .addOnFailureListener { error ->
+                                                        failed = true
+                                                        android.util.Log.e("PpaGroupShare", "Could not share post to all groups", error)
+                                                        message = "Post published, but sharing to one or more groups failed."
+                                                    }
+                                            }
+                                        }
+                                    }
+                                    .addOnFailureListener { error ->
+                                        android.util.Log.e("PpaGroupShare", "Could not load joined groups", error)
+                                        message = "Post published, but groups could not be loaded."
+                                    }
+                            }
                             if (mediaType == "video" && reelShareToStory && !schedulePost) {
                                 val story = hashMapOf(
                                     "uid" to uid, "authorName" to displayName,
