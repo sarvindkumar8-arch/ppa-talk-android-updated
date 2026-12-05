@@ -1492,7 +1492,15 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 }
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
             }
-            "Marketplace" -> SimplePage("Marketplace", "Discover products and community listings", Modifier.padding(padding))
+            "Marketplace" -> MarketplaceScreen(
+                uid = uid,
+                modifier = Modifier.padding(padding),
+                onOpenChat = { sellerUid, sellerName ->
+                    activeChatUid = sellerUid
+                    activeChatName = sellerName
+                    selected = "Messenger"
+                }
+            )
             "Search" -> FriendsScreen(uid, effectiveDisplayName, { friendUid, friendName ->
                 activeChatUid = friendUid
                 activeChatName = friendName
