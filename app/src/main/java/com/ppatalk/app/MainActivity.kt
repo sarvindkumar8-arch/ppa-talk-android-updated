@@ -4431,7 +4431,23 @@ fun CreatePostScreen(
                 }
             }
             Spacer(Modifier.width(14.dp))
-            Text(displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                text = androidx.compose.ui.text.buildAnnotatedString {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
+                    append(displayName)
+                    pop()
+                    selectedStatusTag?.let { tag ->
+                        append(" — ")
+                        append(tag.emoji + " ")
+                        append(tag.label)
+                        if (tag.detail.isNotBlank()) append(" " + tag.detail)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SuggestionChip(onClick = { message = "Music selection will be added later." }, label = { Text("♫  Music") })
