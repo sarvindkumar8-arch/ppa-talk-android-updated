@@ -1645,7 +1645,7 @@ private fun acceptFriendRequestSafely(
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal")
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "")
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
@@ -1812,7 +1812,9 @@ fun ReelsScreen(
                                         doc.getString("mediaUrl").orEmpty(), mediaType, postType, doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
                                         doc.getString("textFontFamily") ?: "Sans", doc.getString("textFontColor") ?: "AUTO",
                                         doc.getString("textShadowColor") ?: "00000000", doc.getBoolean("textBold") ?: false,
-                                        doc.getBoolean("textItalic") ?: false, doc.getString("textSizeStyle") ?: "Normal")
+                                        doc.getBoolean("textItalic") ?: false, doc.getString("textSizeStyle") ?: "Normal",
+                                        doc.getString("statusType").orEmpty(), doc.getString("statusEmoji").orEmpty(),
+                                        doc.getString("statusLabel").orEmpty(), doc.getString("statusDetail").orEmpty())
                                 }
                                 reels = (reels.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -2128,7 +2130,9 @@ fun HomeFeed(
                             doc.getString("authorName") ?: "PPA Talk user",
                             doc.getString("text") ?: "", doc.getTimestamp("createdAt")?.toDate(),
                             doc.getString("mediaUrl") ?: "", doc.getString("mediaType") ?: "",
-                            doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty())
+                            doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
+                            statusType = doc.getString("statusType").orEmpty(), statusEmoji = doc.getString("statusEmoji").orEmpty(),
+                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty())
                     }
                     posts = (posts.filterNot { it.uid == currentUid } + ownPosts)
                         .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -2166,7 +2170,9 @@ fun HomeFeed(
                                         doc.getString("authorName") ?: "PPA Talk user",
                                         doc.getString("text") ?: "",
                                         doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl") ?: "",
-                                        doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty())
+                                        doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
+                            statusType = doc.getString("statusType").orEmpty(), statusEmoji = doc.getString("statusEmoji").orEmpty(),
+                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty())
                                 }
                                 posts = (posts.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -3397,7 +3403,22 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     TextButton(onClick = onOpenAuthorProfile, contentPadding = PaddingValues(0.dp)) {
-                        Text(post.authorName, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = androidx.compose.ui.text.buildAnnotatedString {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
+                                append(post.authorName)
+                                pop()
+                                val statusText = listOf(post.statusLabel, post.statusDetail)
+                                    .filter { it.isNotBlank() }.joinToString(" ")
+                                if (statusText.isNotBlank()) {
+                                    append(" — ")
+                                    if (post.statusEmoji.isNotBlank()) append(post.statusEmoji + " ")
+                                    append(statusText)
+                                }
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     if (post.createdAt != null) Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(post.createdAt),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
