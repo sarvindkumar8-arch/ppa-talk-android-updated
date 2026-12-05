@@ -2145,6 +2145,7 @@ private fun ReelFullscreenViewer(
             }
 
         }
+    }
     if (showComments) PostCommentsDialog(reel, currentUid) { showComments = false }
 }
 
