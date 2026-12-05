@@ -290,6 +290,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PPATalkApp() {
     val context = LocalContext.current
+    val reelStudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val path = result.data?.getStringExtra(ReelStudioActivity.EXTRA_VIDEO_PATH)
+            if (!path.isNullOrBlank()) {
+                selectedMedia = Uri.fromFile(java.io.File(path))
+                mediaType = "video"
+                videoMuted = false
+                reelStage = "settings"
+            }
+        }
+    }
     val preferences = remember { context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE) }
     var isDarkMode by remember { mutableStateOf(preferences.getBoolean("dark_mode", false)) }
     val auth = remember { FirebaseAuth.getInstance() }
@@ -5425,7 +5436,9 @@ fun CreatePostScreen(
                             if (initialPicker == "media") onClose()
                         }) { Text("Cancel", color = Color.White, style = MaterialTheme.typography.titleMedium) }
                         Text("Edit Reel", color = Color.White, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(64.dp))
+                        TextButton(onClick = {
+                            reelStudioLauncher.launch(Intent(context, ReelStudioActivity::class.java))
+                        }) { Text("Reel Studio", color = Color(0xFF55A6FF), fontWeight = FontWeight.SemiBold) }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         AndroidView(
