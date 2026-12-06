@@ -1556,7 +1556,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 navigateTo("Profile")
             }, onCloseViewer = { handleBack() },
                 onCreateReel = { navigateTo("CreateReel") },
-                onSearch = { navigateTo("Search") })
+                onSearch = { navigateTo("Search") },
+                onOpenFriends = { navigateTo("Friends") })
             "Notifications" -> NotificationsScreen(uid, Modifier.padding(padding), onOpenFriends = { navigateTo("Friends") })
             else -> SimplePage("Notifications", "Your activity will appear here", Modifier.padding(padding))
         }
@@ -1778,7 +1779,8 @@ fun ReelsScreen(
     onOpenUserProfile: (String) -> Unit = {},
     onCloseViewer: () -> Unit = {},
     onCreateReel: () -> Unit = {},
-    onSearch: () -> Unit = {}
+    onSearch: () -> Unit = {},
+    onOpenFriends: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var reels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
@@ -1862,7 +1864,8 @@ fun ReelsScreen(
                 onOpenUserProfile = onOpenUserProfile,
                 onHideReel = { id -> hiddenReelIds = hiddenReelIds + id },
                 onCreateReel = onCreateReel,
-                onSearch = onSearch)
+                onSearch = onSearch,
+                onOpenFriends = onOpenFriends)
         }
     }
 
@@ -1918,7 +1921,7 @@ private fun ReelPreviewPlayer(mediaUrl: String, modifier: Modifier = Modifier) {
 private fun ReelFullscreenViewer(
     reels: List<FeedPost>, initialIndex: Int, currentUid: String,
     onClose: () -> Unit, onOpenUserProfile: (String) -> Unit, onHideReel: (String) -> Unit,
-    onCreateReel: () -> Unit, onSearch: () -> Unit
+    onCreateReel: () -> Unit, onSearch: () -> Unit, onOpenFriends: () -> Unit
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
@@ -1949,9 +1952,10 @@ private fun ReelFullscreenViewer(
                     if (ids.isEmpty()) {
                         savedLibraryReels = emptyList()
                     } else {
-                        ids.forEach { savedId ->
+                        savedLibraryReels = savedLibraryReels.filter { it.id in ids }
+                    ids.forEach { savedId ->
                             db.collection("posts").document(savedId).get().addOnSuccessListener { doc ->
-                                if (doc.exists()) {
+                                if (doc.exists() && (doc.getString("mediaType") == "video" || doc.getString("postType") == "reel")) {
                                     val item = FeedPost(doc.id, doc.getString("uid").orEmpty(),
                                         doc.getString("authorName") ?: "PPA CONNECT user",
                                         doc.getString("text").orEmpty(), doc.getTimestamp("createdAt")?.toDate(),
@@ -2285,15 +2289,35 @@ private fun ReelFullscreenViewer(
                             modifier = Modifier.padding(start = 16.dp))
                     }
                 }
-                drawerItem("Friends", Icons.Default.People) { showReelsDrawer = false; onClose() }
-                drawerItem("Creator Dashboard", Icons.Default.BarChart) { showReelsDrawer = false; libraryTab = "Creator Dashboard"; showReelsLibrary = true }
-                drawerItem("AI Assistant", Icons.Default.AutoAwesome) { showReelsDrawer = false; libraryTab = "AI Assistant"; showReelsLibrary = true }
-                drawerItem("Saved", Icons.Default.BookmarkBorder) { showReelsDrawer = false; libraryTab = "Saved reels"; showReelsLibrary = true }
-                drawerItem("Memories", Icons.Default.History) { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true }
+                val primaryDrawerItems = listOf(
+                    Triple("Friends", Icons.Default.People, { showReelsDrawer = false; onOpenFriends() }),
+                    Triple("Creator Dashboard", Icons.Default.BarChart, { showReelsDrawer = false; libraryTab = "Creator Dashboard"; showReelsLibrary = true }),
+                    Triple("AI Assistant", Icons.Default.AutoAwesome, { showReelsDrawer = false; libraryTab = "AI Assistant"; showReelsLibrary = true }),
+                    Triple("Saved", Icons.Default.BookmarkBorder, { showReelsDrawer = false; libraryTab = "Saved reels"; showReelsLibrary = true }),
+                    Triple("Memories", Icons.Default.History, { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true })
+                )
+                primaryDrawerItems.forEach { (label, icon, action) ->
+                    Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
+                        Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 16.dp))
+                    }
+                }
                 if (showAllDrawerItems) {
-                    drawerItem("Your profile", Icons.Default.Person) { showReelsDrawer = false; onOpenUserProfile(currentUid) }
-                    drawerItem("Search", Icons.Default.Search) { showReelsDrawer = false; onSearch() }
-                    drawerItem("Create Reel", Icons.Default.VideoCall) { showReelsDrawer = false; onCreateReel() }
+                    val extraDrawerItems = listOf(
+                        Triple("Your profile", Icons.Default.Person, { showReelsDrawer = false; onOpenUserProfile(currentUid) }),
+                        Triple("Search", Icons.Default.Search, { showReelsDrawer = false; onSearch() }),
+                        Triple("Create Reel", Icons.Default.VideoCall, { showReelsDrawer = false; onCreateReel() })
+                    )
+                    extraDrawerItems.forEach { (label, icon, action) ->
+                        Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
+                            Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(start = 16.dp))
+                        }
+                    }
                 }
                 Button(onClick = { showAllDrawerItems = !showAllDrawerItems },
                     modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4E7EC), contentColor = Color(0xFF101828))) {
