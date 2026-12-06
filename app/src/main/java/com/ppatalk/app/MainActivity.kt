@@ -2035,7 +2035,7 @@ private fun ReelFullscreenViewer(
             }
             Row(
                 modifier = Modifier.align(Alignment.TopStart).fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.28f))
+                    .background(Color.Transparent)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
