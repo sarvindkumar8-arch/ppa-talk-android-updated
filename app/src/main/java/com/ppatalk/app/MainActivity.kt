@@ -1657,7 +1657,7 @@ private fun acceptFriendRequestSafely(
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "")
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "")
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
@@ -1961,7 +1961,8 @@ private fun ReelFullscreenViewer(
                                         doc.getString("authorName") ?: "PPA CONNECT user",
                                         doc.getString("text").orEmpty(), doc.getTimestamp("createdAt")?.toDate(),
                                         doc.getString("mediaUrl").orEmpty(), doc.getString("mediaType").orEmpty(),
-                                        doc.getString("postType").orEmpty(), doc.getString("storagePath").orEmpty())
+                                        doc.getString("postType").orEmpty(), doc.getString("storagePath").orEmpty(),
+                                        thumbnailUrl = doc.getString("thumbnailUrl").orEmpty())
                                     savedLibraryReels = (savedLibraryReels.filterNot { it.id == item.id } + item)
                                         .sortedByDescending { it.createdAt?.time ?: 0L }
                                 }
@@ -2351,7 +2352,12 @@ private fun ReelFullscreenViewer(
                         }) {
                             Box(Modifier.fillMaxWidth().height(142.dp).background(Color(0xFF34363B), RoundedCornerShape(9.dp)),
                                 contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.PlayCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
+                                if (savedReel.thumbnailUrl.isNotBlank()) {
+                                    AsyncImage(model = savedReel.thumbnailUrl, contentDescription = "Saved reel thumbnail",
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                }
+                                Icon(Icons.Default.PlayCircle, contentDescription = null, tint = Color.White,
+                                    modifier = Modifier.size(34.dp))
                             }
                             Text(savedReel.text.ifBlank { savedReel.authorName }, color = Color.White, maxLines = 2,
                                 fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
