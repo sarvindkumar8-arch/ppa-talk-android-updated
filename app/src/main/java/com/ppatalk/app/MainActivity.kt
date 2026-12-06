@@ -2281,14 +2281,6 @@ private fun ReelFullscreenViewer(
                     }
                 }
                 Divider(color = Color(0xFFEAECF0))
-                @Composable fun drawerItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit) {
-                    Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
-                        Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(start = 16.dp))
-                    }
-                }
                 val primaryDrawerItems = listOf(
                     Triple("Friends", Icons.Default.People, { showReelsDrawer = false; onOpenFriends() }),
                     Triple("Creator Dashboard", Icons.Default.BarChart, { showReelsDrawer = false; libraryTab = "Creator Dashboard"; showReelsLibrary = true }),
@@ -2324,8 +2316,17 @@ private fun ReelFullscreenViewer(
                     Text(if (showAllDrawerItems) "See less" else "See more")
                 }
                 Divider(color = Color(0xFFEAECF0))
-                drawerItem("Help and support", Icons.Default.HelpOutline) { showReelsDrawer = false }
-                drawerItem("Settings and privacy", Icons.Default.Settings) { showReelsDrawer = false }
+                listOf("Help and support" to Icons.Default.HelpOutline, "Settings and privacy" to Icons.Default.Settings)
+                    .forEach { (label, icon) ->
+                        Row(Modifier.fillMaxWidth().clickable { showReelsDrawer = false }.padding(vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
+                            Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(start = 16.dp))
+                            Spacer(Modifier.weight(1f))
+                            Icon(Icons.Default.ExpandMore, contentDescription = null, tint = Color(0xFF667085))
+                        }
+                    }
             }
         }
     }
