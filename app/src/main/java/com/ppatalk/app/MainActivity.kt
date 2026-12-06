@@ -1467,6 +1467,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onCreatePost = { navigateTo("Create") },
                 onCreatePhoto = { navigateTo("CreatePhoto") },
                 onCreateVideo = { navigateTo("CreateReel") },
+                onSearch = { navigateTo("Search") },
+                onOpenFriends = { navigateTo("Friends") },
                 onOpenProfile = { viewedProfileUid = uid; navigateTo("Profile") },
                 onOpenUserProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") },
                 displayName = displayName,
@@ -2393,6 +2395,8 @@ fun HomeFeed(
     onCreatePost: () -> Unit = {},
     onCreatePhoto: () -> Unit = onCreatePost,
     onCreateVideo: () -> Unit = onCreatePost,
+    onSearch: () -> Unit = {},
+    onOpenFriends: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenUserProfile: (String) -> Unit = {},
     displayName: String = "PPA Talk user",
@@ -2550,7 +2554,10 @@ fun HomeFeed(
         ReelFullscreenViewer(listOf(feedReel), 0, currentUid,
             onClose = { selectedFeedReel = null },
             onOpenUserProfile = onOpenUserProfile,
-            onHideReel = { selectedFeedReel = null })
+            onHideReel = { selectedFeedReel = null },
+            onCreateReel = onCreateVideo,
+            onSearch = onSearch,
+            onOpenFriends = onOpenFriends)
     }
 }
 
