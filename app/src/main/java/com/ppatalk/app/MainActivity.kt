@@ -1914,6 +1914,7 @@ private fun ReelFullscreenViewer(
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
+    var showReelsMenu by remember { mutableStateOf(false) }
     var liked by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
     var selectedReaction by remember(reels.getOrNull(index)?.id) { mutableStateOf("") }
     var showReactionPicker by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
@@ -2039,8 +2040,38 @@ private fun ReelFullscreenViewer(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.Menu, contentDescription = "Close reels", tint = Color.White)
+                Box {
+                    IconButton(onClick = { showReelsMenu = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Default.Menu, contentDescription = "Open Reels menu", tint = Color.White)
+                    }
+                    DropdownMenu(
+                        expanded = showReelsMenu,
+                        onDismissRequest = { showReelsMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(if (saved) "Remove from saved" else "Save reel") },
+                            leadingIcon = { Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = null) },
+                            onClick = {
+                                showReelsMenu = false
+                                val ref = db.collection("users").document(currentUid)
+                                    .collection("savedPosts").document(reel.id)
+                                if (saved) ref.delete() else ref.set(mapOf(
+                                    "postId" to reel.id, "ownerUid" to reel.uid,
+                                    "savedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                ))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Not interested") },
+                            leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
+                            onClick = { showReelsMenu = false; onHideReel(reel.id) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Close Reels") },
+                            leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
+                            onClick = { showReelsMenu = false; onClose() }
+                        )
+                    }
                 }
                 Text("Reels", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f))
