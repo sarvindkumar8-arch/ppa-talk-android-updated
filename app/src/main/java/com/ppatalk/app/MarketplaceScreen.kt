@@ -328,7 +328,7 @@ fun MarketplaceScreen(
                                         ))
                                         .addOnSuccessListener { result ->
                                             checkoutLoading = false
-                                            val payload = result.data as? Map<*, *>
+                                            val payload = result.getData() as? Map<*, *>
                                             val keyId = payload?.get("keyId")?.toString().orEmpty()
                                             val razorpayOrderId = payload?.get("razorpayOrderId")?.toString().orEmpty()
                                             val amount = (payload?.get("amount") as? Number)?.toInt()
