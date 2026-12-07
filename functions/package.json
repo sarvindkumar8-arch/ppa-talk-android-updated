@@ -8,7 +8,7 @@
   "scripts": {
     "serve": "firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions",
-    "test": "node --test password-hash.test.js marketplace-payments.test.js",
+    "test": "node --check index.js && node --test password-hash.test.js marketplace-payments.test.js",
     "test:emulator": "node --test password-hash.emulator.test.js",
     "test:marketplace": "node --test marketplace-payments.test.js"
   },
