@@ -15,7 +15,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import androidx.media3.common.util.UnstableApi
 
+@UnstableApi
 class PpaMessagingService : FirebaseMessagingService() {
     private var incomingRingtone: Ringtone? = null
     private var incomingCallListener: ListenerRegistration? = null
