@@ -190,8 +190,8 @@ private fun exportPhotoSlideshow(
         val image = MediaItem.Builder().setUri(uri).setImageDurationMs(durationMs).build()
         EditedMediaItem.Builder(image).setFrameRate(30).build()
     }
-    val videoSequence = EditedMediaItemSequence.withVideoFrom(videoItems)
-    val compositionBuilder = Composition.Builder(videoSequence)
+    val videoSequence = EditedMediaItemSequence.Builder(videoItems).build()
+    val sequences = mutableListOf(videoSequence)
     if (musicUri != null) {
         val totalDurationMs = durationMs * photoUris.size
         val audioMediaItem = MediaItem.Builder()
@@ -203,8 +203,9 @@ private fun exportPhotoSlideshow(
                     .build()
             ).build()
         val audioItem = EditedMediaItem.Builder(audioMediaItem).setRemoveVideo(true).build()
-        compositionBuilder.addSequence(EditedMediaItemSequence.withAudioFrom(listOf(audioItem)))
+        sequences.add(EditedMediaItemSequence.Builder(listOf(audioItem)).build())
     }
+    val composition = Composition.Builder(sequences).build()
     val output = java.io.File(context.cacheDir, "ppa_reel_slideshow_${System.currentTimeMillis()}.mp4")
     if (output.exists()) output.delete()
     val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
@@ -216,7 +217,7 @@ private fun exportPhotoSlideshow(
             onComplete(Result.failure(exportException))
         }
     }).build()
-    runCatching { transformer.start(compositionBuilder.build(), output.absolutePath) }
+    runCatching { transformer.start(composition, output.absolutePath) }
         .onFailure { onComplete(Result.failure(it)) }
 }
 
