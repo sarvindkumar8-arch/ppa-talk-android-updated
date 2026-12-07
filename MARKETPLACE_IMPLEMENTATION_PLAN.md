@@ -48,6 +48,7 @@ Provider selected: **Razorpay Standard Checkout**. The repository now has a test
 6. Configure the Razorpay Test Mode webhook URL using the deployed `razorpayMarketplaceWebhook` HTTPS endpoint and subscribe to `payment.captured` and `payment.failed`.
 7. Deploy the three Marketplace payment functions and test with Razorpay's documented test payment methods.
 8. Confirm webhook delivery, server verification, order state and stock update before treating the test as successful.
+9. For Razorpay's documented Test Mode UPI simulation, use `success@razorpay` to simulate success and `failure@razorpay` to simulate failure. These are sandbox identifiers, not real payment accounts.
 
 Firebase Secret Manager commands (run from the Firebase project directory; the CLI prompts for each value):
 
