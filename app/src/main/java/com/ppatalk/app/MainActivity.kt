@@ -1560,7 +1560,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             }, onCloseViewer = { handleBack() },
                 onCreateReel = { navigateTo("CreateReel") },
                 onSearch = { navigateTo("Search") },
-                onOpenFriends = { navigateTo("Friends") })
+                onOpenFriends = { navigateTo("Friends") },
+                onOpenSettings = { navigateTo("Settings") })
             "Notifications" -> NotificationsScreen(uid, Modifier.padding(padding), onOpenFriends = { navigateTo("Friends") })
             else -> SimplePage("Notifications", "Your activity will appear here", Modifier.padding(padding))
         }
@@ -1924,7 +1925,8 @@ private fun ReelPreviewPlayer(mediaUrl: String, modifier: Modifier = Modifier) {
 private fun ReelFullscreenViewer(
     reels: List<FeedPost>, initialIndex: Int, currentUid: String,
     onClose: () -> Unit, onOpenUserProfile: (String) -> Unit, onHideReel: (String) -> Unit,
-    onCreateReel: () -> Unit, onSearch: () -> Unit, onOpenFriends: () -> Unit
+    onCreateReel: () -> Unit, onSearch: () -> Unit, onOpenFriends: () -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
@@ -1932,6 +1934,7 @@ private fun ReelFullscreenViewer(
     var showReelsSearch by remember { mutableStateOf(false) }
     var reelsSearchQuery by remember { mutableStateOf("") }
     var showReelsDrawer by remember { mutableStateOf(false) }
+    var showAccountSwitcher by remember { mutableStateOf(false) }
     var showReelsLibrary by remember { mutableStateOf(false) }
     var showAllDrawerItems by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableStateOf("Saved reels") }
@@ -2277,7 +2280,8 @@ private fun ReelFullscreenViewer(
                     .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { showAccountSwitcher = true }
+                    .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(Modifier.size(54.dp), shape = CircleShape, color = Color(0xFFE5E7EB)) {
                         Icon(Icons.Default.AccountCircle, contentDescription = "Profile", tint = Color(0xFF667085),
                             modifier = Modifier.padding(4.dp))
@@ -2287,7 +2291,8 @@ private fun ReelFullscreenViewer(
                             ?: "PPA CONNECT user", color = Color(0xFF101828), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text("View your profile", color = Color(0xFF667085), fontSize = 13.sp)
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF667085))
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Switch account or account settings",
+                        tint = Color(0xFF667085), modifier = Modifier.size(30.dp))
                 }
                 Text("Your shortcuts", color = Color(0xFF101828), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2351,6 +2356,91 @@ private fun ReelFullscreenViewer(
                             Icon(Icons.Default.ExpandMore, contentDescription = null, tint = Color(0xFF667085))
                         }
                     }
+            }
+        }
+    }
+
+    if (showAccountSwitcher) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showAccountSwitcher = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f))
+                    .clickable { showAccountSwitcher = false })
+                Surface(
+                    Modifier.fillMaxWidth().fillMaxHeight(0.78f),
+                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    color = Color.White,
+                    shadowElevation = 12.dp
+                ) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.width(54.dp).height(5.dp).background(Color(0xFF98A2B3), RoundedCornerShape(8.dp))
+                            .align(Alignment.CenterHorizontally))
+                        val signedInUser = FirebaseAuth.getInstance().currentUser
+                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE4E7EC))) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(Modifier.size(54.dp), shape = CircleShape, color = Color(0xFFE5E7EB)) {
+                                        if (signedInUser?.photoUrl != null) {
+                                            AsyncImage(model = signedInUser.photoUrl, contentDescription = "Current profile",
+                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        } else Icon(Icons.Default.AccountCircle, contentDescription = null,
+                                            tint = Color(0xFF667085), modifier = Modifier.padding(3.dp))
+                                    }
+                                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                        Text(signedInUser?.displayName?.takeIf { it.isNotBlank() } ?: "PPA CONNECT user",
+                                            color = Color(0xFF101828), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                                        signedInUser?.email?.takeIf { it.isNotBlank() }?.let {
+                                            Text(it, color = Color(0xFF667085), fontSize = 13.sp)
+                                        }
+                                    }
+                                    Icon(Icons.Default.CheckCircle, contentDescription = "Current account",
+                                        tint = Color(0xFF1877F2), modifier = Modifier.size(25.dp))
+                                }
+                                Divider(color = Color(0xFFEAECF0))
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    showAccountSwitcher = false
+                                    onOpenUserProfile(currentUid)
+                                }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFF344054),
+                                        modifier = Modifier.size(25.dp))
+                                    Text("View this profile", color = Color(0xFF101828), fontSize = 16.sp,
+                                        modifier = Modifier.weight(1f).padding(start = 14.dp))
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF667085))
+                                }
+                            }
+                        }
+                        Text("Other accounts", color = Color(0xFF667085), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE4E7EC))) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(Modifier.size(46.dp), shape = CircleShape, color = Color(0xFFF2F4F7)) {
+                                    Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF344054),
+                                        modifier = Modifier.padding(10.dp))
+                                }
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text("Add another account", color = Color(0xFF101828), fontSize = 16.sp)
+                                    Text("Manage another sign-in from account settings", color = Color(0xFF667085), fontSize = 13.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f, fill = false))
+                        Divider(color = Color(0xFFEAECF0))
+                        Button(onClick = {
+                            showAccountSwitcher = false
+                            onOpenSettings()
+                        }, modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE9F1FF), contentColor = Color(0xFF1877F2))) {
+                            Icon(Icons.Default.Settings, contentDescription = null)
+                            Text("Go to Accounts Center", modifier = Modifier.padding(start = 9.dp), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         }
     }
