@@ -2249,10 +2249,8 @@ private fun ReelFullscreenViewer(
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.90f)
                 .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(Modifier.size(38.dp).clickable { onOpenUserProfile(reel.uid) },
-                        shape = CircleShape, color = Color.DarkGray) {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "Open creator profile",
-                            tint = Color.White, modifier = Modifier.padding(3.dp))
+                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { onOpenUserProfile(reel.uid) }) {
+                        UserProfileAvatar(reel.uid, 38.dp)
                     }
                     Spacer(Modifier.width(9.dp))
                     Text(reel.authorName, color = Color.White, fontWeight = FontWeight.Bold,
@@ -4192,6 +4190,8 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                         .background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 16.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    UserProfileAvatar(post.uid, 38.dp)
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         text = post.authorName,
                         color = Color.White,
@@ -4404,6 +4404,8 @@ fun PostCommentsDialog(post: FeedPost, currentUid: String, onDismiss: () -> Unit
                 }
                 if (replyTo != null) {
                     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        UserProfileAvatar(replyTo!!.uid, 26.dp)
+                        Spacer(Modifier.width(8.dp))
                         Text("Replying to " + replyTo!!.authorName, modifier = Modifier.weight(1f), color = RoyalBlue)
                         TextButton(onClick = { replyTo = null }) { Text("Cancel") }
                     }
@@ -8105,9 +8107,15 @@ fun PublicProfileScreen(
                 }
             }
             Spacer(Modifier.height(45.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                UserProfileAvatar(uid, 42.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    if (username.isNotBlank()) Text("@$username", color = RoyalBlue)
+                }
+            }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                if (username.isNotBlank()) Text("@$username", color = RoyalBlue)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         enabled = !isFriendActionRunning,
@@ -8179,9 +8187,15 @@ fun PublicProfileScreen(
                 }
             }
             Spacer(Modifier.height(45.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                UserProfileAvatar(uid, 42.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    if (username.isNotBlank()) Text("@$username", color = RoyalBlue)
+                }
+            }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                if (username.isNotBlank()) Text("@$username", color = RoyalBlue)
                 if (bio.isNotBlank()) Text(bio, style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Text("Posts", fontWeight = FontWeight.SemiBold)
