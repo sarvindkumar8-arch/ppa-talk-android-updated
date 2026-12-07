@@ -1761,7 +1761,7 @@ private fun acceptFriendRequestSafely(
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "")
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList())
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
@@ -4727,6 +4727,7 @@ fun CreatePostScreen(
     var gallerySelectMultiple by remember { mutableStateOf(false) }
     var gallerySelectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedReelPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var selectedPostPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var reelPhotoDurationSeconds by remember { mutableIntStateOf(3) }
     var reelExporting by remember { mutableStateOf(false) }
     var reelExportError by remember { mutableStateOf("") }
@@ -4744,13 +4745,21 @@ fun CreatePostScreen(
         selectedPhotoFilter = "Original"
         message = ""
     }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        selectedMedia = uri
-        mediaType = if (uri == null) "" else "image"
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        selectedPostPhotos = uris.distinct().take(10)
+        selectedMedia = selectedPostPhotos.firstOrNull()
+        mediaType = if (selectedMedia == null) "" else "image"
         selectedPhotoFilter = "Original"
         selectedPhotoTool = "AI Studio"
         photoBrightness = 0f; photoContrast = 1f; photoSaturation = 1f
         message = ""
+    }
+    val addMorePhotosPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) {
+            selectedPostPhotos = (selectedPostPhotos + uris).distinct().take(10)
+            selectedMedia = selectedPostPhotos.firstOrNull()
+            mediaType = if (selectedMedia == null) "" else "image"
+        }
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         selectedMedia = uri
@@ -5530,7 +5539,7 @@ fun CreatePostScreen(
                 message = ""
                 success = false
                 val db = FirebaseFirestore.getInstance()
-                fun savePost(mediaUrl: String, storagePath: String = "") {
+                fun savePost(mediaUrl: String, storagePath: String = "", mediaPaths: List<String> = emptyList()) {
                     val post = hashMapOf(
                         "uid" to uid,
                         "authorName" to displayName.trim().ifEmpty { uid },
@@ -5627,6 +5636,7 @@ fun CreatePostScreen(
                             selectedFeeling = ""
                             selectedStatusTag = null
                             selectedMedia = null
+                            selectedPostPhotos = emptyList()
                             mediaType = ""
                             success = true
                             message = if (schedulePost) "Post scheduled (automatic publishing requires scheduled backend support)." else "Your post was published!"
