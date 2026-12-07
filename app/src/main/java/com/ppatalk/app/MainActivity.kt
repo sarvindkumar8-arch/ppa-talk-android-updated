@@ -289,6 +289,7 @@ private fun rememberSecureMediaUrl(
     return resolvedUrl
 }
 
+@UnstableApi
 class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData) {
         val data = paymentData.data
@@ -388,6 +389,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     }
 }
 
+@UnstableApi
 @Composable
 fun PPATalkApp() {
     val context = LocalContext.current
