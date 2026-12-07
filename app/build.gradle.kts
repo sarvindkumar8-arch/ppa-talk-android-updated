@@ -90,6 +90,8 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-functions")
+    // 21.1.1 restores public HttpsCallableResult.data visibility (21.1.0 regression).
+    implementation("com.google.firebase:firebase-functions:21.1.1")
     // Razorpay Standard Checkout; payment amounts/orders are always created and verified server-side.
     implementation("com.razorpay:checkout:1.6.41")
     implementation("com.google.firebase:firebase-messaging")
