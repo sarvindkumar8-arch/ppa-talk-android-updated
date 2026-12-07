@@ -54,6 +54,8 @@ private data class MarketplaceProduct(
     val fulfillmentOptions: List<String>
 )
 
+private data class MarketplaceCartItem(val product: MarketplaceProduct, val fulfillmentMethod: String)
+
 private val marketplaceCategories = listOf("All", "Electronics", "Fashion", "Home", "Books", "Vehicles", "Food", "Services", "Other")
 private val marketplaceFulfillmentOptions = listOf("Seller Delivery", "Self Pickup", "Local Meet-up")
 
@@ -72,7 +74,7 @@ fun MarketplaceScreen(
     var selected by remember { mutableStateOf<MarketplaceProduct?>(null) }
     var showSell by remember { mutableStateOf(false) }
     var showCart by remember { mutableStateOf(false) }
-    var cart by remember { mutableStateOf<List<MarketplaceProduct>>(emptyList()) }
+    var cart by remember { mutableStateOf<List<MarketplaceCartItem>>(emptyList()) }
     var snackbar by remember { mutableStateOf("") }
 
     DisposableEffect(uid) {
@@ -202,6 +204,9 @@ fun MarketplaceScreen(
     }
 
     selected?.let { p ->
+        var selectedFulfillment by remember(p.id) {
+            mutableStateOf(p.fulfillmentOptions.firstOrNull() ?: "Contact seller")
+        }
         Dialog(onDismissRequest = { selected = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxWidth().padding(14.dp), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -215,16 +220,15 @@ fun MarketplaceScreen(
                         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
                     Text("${p.condition} • ${p.category} • ${p.stock} available")
                     if (p.location.isNotBlank()) Text("Location: ${p.location}")
-                    Text("Delivery and pickup", fontWeight = FontWeight.SemiBold)
+                    Text("Choose delivery or pickup", fontWeight = FontWeight.SemiBold)
                     if (p.fulfillmentOptions.isEmpty()) {
-                        Text("Contact the seller to agree on delivery or pickup.",
+                        Text("Legacy listing: contact the seller to agree on delivery or pickup.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     } else {
-                        p.fulfillmentOptions.forEach { method ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.LocationOn, null, tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp))
-                                Text(method, modifier = Modifier.padding(start = 6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            p.fulfillmentOptions.forEach { method ->
+                                FilterChip(selected = selectedFulfillment == method,
+                                    onClick = { selectedFulfillment = method }, label = { Text(method) })
                             }
                         }
                     }
@@ -246,8 +250,9 @@ fun MarketplaceScreen(
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.DeleteOutline, null); Text("Remove listing") }
                     } else {
                         Button(onClick = {
-                            cart = (cart.filterNot { it.id == p.id } + p)
-                            snackbar = "Added to cart"
+                            cart = (cart.filterNot { it.product.id == p.id } +
+                                MarketplaceCartItem(p, selectedFulfillment))
+                            snackbar = "Added to cart with $selectedFulfillment"
                             selected = null
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.ShoppingCart, null); Text("Add to cart") }
                         OutlinedButton(onClick = { selected = null; onOpenChat(p.sellerId, p.sellerName) }, modifier = Modifier.fillMaxWidth()) {
@@ -272,17 +277,25 @@ fun MarketplaceScreen(
                     if (cart.isEmpty()) Text("Your cart is empty.") else {
                         cart.forEach { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(item.images.firstOrNull(), item.title, Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                AsyncImage(item.product.images.firstOrNull(), item.product.title, Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                    Text(item.title, fontWeight = FontWeight.SemiBold)
-                                    Text("₹${String.format("%,.0f", item.price)}")
+                                    Text(item.product.title, fontWeight = FontWeight.SemiBold)
+                                    Text("₹${String.format("%,.0f", item.product.price)}")
+                                    Text(item.fulfillmentMethod, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = { cart = cart.filterNot { it.id == item.id } }) { Icon(Icons.Default.DeleteOutline, "Remove") }
+                                IconButton(onClick = { cart = cart.filterNot { it.product.id == item.product.id } }) { Icon(Icons.Default.DeleteOutline, "Remove") }
                             }
                         }
-                        Text("Total: ₹${String.format("%,.0f", cart.sumOf { it.price })}", fontWeight = FontWeight.Bold)
-                        Text("Checkout is not enabled yet. Orders and stock updates will be enabled after secure server-side checkout is added.",
+                        Text("Total: ₹${String.format("%,.0f", cart.sumOf { it.product.price })}", fontWeight = FontWeight.Bold)
+                        Text("PPA CONNECT does not arrange delivery. The buyer and seller coordinate the selected handover method.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = { snackbar = "Secure online checkout is being connected. No payment has been taken." },
+                            modifier = Modifier.fillMaxWidth(), enabled = cart.isNotEmpty()) {
+                            Text("Continue to secure payment")
+                        }
+                        Text("Payments stay disabled until the payment gateway account and server keys are configured.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
