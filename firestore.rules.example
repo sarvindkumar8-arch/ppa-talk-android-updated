@@ -284,10 +284,11 @@ service cloud.firestore {
         && request.resource.data.images is list
         && request.resource.data.images.size() >= 1
         && request.resource.data.images.size() <= 5
-        && request.resource.data.fulfillmentOptions is list
-        && request.resource.data.fulfillmentOptions.size() >= 1
-        && request.resource.data.fulfillmentOptions.size() <= 3
-        && request.resource.data.fulfillmentOptions.hasOnly(['Seller Delivery', 'Self Pickup', 'Local Meet-up'])
+        && (!('fulfillmentOptions' in request.resource.data)
+          || (request.resource.data.fulfillmentOptions is list
+            && request.resource.data.fulfillmentOptions.size() >= 1
+            && request.resource.data.fulfillmentOptions.size() <= 3
+            && request.resource.data.fulfillmentOptions.hasOnly(['Seller Delivery', 'Self Pickup', 'Local Meet-up'])))
         && request.resource.data.status == 'active';
       allow update: if signedIn()
         && resource.data.sellerId == request.auth.uid
