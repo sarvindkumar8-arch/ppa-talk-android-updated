@@ -225,8 +225,8 @@ fun MarketplaceScreen(
                         Text("Legacy listing: contact the seller to agree on delivery or pickup.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            p.fulfillmentOptions.forEach { method ->
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(p.fulfillmentOptions) { method ->
                                 FilterChip(selected = selectedFulfillment == method,
                                     onClick = { selectedFulfillment = method }, label = { Text(method) })
                             }
@@ -290,11 +290,10 @@ fun MarketplaceScreen(
                         Text("Total: ₹${String.format("%,.0f", cart.sumOf { it.product.price })}", fontWeight = FontWeight.Bold)
                         Text("PPA CONNECT does not arrange delivery. The buyer and seller coordinate the selected handover method.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = { snackbar = "Secure online checkout is being connected. No payment has been taken." },
-                            modifier = Modifier.fillMaxWidth(), enabled = cart.isNotEmpty()) {
-                            Text("Continue to secure payment")
+                        Button(onClick = { }, modifier = Modifier.fillMaxWidth(), enabled = false) {
+                            Text("Secure online payment setup pending")
                         }
-                        Text("Payments stay disabled until the payment gateway account and server keys are configured.",
+                        Text("No payment will be collected until the gateway, server verification and seller settlement setup are configured.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                 }
