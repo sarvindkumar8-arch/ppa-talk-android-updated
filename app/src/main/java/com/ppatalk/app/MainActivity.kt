@@ -88,6 +88,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.MediaItem
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ExportException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
@@ -162,6 +171,53 @@ private fun loadDeviceGallery(context: android.content.Context): List<DeviceGall
         }
     }
     return result
+}
+
+@OptIn(UnstableApi::class)
+private fun exportPhotoSlideshow(
+    context: android.content.Context,
+    photoUris: List<Uri>,
+    musicUri: Uri?,
+    secondsPerPhoto: Int,
+    onComplete: (Result<java.io.File>) -> Unit
+) {
+    if (photoUris.isEmpty()) {
+        onComplete(Result.failure(IllegalArgumentException("Select at least one photo.")))
+        return
+    }
+    val durationMs = secondsPerPhoto.coerceIn(1, 10) * 1000L
+    val videoItems = photoUris.map { uri ->
+        val image = MediaItem.Builder().setUri(uri).setImageDurationMs(durationMs).build()
+        EditedMediaItem.Builder(image).setFrameRate(30).build()
+    }
+    val videoSequence = EditedMediaItemSequence.withVideoFrom(videoItems)
+    val compositionBuilder = Composition.Builder(videoSequence)
+    if (musicUri != null) {
+        val totalDurationMs = durationMs * photoUris.size
+        val audioMediaItem = MediaItem.Builder()
+            .setUri(musicUri)
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(0)
+                    .setEndPositionMs(totalDurationMs)
+                    .build()
+            ).build()
+        val audioItem = EditedMediaItem.Builder(audioMediaItem).setRemoveVideo(true).build()
+        compositionBuilder.addSequence(EditedMediaItemSequence.withAudioFrom(listOf(audioItem)))
+    }
+    val output = java.io.File(context.cacheDir, "ppa_reel_slideshow_${System.currentTimeMillis()}.mp4")
+    if (output.exists()) output.delete()
+    val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+            onComplete(if (output.exists() && output.length() > 0L) Result.success(output)
+                else Result.failure(IllegalStateException("The Reel export produced an empty video.")))
+        }
+        override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+            onComplete(Result.failure(exportException))
+        }
+    }).build()
+    runCatching { transformer.start(compositionBuilder.build(), output.absolutePath) }
+        .onFailure { onComplete(Result.failure(it)) }
 }
 
 private fun firebaseStorageObjectPath(value: String): String? {
@@ -4665,6 +4721,10 @@ fun CreatePostScreen(
     var galleryPermissionGranted by remember { mutableStateOf(false) }
     var gallerySelectMultiple by remember { mutableStateOf(false) }
     var gallerySelectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedReelPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var reelPhotoDurationSeconds by remember { mutableIntStateOf(3) }
+    var reelExporting by remember { mutableStateOf(false) }
+    var reelExportError by remember { mutableStateOf("") }
     val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         locationPermissionGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -4849,9 +4909,21 @@ fun CreatePostScreen(
                             Button(onClick = {
                                 val first = deviceGalleryItems.firstOrNull { gallerySelectedUris.contains(it.uri.toString()) }
                                 if (first != null) {
-                                    selectedMedia = first.uri
-                                    mediaType = first.type
-                                    reelStage = "editor"
+                                    val chosenItems = deviceGalleryItems.filter { gallerySelectedUris.contains(it.uri.toString()) }
+                                    val photoItems = chosenItems.filter { it.type == "image" }.map { it.uri }
+                                    if (photoItems.size >= 2 && chosenItems.size == photoItems.size) {
+                                        selectedReelPhotos = photoItems
+                                        selectedMedia = photoItems.first()
+                                        mediaType = "image"
+                                        reelStage = "editor"
+                                        gallerySelectMultiple = false
+                                        gallerySelectedUris = emptySet()
+                                    } else {
+                                        selectedMedia = first.uri
+                                        mediaType = first.type
+                                        selectedReelPhotos = emptyList()
+                                        reelStage = "editor"
+                                    }
                                 }
                             }, enabled = gallerySelectedUris.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth().padding(12.dp)) {
@@ -5842,6 +5914,131 @@ fun CreatePostScreen(
                             },
                             confirmButton = { TextButton(onClick = { reelSettingsNotice = "" }) { Text("Done") } }
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    if (selectedReelPhotos.isNotEmpty() && isReelComposer && reelStage == "editor") {
+        var currentPhotoIndex by remember(selectedReelPhotos) { mutableIntStateOf(0) }
+        var slideshowMusicUri by remember(selectedReelPhotos) { mutableStateOf<Uri?>(null) }
+        var slideshowMusicName by remember(selectedReelPhotos) { mutableStateOf("") }
+        var slideshowMusicPlayer by remember(selectedReelPhotos) { mutableStateOf<MediaPlayer?>(null) }
+        var slideshowMusicPlaying by remember(selectedReelPhotos) { mutableStateOf(false) }
+        val slideshowAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runCatching { slideshowMusicPlayer?.stop() }
+                runCatching { slideshowMusicPlayer?.release() }
+                slideshowMusicPlayer = null
+                slideshowMusicPlaying = false
+                slideshowMusicUri = uri
+                slideshowMusicName = runCatching {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Selected audio"
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
+        }
+        DisposableEffect(selectedReelPhotos) {
+            onDispose {
+                runCatching { slideshowMusicPlayer?.stop() }
+                runCatching { slideshowMusicPlayer?.release() }
+            }
+        }
+        Dialog(
+            onDismissRequest = { if (!reelExporting) { selectedReelPhotos = emptyList(); selectedMedia = null; mediaType = ""; if (initialPicker == "media") onClose() } },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Surface(Modifier.fillMaxSize(), color = Color(0xFF090909)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = !reelExporting, onClick = { selectedReelPhotos = emptyList(); selectedMedia = null; mediaType = ""; if (initialPicker == "media") onClose() }) { Text("Cancel", color = Color.White) }
+                        Text("Reel Edit Studio", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("${currentPhotoIndex + 1}/${selectedReelPhotos.size}", color = Color.White)
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        AsyncImage(model = selectedReelPhotos[currentPhotoIndex], contentDescription = "Reel photo preview",
+                            modifier = Modifier.fillMaxHeight().fillMaxWidth().aspectRatio(9f / 16f), contentScale = ContentScale.Fit)
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        selectedReelPhotos.forEachIndexed { index, uri ->
+                            Box(Modifier.size(68.dp, 88.dp).clip(RoundedCornerShape(8.dp))
+                                .border(if (index == currentPhotoIndex) 2.dp else 1.dp, if (index == currentPhotoIndex) Color(0xFF1685FF) else Color.DarkGray, RoundedCornerShape(8.dp))
+                                .clickable { currentPhotoIndex = index }) {
+                                AsyncImage(model = uri, contentDescription = "Photo ${index + 1}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Text("${index + 1}", modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+                                    color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Photo duration", color = Color.White)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(enabled = reelPhotoDurationSeconds > 1, onClick = { reelPhotoDurationSeconds = (reelPhotoDurationSeconds - 1).coerceAtLeast(1) }) { Text("−", color = Color.White) }
+                            Text("${reelPhotoDurationSeconds}s", color = Color.White, fontWeight = FontWeight.Bold)
+                            TextButton(enabled = reelPhotoDurationSeconds < 10, onClick = { reelPhotoDurationSeconds = (reelPhotoDurationSeconds + 1).coerceAtMost(10) }) { Text("+", color = Color.White) }
+                        }
+                    }
+                    Text("Music", color = Color.White, fontWeight = FontWeight.Bold)
+                    Button(onClick = { slideshowAudioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (slideshowMusicUri == null) "Add song from phone" else "Change song")
+                    }
+                    if (slideshowMusicUri != null) {
+                        Text(slideshowMusicName, color = Color.White, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = {
+                                val uri = slideshowMusicUri ?: return@OutlinedButton
+                                if (slideshowMusicPlaying) {
+                                    runCatching { slideshowMusicPlayer?.pause() }
+                                    slideshowMusicPlaying = false
+                                } else {
+                                    runCatching {
+                                        if (slideshowMusicPlayer == null) slideshowMusicPlayer = MediaPlayer().apply {
+                                            setDataSource(context, uri)
+                                            setOnCompletionListener { slideshowMusicPlaying = false; runCatching { it.seekTo(0) } }
+                                            prepare()
+                                        }
+                                        slideshowMusicPlayer?.start()
+                                        slideshowMusicPlaying = true
+                                    }.onFailure { reelExportError = "Unable to preview this audio file." }
+                                }
+                            }) { Text(if (slideshowMusicPlaying) "Pause preview" else "Preview song") }
+                            TextButton(onClick = {
+                                runCatching { slideshowMusicPlayer?.stop() }; runCatching { slideshowMusicPlayer?.release() }
+                                slideshowMusicPlayer = null; slideshowMusicUri = null; slideshowMusicName = ""; slideshowMusicPlaying = false
+                            }) { Text("Remove", color = Color.LightGray) }
+                        }
+                    }
+                    if (reelExportError.isNotBlank()) Text(reelExportError, color = Color(0xFFFF7777))
+                    Button(
+                        enabled = !reelExporting && selectedReelPhotos.size >= 2,
+                        onClick = {
+                            reelExporting = true
+                            reelExportError = ""
+                            runCatching { slideshowMusicPlayer?.pause() }
+                            slideshowMusicPlaying = false
+                            exportPhotoSlideshow(context, selectedReelPhotos, slideshowMusicUri, reelPhotoDurationSeconds) { result ->
+                                reelExporting = false
+                                result.onSuccess { file ->
+                                    selectedMedia = Uri.fromFile(file)
+                                    mediaType = "video"
+                                    selectedReelPhotos = emptyList()
+                                    reelStage = "settings"
+                                }.onFailure { error ->
+                                    reelExportError = "Reel export failed: ${error.localizedMessage ?: error.message ?: "Unknown error"}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))
+                    ) {
+                        if (reelExporting) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Text("Next · Create Reel video", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
