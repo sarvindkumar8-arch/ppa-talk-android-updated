@@ -90,6 +90,8 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-functions")
+    // Razorpay Standard Checkout; payment amounts/orders are always created and verified server-side.
+    implementation("com.razorpay:checkout:1.6.41")
     implementation("com.google.firebase:firebase-messaging")
     // App Check: Play Integrity in release builds; debug provider for local/debug APKs.
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
