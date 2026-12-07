@@ -20,7 +20,54 @@
 
 ## Secure online payment architecture
 
-Proposed India-first provider: **Razorpay Standard Checkout**, with **Razorpay Route** for seller linked accounts and split settlements once the marketplace account is approved for Route.
+Provider selected: **Razorpay Standard Checkout**. The repository now has a test-mode-only integration path. Razorpay Route is a later seller-settlement phase and is not activated or simulated as a real payout in this build.
+
+### Implemented in `phase-1-final`
+
+- Android Razorpay Standard Checkout SDK dependency added.
+- Checkout resources preload from the main activity.
+- Marketplace Cart can start a checkout for one listing/seller at a time.
+- A callable Cloud Function creates the provider order using the server-side listing price and returns only the Test Key ID and Razorpay order ID.
+- The app explicitly refuses to open checkout unless the returned key starts with `rzp_test_`.
+- Android success callback sends the order ID, payment ID and signature to a callable verifier.
+- Server verifies the signature with the stored server-side order ID and then fetches the payment from Razorpay before updating order state.
+- A signed webhook endpoint handles captured and failed payment events with event-id deduplication.
+- Firestore order/payment records remain server-managed; clients cannot create or mark an order paid.
+- Unit tests cover payment signature verification, webhook signature verification and INR paise conversion.
+
+### Account setup required before end-to-end tests
+
+1. Create a Razorpay account at https://dashboard.razorpay.com/signup.
+2. Choose the accurate business type and provide the requested contact, brand, app/platform and business details.
+3. Follow Razorpay's onboarding/KYC prompts. Test Dashboard access may be available while live activation is pending; test payments are simulated and do not move real money.
+4. Open **Test Mode** in the Razorpay Dashboard and generate Test API keys. Test and Live keys are separate.
+5. Store the three test values in Firebase Secret Manager (never in Android code, GitHub, Firestore client data or screenshots):
+   - `RAZORPAY_KEY_ID` — must start with `rzp_test_`
+   - `RAZORPAY_KEY_SECRET`
+   - `RAZORPAY_WEBHOOK_SECRET`
+6. Configure the Razorpay Test Mode webhook URL using the deployed `razorpayMarketplaceWebhook` HTTPS endpoint and subscribe to `payment.captured` and `payment.failed`.
+7. Deploy the three Marketplace payment functions and test with Razorpay's documented test payment methods.
+8. Confirm webhook delivery, server verification, order state and stock update before treating the test as successful.
+
+Firebase Secret Manager commands (run from the Firebase project directory; the CLI prompts for each value):
+
+```bash
+firebase functions:secrets:set RAZORPAY_KEY_ID
+firebase functions:secrets:set RAZORPAY_KEY_SECRET
+firebase functions:secrets:set RAZORPAY_WEBHOOK_SECRET
+firebase deploy --only functions:createMarketplacePaymentOrder,functions:verifyMarketplacePayment,functions:razorpayMarketplaceWebhook
+```
+
+Do not paste keys into chat or commit them. If a key is ever exposed, rotate it in the Razorpay Dashboard and Firebase Secret Manager.
+
+### Important current limitations
+
+- No Razorpay account or Test API keys have been supplied yet, so checkout calls will safely return a configuration error until secrets are set.
+- Multi-seller Cart checkout is intentionally blocked; the current test flow handles one listing/seller per order. This avoids unsafe combined settlement without marketplace seller onboarding.
+- Seller Delivery, Self Pickup and Local Meet-up remain buyer/seller-arranged handovers. Delivery fees are not collected in this first test flow.
+- Seller split payouts are not enabled. Razorpay Route onboarding, seller linked accounts/KYC, settlement/refund/dispute policies and provider approval must be completed before production seller payouts.
+- Live keys are explicitly rejected by the current test-only server functions. A separate reviewed release is required to enable live payments.
+
 
 1. Android asks a callable Cloud Function to start checkout using only listing IDs, quantities, and selected fulfilment methods.
 2. The server re-reads listing price, seller, status, stock, and allowed fulfilment methods from Firestore. Never trust a client-supplied amount or seller identity.
