@@ -173,7 +173,7 @@ private fun loadDeviceGallery(context: android.content.Context): List<DeviceGall
     return result
 }
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 private fun exportPhotoSlideshow(
     context: android.content.Context,
     photoUris: List<Uri>,
