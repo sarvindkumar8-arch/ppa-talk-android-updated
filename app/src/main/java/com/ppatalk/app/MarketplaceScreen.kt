@@ -1,6 +1,7 @@
 package com.ppatalk.app
 
 import android.net.Uri
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
@@ -44,6 +46,9 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.functions.FirebaseFunctions
+import com.razorpay.Checkout
+import org.json.JSONObject
 import com.google.firebase.storage.FirebaseStorage
 import java.util.UUID
 
@@ -75,7 +80,11 @@ fun MarketplaceScreen(
     var showSell by remember { mutableStateOf(false) }
     var showCart by remember { mutableStateOf(false) }
     var cart by remember { mutableStateOf<List<MarketplaceCartItem>>(emptyList()) }
+    var checkoutLoading by remember { mutableStateOf(false) }
+    var checkoutError by remember { mutableStateOf("") }
     var snackbar by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val hostActivity = context as? Activity
 
     DisposableEffect(uid) {
         val registration: ListenerRegistration = db.collection("listings")
@@ -290,10 +299,72 @@ fun MarketplaceScreen(
                         Text("Total: ₹${String.format("%,.0f", cart.sumOf { it.product.price })}", fontWeight = FontWeight.Bold)
                         Text("PPA CONNECT does not arrange delivery. The buyer and seller coordinate the selected handover method.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = { }, modifier = Modifier.fillMaxWidth(), enabled = false) {
-                            Text("Secure online payment setup pending")
+                        if (cart.size > 1) {
+                            Text("For this test checkout, place one seller listing at a time. Multi-seller split checkout will be added after seller payout onboarding.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("No payment will be collected until the gateway, server verification and seller settlement setup are configured.",
+                        if (checkoutError.isNotBlank()) Text(checkoutError, color = MaterialTheme.colorScheme.error)
+                        Button(
+                            onClick = {
+                                val item = cart.singleOrNull() ?: return@Button
+                                if (hostActivity == null) {
+                                    checkoutError = "Payment checkout could not open from this screen."
+                                } else {
+                                    checkoutLoading = true
+                                    checkoutError = ""
+                                    FirebaseFunctions.getInstance("asia-south1")
+                                        .getHttpsCallable("createMarketplacePaymentOrder")
+                                        .call(mapOf(
+                                            "listingId" to item.product.id,
+                                            "fulfillmentMethod" to item.fulfillmentMethod
+                                        ))
+                                        .addOnSuccessListener { result ->
+                                            checkoutLoading = false
+                                            val payload = result.data as? Map<*, *>
+                                            val keyId = payload?.get("keyId")?.toString().orEmpty()
+                                            val razorpayOrderId = payload?.get("razorpayOrderId")?.toString().orEmpty()
+                                            val amount = (payload?.get("amount") as? Number)?.toInt()
+                                            if (!keyId.startsWith("rzp_test_") || razorpayOrderId.isBlank() || amount == null || amount <= 0) {
+                                                checkoutError = "Test checkout configuration is incomplete. No payment was started."
+                                            } else {
+                                                try {
+                                                    val options = JSONObject().apply {
+                                                        put("name", "PPA CONNECT")
+                                                        put("description", item.product.title.take(120))
+                                                        put("order_id", razorpayOrderId)
+                                                        put("amount", amount)
+                                                        put("currency", "INR")
+                                                        put("theme.color", "#2457D6")
+                                                        put("retry", JSONObject().apply {
+                                                            put("enabled", true)
+                                                            put("max_count", 2)
+                                                        })
+                                                        val user = FirebaseAuth.getInstance().currentUser
+                                                        val prefill = JSONObject()
+                                                        user?.email?.let { prefill.put("email", it) }
+                                                        user?.phoneNumber?.let { prefill.put("contact", it) }
+                                                        if (prefill.length() > 0) put("prefill", prefill)
+                                                    }
+                                                    Checkout().apply { setKeyID(keyId) }.open(hostActivity, options)
+                                                } catch (error: Exception) {
+                                                    android.util.Log.e("PpaMarketplacePayment", "Could not open Razorpay test checkout", error)
+                                                    checkoutError = error.localizedMessage ?: "Could not open test checkout."
+                                                }
+                                            }
+                                        }
+                                        .addOnFailureListener { error ->
+                                            checkoutLoading = false
+                                            checkoutError = error.localizedMessage ?: "Secure test checkout is not configured yet."
+                                        }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = cart.size == 1 && !checkoutLoading
+                        ) {
+                            if (checkoutLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("Pay securely (Test Mode)")
+                        }
+                        Text("Test payments only. No real money is collected. Delivery or pickup is arranged directly by buyer and seller.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                 }
