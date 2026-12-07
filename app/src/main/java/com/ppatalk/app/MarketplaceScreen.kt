@@ -130,7 +130,7 @@ fun MarketplaceScreen(
                 Text("Discover • Buy • Sell", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { snackbar = "Orders will be enabled after secure checkout is configured." }) {
+            IconButton(onClick = { snackbar = "Order history screen is not available yet. Payment records are stored securely." }) {
                 Icon(Icons.Default.ReceiptLong, contentDescription = "Orders")
             }
             BadgedBox(badge = { if (cart.isNotEmpty()) Badge { Text("${cart.size}") } }) {
@@ -275,7 +275,7 @@ fun MarketplaceScreen(
                         OutlinedButton(onClick = { selected = null; onOpenChat(p.sellerId, p.sellerName) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Chat with seller")
                         }
-                        Text("Secure checkout is being prepared. No payment has been taken.",
+                        Text("Razorpay Test Checkout is available from Cart. No real money is collected in Test Mode.",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
