@@ -102,6 +102,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.functions.FirebaseFunctions
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 import com.google.firebase.messaging.FirebaseMessaging
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -229,7 +231,44 @@ private fun rememberSecureMediaUrl(
     return resolvedUrl
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData) {
+        val data = paymentData.data
+        val orderId = data.optString("razorpay_order_id")
+        val paymentId = razorpayPaymentId.orEmpty()
+        val signature = data.optString("razorpay_signature")
+        if (orderId.isBlank() || paymentId.isBlank() || signature.isBlank()) {
+            Toast.makeText(this, "Payment response incomplete. Please check Orders before retrying.", Toast.LENGTH_LONG).show()
+            return
+        }
+        FirebaseFunctions.getInstance("asia-south1")
+            .getHttpsCallable("verifyMarketplacePayment")
+            .call(mapOf(
+                "razorpay_order_id" to orderId,
+                "razorpay_payment_id" to paymentId,
+                "razorpay_signature" to signature
+            ))
+            .addOnSuccessListener { result ->
+                val payload = result.data as? Map<*, *>
+                val status = payload?.get("status")?.toString().orEmpty()
+                val message = when (status) {
+                    "paid" -> "Test payment verified. Marketplace order paid."
+                    "refund_required" -> "Payment verified, but stock needs review. Please contact support."
+                    "authorized" -> "Payment authorized; waiting for capture confirmation."
+                    else -> "Payment received; verification status: $status"
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+            .addOnFailureListener { error ->
+                android.util.Log.e("PpaMarketplacePayment", "Server payment verification failed", error)
+                Toast.makeText(this, "Payment submitted. Server verification is pending; do not pay again.", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    override fun onPaymentError(errorCode: Int, response: String?, paymentData: PaymentData) {
+        android.util.Log.w("PpaMarketplacePayment", "Checkout error code=$errorCode response=$response")
+        Toast.makeText(this, "Test payment not completed. You can retry from your cart.", Toast.LENGTH_LONG).show()
+    }
     private fun createIncomingCallNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
