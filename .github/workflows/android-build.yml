@@ -23,6 +23,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up Node.js 22 for Firebase Functions tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - name: Run Firebase Functions unit tests
+        working-directory: functions
+        run: |
+          npm ci
+          npm test
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
