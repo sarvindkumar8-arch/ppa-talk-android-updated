@@ -266,7 +266,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'sellerId', 'sellerName', 'sellerPhoto', 'title', 'description',
           'price', 'stock', 'category', 'condition', 'location', 'images',
-          'status', 'createdAt'
+          'fulfillmentOptions', 'status', 'createdAt'
         ])
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
@@ -284,18 +284,40 @@ service cloud.firestore {
         && request.resource.data.images is list
         && request.resource.data.images.size() >= 1
         && request.resource.data.images.size() <= 5
+        && request.resource.data.fulfillmentOptions is list
+        && request.resource.data.fulfillmentOptions.size() >= 1
+        && request.resource.data.fulfillmentOptions.size() <= 3
+        && request.resource.data.fulfillmentOptions.hasOnly(['Seller Delivery', 'Self Pickup', 'Local Meet-up'])
         && request.resource.data.status == 'active';
       allow update: if signedIn()
         && resource.data.sellerId == request.auth.uid
         && request.resource.data.sellerId == resource.data.sellerId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'title', 'description', 'price', 'stock', 'category',
-          'condition', 'location', 'images', 'status', 'updatedAt'
+          'condition', 'location', 'images', 'fulfillmentOptions', 'status', 'updatedAt'
         ])
         && request.resource.data.stock is int
         && request.resource.data.stock >= 0
+        && (!('fulfillmentOptions' in request.resource.data)
+          || (request.resource.data.fulfillmentOptions is list
+            && request.resource.data.fulfillmentOptions.size() >= 1
+            && request.resource.data.fulfillmentOptions.size() <= 3
+            && request.resource.data.fulfillmentOptions.hasOnly(['Seller Delivery', 'Self Pickup', 'Local Meet-up'])))
         && request.resource.data.status in ['active', 'sold', 'removed'];
       allow delete: if signedIn() && resource.data.sellerId == request.auth.uid;
+    }
+
+    // Marketplace orders and payment records are server-managed only.
+    // Buyers and sellers may read their own order; clients can never mark an order paid.
+    match /marketplaceOrders/{orderId} {
+      allow read: if signedIn()
+        && (resource.data.buyerId == request.auth.uid
+          || resource.data.sellerId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /marketplacePaymentEvents/{eventId} {
+      allow read, write: if false;
     }
 
     match /phoneAuthCredentials/{credentialId} {
