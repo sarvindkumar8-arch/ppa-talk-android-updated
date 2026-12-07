@@ -2161,6 +2161,7 @@ private fun ReelFullscreenViewer(
                         )
                     }
                 }
+                }
             }
             // Keep the action rail low on the right edge and tightly grouped.
             Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 148.dp),
