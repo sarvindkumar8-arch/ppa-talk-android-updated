@@ -1375,16 +1375,32 @@ exports.verifyMarketplacePayment = onCall({
   if (!verifyPaymentSignature(order.providerOrderId, paymentId, signature, credentials.keySecret)) {
     throw new HttpsError("permission-denied", "Payment signature verification failed.");
   }
-  const payment = await razorpayApi("payments/" + encodeURIComponent(paymentId), "GET", null, credentials);
+  let payment = await razorpayApi("payments/" + encodeURIComponent(paymentId), "GET", null, credentials);
   if (payment.order_id !== order.providerOrderId ||
       Number(payment.amount) !== Number(order.totalAmountPaise) ||
       payment.currency !== "INR") {
     throw new HttpsError("failed-precondition", "Payment details do not match this Marketplace order.");
   }
+  if (payment.status === "authorized") {
+    // Capture only after the callback signature and provider order/amount have
+    // been verified on the server. If auto-capture is enabled, this branch is skipped.
+    try {
+      payment = await razorpayApi("payments/" + encodeURIComponent(paymentId) + "/capture",
+        "POST", { amount: Number(order.totalAmountPaise), currency: "INR" }, credentials);
+    } catch (error) {
+      console.warn("Marketplace payment is authorized but capture is pending", { orderId: orderDoc.id });
+      await orderDoc.ref.update({
+        paymentStatus: "authorized",
+        providerPaymentId: paymentId,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { verified: false, status: "authorized" };
+    }
+  }
   if (payment.status !== "captured") {
     await orderDoc.ref.update({
       paymentStatus: payment.status === "authorized" ? "authorized" : "failed",
-      providerPaymentId: payment.id,
+      providerPaymentId: payment.id || paymentId,
       updatedAt: FieldValue.serverTimestamp()
     });
     return { verified: false, status: payment.status };
