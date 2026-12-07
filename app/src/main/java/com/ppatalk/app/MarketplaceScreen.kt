@@ -50,10 +50,12 @@ import java.util.UUID
 private data class MarketplaceProduct(
     val id: String, val title: String, val description: String, val price: Double,
     val category: String, val condition: String, val stock: Long, val location: String,
-    val sellerId: String, val sellerName: String, val sellerPhoto: String, val images: List<String>
+    val sellerId: String, val sellerName: String, val sellerPhoto: String, val images: List<String>,
+    val fulfillmentOptions: List<String>
 )
 
 private val marketplaceCategories = listOf("All", "Electronics", "Fashion", "Home", "Books", "Vehicles", "Food", "Services", "Other")
+private val marketplaceFulfillmentOptions = listOf("Seller Delivery", "Self Pickup", "Local Meet-up")
 
 @Composable
 fun MarketplaceScreen(
@@ -90,7 +92,9 @@ fun MarketplaceScreen(
                             stock = d.getLong("stock") ?: 0L, location = d.getString("location") ?: "",
                             sellerId = d.getString("sellerId") ?: "", sellerName = d.getString("sellerName") ?: "PPA CONNECT seller",
                             sellerPhoto = d.getString("sellerPhoto") ?: "",
-                            images = (d.get("images") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                            images = (d.get("images") as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            fulfillmentOptions = (d.get("fulfillmentOptions") as? List<*>)?.filterIsInstance<String>()
+                                ?.filter { it in marketplaceFulfillmentOptions } ?: emptyList()
                         )
                     }.sortedByDescending { p -> snapshot.documents.firstOrNull { it.id == p.id }?.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
                     loadError = ""
@@ -211,6 +215,21 @@ fun MarketplaceScreen(
                         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
                     Text("${p.condition} • ${p.category} • ${p.stock} available")
                     if (p.location.isNotBlank()) Text("Location: ${p.location}")
+                    Text("Delivery and pickup", fontWeight = FontWeight.SemiBold)
+                    if (p.fulfillmentOptions.isEmpty()) {
+                        Text("Contact the seller to agree on delivery or pickup.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        p.fulfillmentOptions.forEach { method ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.LocationOn, null, tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp))
+                                Text(method, modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                    }
+                    Text("PPA CONNECT does not provide delivery. Buyer and seller arrange handover directly.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(p.description)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (p.sellerPhoto.isNotBlank()) AsyncImage(p.sellerPhoto, p.sellerName, Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
@@ -290,6 +309,7 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
     var location by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Other") }
     var condition by remember { mutableStateOf("New") }
+    var fulfillmentOptions by remember { mutableStateOf(setOf("Seller Delivery", "Self Pickup", "Local Meet-up")) }
     var photos by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var publishing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -325,9 +345,23 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("New", "Used").forEach { c -> FilterChip(condition == c, { condition = c }, label = { Text(c) }) }
                 }
+                Text("How can buyers receive this item?", fontWeight = FontWeight.SemiBold)
+                Text("PPA CONNECT will not arrange or provide delivery.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                marketplaceFulfillmentOptions.forEach { method ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        fulfillmentOptions = if (method in fulfillmentOptions) fulfillmentOptions - method else fulfillmentOptions + method
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = method in fulfillmentOptions, onCheckedChange = { checked ->
+                            fulfillmentOptions = if (checked) fulfillmentOptions + method else fulfillmentOptions - method
+                        })
+                        Text(method)
+                    }
+                }
+                if (fulfillmentOptions.isEmpty()) Text("Choose at least one handover option.", color = MaterialTheme.colorScheme.error)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 Button(enabled = !publishing && title.isNotBlank() && (price.toDoubleOrNull() ?: 0.0) > 0 &&
-                    (stock.toLongOrNull() ?: 0L) > 0 && photos.isNotEmpty(),
+                    (stock.toLongOrNull() ?: 0L) > 0 && photos.isNotEmpty() && fulfillmentOptions.isNotEmpty(),
                     onClick = {
                         publishing = true; error = ""
                         val storage = FirebaseStorage.getInstance()
@@ -346,7 +380,9 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
                                 "title" to title.trim(), "description" to description.trim(),
                                 "price" to (price.toDoubleOrNull() ?: 0.0), "stock" to (stock.toLongOrNull() ?: 1L),
                                 "category" to category, "condition" to condition, "location" to location.trim(),
-                                "images" to urls.map { it.toString() }, "status" to "active",
+                                "images" to urls.map { it.toString() },
+                                "fulfillmentOptions" to fulfillmentOptions.toList(),
+                                "status" to "active",
                                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                             )
                             db.collection("listings").add(listing).addOnSuccessListener { onPublished() }
