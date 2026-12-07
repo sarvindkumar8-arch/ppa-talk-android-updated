@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                 "razorpay_signature" to signature
             ))
             .addOnSuccessListener { result ->
-                val payload = result.data as? Map<*, *>
+                val payload = result.getData() as? Map<*, *>
                 val status = payload?.get("status")?.toString().orEmpty()
                 val message = when (status) {
                     "paid" -> "Test payment verified. Marketplace order paid."
