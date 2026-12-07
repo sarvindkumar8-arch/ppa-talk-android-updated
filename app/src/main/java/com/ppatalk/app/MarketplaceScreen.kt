@@ -258,12 +258,20 @@ fun MarketplaceScreen(
                             selected = null
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.DeleteOutline, null); Text("Remove listing") }
                     } else {
-                        Button(onClick = {
-                            cart = (cart.filterNot { it.product.id == p.id } +
-                                MarketplaceCartItem(p, selectedFulfillment))
-                            snackbar = "Added to cart with $selectedFulfillment"
-                            selected = null
-                        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.ShoppingCart, null); Text("Add to cart") }
+                        Button(
+                            enabled = p.fulfillmentOptions.isNotEmpty(),
+                            onClick = {
+                                cart = (cart.filterNot { it.product.id == p.id } +
+                                    MarketplaceCartItem(p, selectedFulfillment))
+                                snackbar = "Added to cart with $selectedFulfillment"
+                                selected = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Icon(Icons.Default.ShoppingCart, null); Text("Add to cart") }
+                        if (p.fulfillmentOptions.isEmpty()) {
+                            Text("Contact the seller to agree on handover. This older listing cannot use test checkout yet.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
                         OutlinedButton(onClick = { selected = null; onOpenChat(p.sellerId, p.sellerName) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Chat with seller")
                         }
