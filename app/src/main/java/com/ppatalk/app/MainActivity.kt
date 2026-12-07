@@ -1784,7 +1784,8 @@ fun ReelsScreen(
     onCloseViewer: () -> Unit = {},
     onCreateReel: () -> Unit = {},
     onSearch: () -> Unit = {},
-    onOpenFriends: () -> Unit = {}
+    onOpenFriends: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var reels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
@@ -1869,7 +1870,8 @@ fun ReelsScreen(
                 onHideReel = { id -> hiddenReelIds = hiddenReelIds + id },
                 onCreateReel = onCreateReel,
                 onSearch = onSearch,
-                onOpenFriends = onOpenFriends)
+                onOpenFriends = onOpenFriends,
+                onOpenSettings = onOpenSettings)
         }
     }
 
