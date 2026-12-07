@@ -102,6 +102,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.functions.FirebaseFunctions
+import com.razorpay.Checkout
 import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
 import com.google.firebase.messaging.FirebaseMessaging
@@ -310,6 +311,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Checkout.preload(applicationContext)
         // Install App Check before any Auth, Firestore, Storage, or Functions calls.
         val appCheckFactory = if (BuildConfig.DEBUG) {
             // Keep the debug-only provider out of release compilation and packaging.
