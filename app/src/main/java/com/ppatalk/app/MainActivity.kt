@@ -1929,6 +1929,8 @@ private fun ReelFullscreenViewer(
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
     var showReelsMenu by remember { mutableStateOf(false) }
+    var showReelsSearch by remember { mutableStateOf(false) }
+    var reelsSearchQuery by remember { mutableStateOf("") }
     var showReelsDrawer by remember { mutableStateOf(false) }
     var showReelsLibrary by remember { mutableStateOf(false) }
     var showAllDrawerItems by remember { mutableStateOf(false) }
@@ -2088,24 +2090,46 @@ private fun ReelFullscreenViewer(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box {
+                if (showReelsSearch) {
+                    OutlinedTextField(
+                        value = reelsSearchQuery,
+                        onValueChange = { reelsSearchQuery = it },
+                        modifier = Modifier.weight(1f).height(54.dp),
+                        singleLine = true,
+                        placeholder = { Text("Search Reels...", color = Color.White.copy(alpha = 0.72f)) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.White) },
+                        trailingIcon = {
+                            IconButton(onClick = { reelsSearchQuery = ""; showReelsSearch = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Close search", tint = Color.White)
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color.White,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.65f),
+                            cursorColor = Color.White,
+                            focusedContainerColor = Color.Black.copy(alpha = 0.45f),
+                            unfocusedContainerColor = Color.Black.copy(alpha = 0.45f)
+                        )
+                    )
+                } else {
                     IconButton(onClick = { showReelsDrawer = true }, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.Default.Menu, contentDescription = "Open Reels menu", tint = Color.White)
                     }
-                }
-                Text("Reels", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f))
-                IconButton(onClick = onCreateReel, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = "Create reel", tint = Color.White)
-                }
-                IconButton(onClick = onSearch, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
-                }
-                Box {
-                    IconButton(onClick = { showReelsMenu = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.MoreHoriz, contentDescription = "More Reels options", tint = Color.White)
+                    Text("Reels", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    IconButton(onClick = onCreateReel, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Create reel", tint = Color.White)
                     }
-                    DropdownMenu(expanded = showReelsMenu, onDismissRequest = { showReelsMenu = false }) {
+                    IconButton(onClick = { showReelsSearch = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Default.Search, contentDescription = "Open Reels search", tint = Color.White)
+                    }
+                    Box {
+                        IconButton(onClick = { showReelsMenu = true }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Default.MoreHoriz, contentDescription = "More Reels options", tint = Color.White)
+                        }
+                        DropdownMenu(expanded = showReelsMenu, onDismissRequest = { showReelsMenu = false }) {
                         DropdownMenuItem(text = { Text("Your library") }, onClick = {
                             showReelsMenu = false; showReelsLibrary = true
                         })
