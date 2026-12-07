@@ -2419,7 +2419,10 @@ private fun ReelFullscreenViewer(
                         Text("Other accounts", color = Color(0xFF667085), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE4E7EC))) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().clickable {
+                                showAccountSwitcher = false
+                                onOpenSettings()
+                            }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Surface(Modifier.size(46.dp), shape = CircleShape, color = Color(0xFFF2F4F7)) {
                                     Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF344054),
                                         modifier = Modifier.padding(10.dp))
