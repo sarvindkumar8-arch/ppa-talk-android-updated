@@ -5640,7 +5640,56 @@ fun CreatePostScreen(
                         }
                 }
                 val uri = selectedMedia
-                if (uri == null) {
+                if (mediaType == "image" && selectedPostPhotos.size > 1) {
+                    val photoUris = selectedPostPhotos.toList()
+                    val uploadedPaths = mutableListOf<String>()
+                    val storage = FirebaseStorage.getInstance().reference
+                    fun uploadNextPhoto(index: Int) {
+                        if (index >= photoUris.size) {
+                            savePost("", uploadedPaths.firstOrNull().orEmpty(), uploadedPaths.toList())
+                            return
+                        }
+                        val photoUri = photoUris[index]
+                        val sourceUri = if (selectedPhotoFilter != "Original" || photoBrightness != 0f || photoContrast != 1f || photoSaturation != 1f) {
+                            createFilteredPhotoUri(context, photoUri, selectedPhotoFilter, photoBrightness, photoContrast, photoSaturation) ?: photoUri
+                        } else photoUri
+                        val cachedPhoto = java.io.File(context.cacheDir, "ppa_multi_photo_" + System.currentTimeMillis() + "_" + index + ".jpg")
+                        try {
+                            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                                cachedPhoto.outputStream().use { output -> input.copyTo(output) }
+                            } ?: throw java.io.IOException("Photo " + (index + 1) + " could not be opened.")
+                            if (!cachedPhoto.exists() || cachedPhoto.length() <= 0L) throw java.io.IOException("Photo " + (index + 1) + " is empty.")
+                            val objectPath = "post_photos/" + uid + "/" + System.currentTimeMillis() + "_" + index + ".jpg"
+                            val photoRef = storage.child(objectPath)
+                            val metadata = com.google.firebase.storage.StorageMetadata.Builder().setContentType("image/jpeg").build()
+                            message = "Uploading photo " + (index + 1) + " of " + photoUris.size + "…"
+                            photoRef.putFile(Uri.fromFile(cachedPhoto), metadata)
+                                .addOnProgressListener { snapshot ->
+                                    val part = (100L * snapshot.bytesTransferred / snapshot.totalByteCount.coerceAtLeast(1L)).toInt()
+                                    val overall = ((index * 100 + part) / photoUris.size).coerceIn(0, 100)
+                                    message = "Uploading photos: " + overall + "%"
+                                }
+                                .addOnSuccessListener {
+                                    cachedPhoto.delete()
+                                    uploadedPaths.add(objectPath)
+                                    uploadNextPhoto(index + 1)
+                                }
+                                .addOnFailureListener { error ->
+                                    cachedPhoto.delete()
+                                    uploadedPaths.forEach { path -> storage.child(path).delete() }
+                                    android.util.Log.e("PpaFeedUpload", "Multi-photo upload failed at index=" + index, error)
+                                    busy = false
+                                    message = "Photo " + (index + 1) + " upload failed: " + (error.localizedMessage ?: error.message)
+                                }
+                        } catch (error: Exception) {
+                            cachedPhoto.delete()
+                            uploadedPaths.forEach { path -> storage.child(path).delete() }
+                            busy = false
+                            message = "Photo " + (index + 1) + " could not be prepared: " + (error.localizedMessage ?: error.message)
+                        }
+                    }
+                    uploadNextPhoto(0)
+                } else if (uri == null) {
                     savePost("")
                 } else {
                     val extension = when (mediaType) { "video" -> "mp4"; "gif" -> "gif"; else -> "jpg" }
