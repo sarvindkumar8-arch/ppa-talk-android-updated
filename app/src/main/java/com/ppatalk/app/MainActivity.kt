@@ -5856,6 +5856,15 @@ fun CreatePostScreen(
         var editorToolPanel by remember { mutableStateOf("Edit") }
         var selectedMusicUri by remember(selectedMedia) { mutableStateOf<Uri?>(null) }
         var selectedMusicName by remember(selectedMedia) { mutableStateOf("") }
+        var musicPreviewPlayer by remember(selectedMedia) { mutableStateOf<MediaPlayer?>(null) }
+        var musicPreviewPlaying by remember(selectedMedia) { mutableStateOf(false) }
+        DisposableEffect(selectedMedia) {
+            onDispose {
+                runCatching { musicPreviewPlayer?.stop() }
+                runCatching { musicPreviewPlayer?.release() }
+                musicPreviewPlayer = null
+            }
+        }
         var trimStart by remember(selectedMedia) { mutableFloatStateOf(0f) }
         var trimEnd by remember(selectedMedia) { mutableFloatStateOf(1f) }
         var reelSpeed by remember(selectedMedia) { mutableFloatStateOf(1f) }
@@ -5866,9 +5875,21 @@ fun CreatePostScreen(
         var textScale by remember(selectedMedia) { mutableFloatStateOf(1f) }
         var stickerCategory by remember { mutableStateOf("Emoji") }
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            selectedMusicUri = uri
-            selectedMusicName = uri?.lastPathSegment?.substringAfterLast('/') ?: ""
-            if (uri != null) runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            if (uri != null) {
+                runCatching { musicPreviewPlayer?.stop() }
+                runCatching { musicPreviewPlayer?.release() }
+                musicPreviewPlayer = null
+                musicPreviewPlaying = false
+                selectedMusicUri = uri
+                selectedMusicName = runCatching {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Selected audio"
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            } else {
+                musicPreviewPlaying = false
+            }
         }
         Dialog(
             onDismissRequest = {
@@ -6021,13 +6042,56 @@ fun CreatePostScreen(
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when (editorToolPanel) {
                                 "Audio" -> {
-                                    Text("Audio", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("Music Library", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("Choose a song from audio files on your device", color = Color.LightGray,
+                                        style = MaterialTheme.typography.labelSmall)
                                     Button(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
-                                        Icon(Icons.Default.MusicNote, contentDescription = null)
+                                        Icon(Icons.Default.LibraryMusic, contentDescription = null)
                                         Spacer(Modifier.width(8.dp))
-                                        Text(if (selectedMusicUri == null) "Add audio from device" else "Change audio")
+                                        Text(if (selectedMusicUri == null) "Browse Music Library" else "Change song")
                                     }
-                                    if (selectedMusicName.isNotBlank()) Text("Selected: $selectedMusicName", color = Color.White)
+                                    if (selectedMusicName.isNotBlank()) {
+                                        Text("Selected: $selectedMusicName", color = Color.White, maxLines = 1)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            OutlinedButton(onClick = {
+                                                val uri = selectedMusicUri ?: return@OutlinedButton
+                                                if (musicPreviewPlaying) {
+                                                    runCatching { musicPreviewPlayer?.pause() }
+                                                    musicPreviewPlaying = false
+                                                } else {
+                                                    runCatching {
+                                                        if (musicPreviewPlayer == null) {
+                                                            musicPreviewPlayer = MediaPlayer().apply {
+                                                                setDataSource(context, uri)
+                                                                setOnCompletionListener {
+                                                                    musicPreviewPlaying = false
+                                                                    runCatching { it.seekTo(0) }
+                                                                }
+                                                                prepare()
+                                                            }
+                                                        }
+                                                        musicPreviewPlayer?.start()
+                                                        musicPreviewPlaying = true
+                                                    }.onFailure {
+                                                        musicPreviewPlaying = false
+                                                        message = "Unable to preview this audio file."
+                                                    }
+                                                }
+                                            }) {
+                                                Icon(if (musicPreviewPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(if (musicPreviewPlaying) "Pause preview" else "Preview song")
+                                            }
+                                            TextButton(onClick = {
+                                                runCatching { musicPreviewPlayer?.stop() }
+                                                runCatching { musicPreviewPlayer?.release() }
+                                                musicPreviewPlayer = null
+                                                musicPreviewPlaying = false
+                                                selectedMusicUri = null
+                                                selectedMusicName = ""
+                                            }) { Text("Remove", color = Color.LightGray) }
+                                        }
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked = videoMuted, onCheckedChange = {
                                             videoMuted = it
