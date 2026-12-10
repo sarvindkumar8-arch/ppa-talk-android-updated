@@ -494,7 +494,8 @@ fun PPATalkApp() {
                     displayName = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore("@").orEmpty(),
                     isDarkMode = isDarkMode,
                     onThemeModeChange = { enabled -> isDarkMode = enabled; preferences.edit().putBoolean("dark_mode", enabled).apply() },
-                    onSignOut = { signOutAccount() }
+                    onSignOut = { signOutAccount() },
+                    onAddAnotherAccount = { signOutAccount() }
                 )
             }
         }
@@ -1292,7 +1293,7 @@ private fun authSendPasswordReset(email: String, onResult: (Boolean, String) -> 
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: Boolean, onThemeModeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
+fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: Boolean, onThemeModeChange: (Boolean) -> Unit, onSignOut: () -> Unit, onAddAnotherAccount: () -> Unit = onSignOut) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var canonicalProfileName by remember(uid) { mutableStateOf(displayName) }
     DisposableEffect(uid) {
@@ -2520,7 +2521,7 @@ private fun ReelFullscreenViewer(
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE4E7EC))) {
                             Row(Modifier.fillMaxWidth().clickable {
                                 showAccountSwitcher = false
-                                onOpenSettings()
+                                onAddAnotherAccount()
                             }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Surface(Modifier.size(46.dp), shape = CircleShape, color = Color(0xFFF2F4F7)) {
                                     Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF344054),
