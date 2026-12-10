@@ -565,6 +565,7 @@ fun HomeFeed(currentUid: String, modifier: Modifier = Modifier, onCreatePost: ()
     var error by remember { mutableStateOf("") }
     var selectedPost by remember { mutableStateOf<FeedPost?>(null) }
     var feedMode by remember { mutableStateOf("For You") }
+    var connectionList by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var lastDocument by remember { mutableStateOf<com.google.firebase.firestore.DocumentSnapshot?>(null) }
     var canLoadMore by remember { mutableStateOf(true) }
@@ -663,8 +664,9 @@ fun HomeFeed(currentUid: String, modifier: Modifier = Modifier, onCreatePost: ()
                     FilterChip(selected = feedMode == "For You", onClick = { feedMode = "For You" }, label = { Text("For You") })
                     FilterChip(selected = feedMode == "Following", onClick = { feedMode = "Following" }, label = { Text("Following") })
                 }
-                TextButton(onClick = { selectedPost = null /* connections opened from dedicated profile controls */ }) {
-                    Text("Following: ${followingIds.size}")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { connectionList = "followers" }) { Text("Followers") }
+                    TextButton(onClick = { connectionList = "following" }) { Text("Following") }
                 }
             }
         }
