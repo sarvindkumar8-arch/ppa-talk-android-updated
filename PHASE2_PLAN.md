@@ -1,6 +1,6 @@
 # PPA Talk — Phase 2: Social Feed, Posts & Reels
 
-Status: Approved scope; implementation not yet complete.
+Status: Phase 2.1 implementation in progress; build and device acceptance gates pending.
 Working branch: `feature/phase-2-social-feed-reels`
 Base: `main`
 
@@ -19,10 +19,15 @@ Build the core social experience while preserving the PPA Talk Royal White theme
 Each module must be implemented, built, reviewed, and tested before the next module begins. Do not mark a module complete solely because code was committed or CI passed.
 
 ### 2.1 Social home and feed
-- Scrollable feed with author avatar/name, timestamp, text and media.
-- Pull-to-refresh and paginated loading.
-- Empty, loading, and error states.
-- Feed item actions and navigation to creator profile.
+- [x] Scrollable feed with author identity, timestamp, text and media.
+- [ ] Pull-to-refresh gesture (manual refresh control is available; gesture verification remains open).
+- [x] Paginated loading using Firestore cursors.
+- [x] Empty, loading, and error states with retry.
+- [x] For You and Following feed filters.
+- [x] Follow/unfollow actions from feed author rows.
+- [x] Followers and Following list dialogs.
+- [x] Feed reaction, comment and Android share actions retained.
+- [ ] GitHub Actions build and device/Firebase tests must pass before marking module complete.
 
 ### 2.2 Create and manage posts
 - Create text posts and photo posts; support selecting multiple photos.
