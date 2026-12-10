@@ -50,6 +50,7 @@ import com.google.firebase.functions.FirebaseFunctions
 import coil.compose.AsyncImage
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.delay
 
 private val RoyalBlue = Color(0xFF2457D6)
