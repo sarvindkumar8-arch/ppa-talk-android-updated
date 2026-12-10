@@ -1443,7 +1443,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     Scaffold(
         modifier = Modifier.pointerInput(selected, activeChatUid) {
             if (activeChatUid == null) {
-                val mainTabs = listOf("Home", "Friends", "Reels", "Marketplace", "Notifications", "Menu")
+                val mainTabs = listOf("Home", "Friends", "Reels", "Live", "Marketplace", "Notifications", "Menu")
                 var horizontalDrag = 0f
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, dragAmount ->
@@ -1526,6 +1526,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                         "Home" to Icons.Default.Home,
                         "Friends" to Icons.Default.PeopleAlt,
                         "Reels" to Icons.Default.PlayCircle,
+                        "Live" to Icons.Default.Sensors,
                         "Marketplace" to Icons.Default.Storefront,
                         "Notifications" to Icons.Default.Notifications,
                         "Menu" to Icons.Default.Menu
@@ -1598,6 +1599,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 }
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
             }
+            "Live" -> LiveArenaScreen(uid = uid, modifier = Modifier.padding(padding))
             "Marketplace" -> MarketplaceScreen(
                 uid = uid,
                 modifier = Modifier.padding(padding),
