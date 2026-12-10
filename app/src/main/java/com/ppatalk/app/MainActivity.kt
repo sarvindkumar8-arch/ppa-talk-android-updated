@@ -706,6 +706,7 @@ fun HomeFeed(currentUid: String, modifier: Modifier = Modifier, onCreatePost: ()
         }
     }
     selectedPost?.let { PostCommentsDialog(it, currentUid) { selectedPost = null } }
+    connectionList?.let { listType -> FollowConnectionsDialog(currentUid, listType) { connectionList = null } }
 }
 
 
