@@ -1662,7 +1662,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onCreateReel = { navigateTo("CreateReel") },
                 onSearch = { navigateTo("Search") },
                 onOpenFriends = { navigateTo("Friends") },
-                onOpenSettings = { navigateTo("Settings") })
+                onOpenSettings = { navigateTo("Settings") },
+                onSignOut = onSignOut)
             "Notifications" -> NotificationsScreen(uid, Modifier.padding(padding), onOpenFriends = { navigateTo("Friends") })
             else -> SimplePage("Notifications", "Your activity will appear here", Modifier.padding(padding))
         }
@@ -1886,7 +1887,8 @@ fun ReelsScreen(
     onCreateReel: () -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onSignOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var reels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
@@ -1972,7 +1974,8 @@ fun ReelsScreen(
                 onCreateReel = onCreateReel,
                 onSearch = onSearch,
                 onOpenFriends = onOpenFriends,
-                onOpenSettings = onOpenSettings)
+                onOpenSettings = onOpenSettings,
+                onSignOut = onSignOut)
         }
     }
 
@@ -2029,7 +2032,7 @@ private fun ReelFullscreenViewer(
     reels: List<FeedPost>, initialIndex: Int, currentUid: String,
     onClose: () -> Unit, onOpenUserProfile: (String) -> Unit, onHideReel: (String) -> Unit,
     onCreateReel: () -> Unit, onSearch: () -> Unit, onOpenFriends: () -> Unit,
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {}, onSignOut: () -> Unit = {}
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
