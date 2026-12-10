@@ -2535,6 +2535,23 @@ private fun ReelFullscreenViewer(
                                 }
                             }
                         }
+                        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFECACA))) {
+                            Row(Modifier.fillMaxWidth().clickable {
+                                showAccountSwitcher = false
+                                onSignOut()
+                            }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(Modifier.size(46.dp), shape = CircleShape, color = Color(0xFFFEF2F2)) {
+                                    Icon(Icons.Default.Logout, contentDescription = null, tint = Color(0xFFDC2626),
+                                        modifier = Modifier.padding(10.dp))
+                                }
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text("Sign out", color = Color(0xFFDC2626), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Sign out of this account", color = Color(0xFF667085), fontSize = 13.sp)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF98A2B3))
+                            }
+                        }
                         Spacer(Modifier.weight(1f, fill = false))
                         Divider(color = Color(0xFFEAECF0))
                         Button(onClick = {
