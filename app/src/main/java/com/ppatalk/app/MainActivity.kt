@@ -2054,6 +2054,7 @@ private fun ReelFullscreenViewer(
     var dragAmount by remember { mutableFloatStateOf(0f) }
     var reelMuted by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val db = remember { FirebaseFirestore.getInstance() }
     val reel = reels.getOrNull(index) ?: return
     val secureMediaUrl = rememberSecureMediaUrl("reel", reel.id, reel.storagePath, reel.mediaUrl)
@@ -2126,6 +2127,26 @@ private fun ReelFullscreenViewer(
                         .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
                         .build(), true)
                 }
+            }
+            DisposableEffect(reelPlayer, lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                            // Stop reel audio/video as soon as the app leaves the foreground.
+                            reelPlayer.playWhenReady = false
+                            reelPlayer.pause()
+                        }
+                        Lifecycle.Event.ON_RESUME -> {
+                            if (reelPlayer.currentMediaItem != null &&
+                                reelPlayer.playbackState != androidx.media3.common.Player.STATE_ENDED) {
+                                reelPlayer.playWhenReady = true
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
             DisposableEffect(reelPlayer) {
                 val listener = object : androidx.media3.common.Player.Listener {
