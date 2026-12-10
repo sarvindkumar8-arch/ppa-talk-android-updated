@@ -1,6 +1,8 @@
 package com.ppatalk.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,7 +55,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 sections.forEach { tab ->
                     FilterChip(selected = section == tab, onClick = { section = tab },
                         label = { Text(tab, maxLines = 1) })
@@ -102,7 +104,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 }
                 "Battle" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Battle & Debate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    EmptyLiveCard(Icons.Default.Swords, "1 vs 1 Battle",
+                    EmptyLiveCard(Icons.Default.SportsMma, "1 vs 1 Battle",
                         "Invite another creator, set a round timer and compare gift points.")
                     EmptyLiveCard(Icons.Default.Groups, "2 vs 2 Team Battle",
                         "Two creator teams compete with a shared scoreboard.")
