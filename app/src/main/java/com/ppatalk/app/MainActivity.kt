@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -49,6 +50,7 @@ import com.google.firebase.functions.FirebaseFunctions
 import coil.compose.AsyncImage
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 
 private val RoyalBlue = Color(0xFF2457D6)
 private val Orange = Color(0xFFF27A21)
@@ -557,39 +559,87 @@ data class FeedComment(val id: String, val uid: String, val authorName: String, 
 @Composable
 fun HomeFeed(currentUid: String, modifier: Modifier = Modifier, onCreatePost: () -> Unit = {}) {
     var posts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var followingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var selectedPost by remember { mutableStateOf<FeedPost?>(null) }
+    var feedMode by remember { mutableStateOf("For You") }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var lastDocument by remember { mutableStateOf<com.google.firebase.firestore.DocumentSnapshot?>(null) }
+    var canLoadMore by remember { mutableStateOf(true) }
+    val db = remember { FirebaseFirestore.getInstance() }
+    val listState = rememberLazyListState()
 
-    // A bounded live query prevents the home screen from downloading the entire
-    // posts collection. Reopening the listener also gives users a manual refresh.
-    DisposableEffect(refreshKey) {
-        loading = true
-        error = ""
-        val registration = FirebaseFirestore.getInstance().collection("posts")
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(30)
+    DisposableEffect(currentUid) {
+        val registration = db.collection("users").document(currentUid).collection("following")
             .addSnapshotListener { snapshot, exception ->
-                if (exception != null) {
-                    error = exception.localizedMessage ?: "Could not load posts. Check Firestore rules."
-                    loading = false
-                } else if (snapshot != null) {
-                    posts = snapshot.documents.map { doc ->
-                        FeedPost(doc.id, doc.getString("uid") ?: "",
-                            doc.getString("authorName") ?: "PPA Talk user",
-                            doc.getString("text") ?: "",
-                            doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl") ?: "",
-                            doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("backgroundColor") ?: "")
-                    }
-                    loading = false
-                    error = ""
-                }
+                if (exception == null && snapshot != null) followingIds = snapshot.documents.map { it.id }.toSet()
             }
         onDispose { registration.remove() }
     }
 
+    LaunchedEffect(refreshKey) {
+        loading = true
+        loadingMore = false
+        error = ""
+        posts = emptyList()
+        lastDocument = null
+        canLoadMore = true
+        db.collection("posts").orderBy("createdAt", Query.Direction.DESCENDING).limit(25).get()
+            .addOnSuccessListener { snapshot ->
+                posts = snapshot.documents.map { doc ->
+                    FeedPost(doc.id, doc.getString("uid") ?: "",
+                        doc.getString("authorName") ?: "PPA Talk user",
+                        doc.getString("text") ?: "", doc.getTimestamp("createdAt")?.toDate(),
+                        doc.getString("mediaUrl") ?: "", doc.getString("mediaType") ?: "",
+                        doc.getString("postType") ?: "post", doc.getString("backgroundColor") ?: "")
+                }
+                lastDocument = snapshot.documents.lastOrNull()
+                canLoadMore = snapshot.size() == 25
+                loading = false
+                error = ""
+            }
+            .addOnFailureListener { ex ->
+                error = ex.localizedMessage ?: "Could not load posts. Check Firestore rules."
+                loading = false
+            }
+    }
+
+    val visiblePosts = if (feedMode == "Following") posts.filter { it.uid in followingIds } else posts
+
+    LaunchedEffect(listState, feedMode, posts.size, loadingMore, canLoadMore) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { lastVisible ->
+                val total = listState.layoutInfo.totalItemsCount
+                if (!loading && !loadingMore && canLoadMore && total > 0 && lastVisible >= total - 3) {
+                    val cursor = lastDocument ?: return@collect
+                    loadingMore = true
+                    db.collection("posts").orderBy("createdAt", Query.Direction.DESCENDING)
+                        .startAfter(cursor).limit(25).get()
+                        .addOnSuccessListener { snapshot ->
+                            val next = snapshot.documents.map { doc ->
+                                FeedPost(doc.id, doc.getString("uid") ?: "",
+                                    doc.getString("authorName") ?: "PPA Talk user",
+                                    doc.getString("text") ?: "", doc.getTimestamp("createdAt")?.toDate(),
+                                    doc.getString("mediaUrl") ?: "", doc.getString("mediaType") ?: "",
+                                    doc.getString("postType") ?: "post", doc.getString("backgroundColor") ?: "")
+                            }
+                            posts = (posts + next).distinctBy { it.id }
+                            lastDocument = snapshot.documents.lastOrNull() ?: cursor
+                            canLoadMore = snapshot.size() == 25
+                            loadingMore = false
+                        }
+                        .addOnFailureListener { ex ->
+                            error = ex.localizedMessage ?: "Could not load more posts."
+                            loadingMore = false
+                        }
+                }
+            }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -597,63 +647,60 @@ fun HomeFeed(currentUid: String, modifier: Modifier = Modifier, onCreatePost: ()
         item { HomeComposerCard(onCreatePost = onCreatePost) }
         item { StoriesStrip() }
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("News Feed", style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold, color = RoyalBlue)
-                    Text("Latest community posts", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("News Feed", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold, color = RoyalBlue)
+                        Text(if (feedMode == "For You") "Latest community posts" else "Posts from people you follow",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { refreshKey++ }, enabled = !loading) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh feed", tint = RoyalBlue)
+                    }
                 }
-                IconButton(onClick = { refreshKey++ }, enabled = !loading) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh feed", tint = RoyalBlue)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = feedMode == "For You", onClick = { feedMode = "For You" }, label = { Text("For You") })
+                    FilterChip(selected = feedMode == "Following", onClick = { feedMode = "Following" }, label = { Text("Following") })
                 }
-            }
-        }
-        if (loading) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = RoyalBlue)
-                }
-            }
-        }
-        if (error.isNotBlank()) {
-            item {
-                Column(
-                    Modifier.fillMaxWidth().padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Feed load nahi ho payi", color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold)
-                    Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { refreshKey++ }) { Text("Try again") }
+                TextButton(onClick = { selectedPost = null /* connections opened from dedicated profile controls */ }) {
+                    Text("Following: ${followingIds.size}")
                 }
             }
         }
-        if (!loading && posts.isEmpty() && error.isBlank()) {
-            item {
-                Column(
-                    Modifier.fillMaxWidth().padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.DynamicFeed, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(40.dp))
-                    Text("Abhi koi post nahi hai", fontWeight = FontWeight.SemiBold)
-                    Text("Aap apni pehli post share kar sakte hain.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = onCreatePost) { Text("Create post") }
-                }
+        if (loading) item {
+            Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = RoyalBlue)
             }
         }
-        items(posts, key = { it.id }) { post ->
+        if (error.isNotBlank()) item {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Feed load nahi ho payi", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { refreshKey++ }) { Text("Try again") }
+            }
+        }
+        if (!loading && visiblePosts.isEmpty() && error.isBlank()) item {
+            Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.DynamicFeed, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
+                Text(if (feedMode == "Following") "Aap abhi kisi ko follow nahi kar rahe" else "Abhi koi post nahi hai",
+                    fontWeight = FontWeight.SemiBold)
+                Text(if (feedMode == "Following") "Creators ko follow karein; unki posts yahan dikhengi."
+                    else "Aap apni pehli post share kar sakte hain.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (feedMode == "For You") Button(onClick = onCreatePost) { Text("Create post") }
+            }
+        }
+        items(visiblePosts, key = { it.id }) { post ->
             FeedPostCard(post, currentUid) { selectedPost = post }
+        }
+        if (loadingMore) item {
+            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = RoyalBlue)
+            }
         }
     }
     selectedPost?.let { PostCommentsDialog(it, currentUid) { selectedPost = null } }
