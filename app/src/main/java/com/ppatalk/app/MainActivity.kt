@@ -810,6 +810,17 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onCommentsClick: () -> Unit
     }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(Modifier.padding(16.dp)) {
+            var isFollowingAuthor by remember(post.uid, currentUid) { mutableStateOf(false) }
+            var followBusy by remember(post.uid, currentUid) { mutableStateOf(false) }
+            DisposableEffect(post.uid, currentUid) {
+                if (post.uid != currentUid && post.uid.isNotBlank()) {
+                    val followRef = db.collection("users").document(currentUid).collection("following").document(post.uid)
+                    val registration = followRef.addSnapshotListener { snapshot, _ -> isFollowingAuthor = snapshot?.exists() == true }
+                    onDispose { registration.remove() }
+                } else {
+                    onDispose { }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AccountCircle, contentDescription = null, tint = RoyalBlue)
                 Spacer(Modifier.width(8.dp))
@@ -817,6 +828,26 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onCommentsClick: () -> Unit
                     Text(post.authorName, fontWeight = FontWeight.SemiBold)
                     if (post.createdAt != null) Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(post.createdAt),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (post.uid.isNotBlank() && post.uid != currentUid) {
+                    TextButton(enabled = !followBusy, onClick = {
+                        followBusy = true
+                        val batch = db.batch()
+                        val followingRef = db.collection("users").document(currentUid).collection("following").document(post.uid)
+                        val followersRef = db.collection("users").document(post.uid).collection("followers").document(currentUid)
+                        if (isFollowingAuthor) {
+                            batch.delete(followingRef)
+                            batch.delete(followersRef)
+                        } else {
+                            val now = com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            batch.set(followingRef, mapOf("uid" to post.uid, "createdAt" to now))
+                            batch.set(followersRef, mapOf("uid" to currentUid, "createdAt" to now))
+                        }
+                        batch.commit().addOnCompleteListener { task ->
+                            followBusy = false
+                            if (!task.isSuccessful) android.util.Log.e("PpaFollow", "Follow update failed", task.exception)
+                        }
+                    }) { Text(if (followBusy) "…" else if (isFollowingAuthor) "Following" else "Follow") }
                 }
             }
             Spacer(Modifier.height(12.dp))
