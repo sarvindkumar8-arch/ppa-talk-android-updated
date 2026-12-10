@@ -38,7 +38,7 @@ fun PpaCallDialog(
     onEnd: () -> Unit
 ) {
     var muted by remember(controller) { mutableStateOf(false) }
-    var speaker by remember(controller) { mutableStateOf(true) }
+    var speaker by remember(controller, callType) { mutableStateOf(callType == "video") }
     var previewOffset by remember(controller) { mutableStateOf(Offset.Zero) }
     DisposableEffect(controller) {
         onDispose { controller.release() }
