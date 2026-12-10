@@ -10,6 +10,23 @@ service cloud.firestore {
       allow create: if owns(userId) && request.resource.data.uid == userId;
       allow update: if owns(userId) && request.resource.data.uid == resource.data.uid;
       allow delete: if owns(userId);
+
+      // A user controls their own following list. The mirrored follower entry
+      // can only be created by the follower and removed by either participant.
+      match /following/{targetUid} {
+        allow read: if owns(userId);
+        allow create: if owns(userId) && targetUid != userId
+          && request.resource.data.uid == targetUid;
+        allow update: if false;
+        allow delete: if owns(userId);
+      }
+      match /followers/{followerUid} {
+        allow read: if owns(userId);
+        allow create: if owns(followerUid) && followerUid != userId
+          && request.resource.data.uid == followerUid;
+        allow update: if false;
+        allow delete: if owns(followerUid) || owns(userId);
+      }
     }
 
     // Public directory contains only fields safe to show to signed-in users.
