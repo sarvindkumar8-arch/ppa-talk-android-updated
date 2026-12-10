@@ -46,7 +46,7 @@ class PpaCallController(
     @Volatile private var remoteVideo: VideoTrack? = null
     private val remoteTrackLock = Any()
     private var muted = false
-    private var speakerEnabled = true
+    private var speakerEnabled = false
     private var ringbackTone: ToneGenerator? = null
 
     private fun startRingback() {
@@ -180,7 +180,8 @@ class PpaCallController(
         val config = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
-        setSpeaker(true)
+        // Voice calls use the handset earpiece by default; video calls use loudspeaker.
+        setSpeaker(callType == "video")
         peer = factory.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
