@@ -2536,6 +2536,37 @@ private fun ReelFullscreenViewer(
                     Icon(Icons.Default.ChevronRight, contentDescription = "Switch account or account settings",
                         tint = Color(0xFF667085), modifier = Modifier.size(30.dp))
                 }
+
+                // Main menu shortcuts requested for the Reel drawer.
+                Text("Menu", color = RoyalBlue, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
+                val reelDrawerMenuItems = listOf(
+                    "Profile" to Icons.Default.Person,
+                    "Settings" to Icons.Default.Settings,
+                    "Search" to Icons.Default.Search,
+                    "Log out" to Icons.Default.Logout
+                )
+                reelDrawerMenuItems.forEach { (label, icon) ->
+                    OutlinedButton(
+                        onClick = {
+                            showReelsDrawer = false
+                            when (label) {
+                                "Profile" -> onOpenUserProfile(currentUid)
+                                "Settings" -> onOpenSettings()
+                                "Search" -> onSearch()
+                                "Log out" -> onSignOut()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        border = BorderStroke(1.dp, Color(0xFFD0D5DD)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = RoyalBlue)
+                    ) {
+                        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                Divider(color = Color(0xFFEAECF0))
                 Text("Your shortcuts", color = Color(0xFF101828), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     listOf("Create Reel" to Icons.Default.VideoCall, "Your profile" to Icons.Default.Person).forEach { item ->
