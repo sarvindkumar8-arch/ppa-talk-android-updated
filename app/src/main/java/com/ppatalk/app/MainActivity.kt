@@ -2409,10 +2409,7 @@ private fun ReelFullscreenViewer(
             ) {
                 Row(Modifier.fillMaxWidth().clickable { showAccountSwitcher = true }
                     .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(Modifier.size(54.dp), shape = CircleShape, color = Color(0xFFE5E7EB)) {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "Profile", tint = Color(0xFF667085),
-                            modifier = Modifier.padding(4.dp))
-                    }
+                    UserProfileAvatar(currentUid, 54.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(FirebaseAuth.getInstance().currentUser?.displayName?.takeIf { it.isNotBlank() }
                             ?: "PPA CONNECT user", color = Color(0xFF101828), fontWeight = FontWeight.Bold, fontSize = 18.sp)
