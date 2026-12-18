@@ -2,6 +2,17 @@ package com.ppatalk.app
 
 import android.net.Uri
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import java.util.Locale
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,7 +67,7 @@ private data class MarketplaceProduct(
     val id: String, val title: String, val description: String, val price: Double,
     val category: String, val condition: String, val stock: Long, val location: String,
     val sellerId: String, val sellerName: String, val sellerPhoto: String, val images: List<String>,
-    val fulfillmentOptions: List<String>
+    val fulfillmentOptions: List<String>, val latitude: Double?, val longitude: Double?
 )
 
 private data class MarketplaceCartItem(val product: MarketplaceProduct, val fulfillmentMethod: String)
@@ -85,6 +96,11 @@ fun MarketplaceScreen(
     var snackbar by remember { mutableStateOf("") }
     val context = LocalContext.current
     val hostActivity = context as? Activity
+    var buyerLatitude by remember(uid) { mutableStateOf<Double?>(null) }
+    var buyerLongitude by remember(uid) { mutableStateOf<Double?>(null) }
+    var buyerLocationLabel by remember(uid) { mutableStateOf("") }
+    var radiusKm by remember(uid) { mutableIntStateOf(50) }
+    var showLocationPicker by remember { mutableStateOf(false) }
 
     DisposableEffect(uid) {
         val registration: ListenerRegistration = db.collection("listings")
@@ -105,7 +121,9 @@ fun MarketplaceScreen(
                             sellerPhoto = d.getString("sellerPhoto") ?: "",
                             images = (d.get("images") as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
                             fulfillmentOptions = (d.get("fulfillmentOptions") as? List<*>)?.filterIsInstance<String>()
-                                ?.filter { it in marketplaceFulfillmentOptions } ?: emptyList()
+                                ?.filter { it in marketplaceFulfillmentOptions } ?: emptyList(),
+                            latitude = d.getDouble("latitude"),
+                            longitude = d.getDouble("longitude")
                         )
                     }.sortedByDescending { p -> snapshot.documents.firstOrNull { it.id == p.id }?.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
                     loadError = ""
@@ -115,10 +133,22 @@ fun MarketplaceScreen(
         onDispose { registration.remove() }
     }
 
-    val visible = products.filter { p ->
-        (category == "All" || p.category.equals(category, true)) &&
+    fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val earthRadiusKm = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+        return earthRadiusKm * 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+    }
+    val visible = products.mapNotNull { p ->
+        val distance = if (buyerLatitude != null && buyerLongitude != null && p.latitude != null && p.longitude != null)
+            distanceKm(buyerLatitude!!, buyerLongitude!!, p.latitude, p.longitude) else null
+        val withinRadius = buyerLatitude == null || buyerLongitude == null || (distance != null && distance <= radiusKm)
+        if (withinRadius && (category == "All" || p.category.equals(category, true)) &&
             (query.isBlank() || p.title.contains(query, true) || p.description.contains(query, true) ||
-                p.sellerName.contains(query, true) || p.location.contains(query, true))
+                p.sellerName.contains(query, true) || p.location.contains(query, true))) p to distance else null
     }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -136,6 +166,27 @@ fun MarketplaceScreen(
             BadgedBox(badge = { if (cart.isNotEmpty()) Badge { Text("${cart.size}") } }) {
                 IconButton(onClick = { showCart = true }) { Icon(Icons.Default.ShoppingCart, contentDescription = "Cart") }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { showLocationPicker = true }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.LocationOn, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (buyerLocationLabel.isBlank()) "Choose location" else buyerLocationLabel,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            var radiusMenu by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { radiusMenu = true }, enabled = buyerLatitude != null) { Text("$radiusKm km") }
+                DropdownMenu(expanded = radiusMenu, onDismissRequest = { radiusMenu = false }) {
+                    listOf(10, 25, 50, 100).forEach { km ->
+                        DropdownMenuItem(text = { Text("$km km radius") }, onClick = { radiusKm = km; radiusMenu = false })
+                    }
+                }
+            }
+            if (buyerLatitude != null) IconButton(onClick = {
+                buyerLatitude = null; buyerLongitude = null; buyerLocationLabel = ""
+            }) { Icon(Icons.Default.Close, contentDescription = "Clear location filter") }
         }
         OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -181,7 +232,7 @@ fun MarketplaceScreen(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 88.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(visible, key = { it.id }) { product ->
+                items(visible, key = { it.first.id }) { (product, distance) ->
                     Card(onClick = { selected = product }, shape = RoundedCornerShape(16.dp)) {
                         Column {
                             if (product.images.firstOrNull().isNullOrBlank()) {
@@ -198,6 +249,9 @@ fun MarketplaceScreen(
                                     Text(product.location, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                if (distance != null) Text("${distance.toInt()} km away",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold)
                                 Text("By ${product.sellerName}", maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -212,6 +266,12 @@ fun MarketplaceScreen(
             icon = { Icon(Icons.Default.Add, null) }, text = { Text("Sell") })
     }
 
+    if (showLocationPicker) MarketplaceLocationPickerDialog(
+        initialLabel = buyerLocationLabel, onDismiss = { showLocationPicker = false },
+        onSelected = { label, lat, lon ->
+            buyerLocationLabel = label; buyerLatitude = lat; buyerLongitude = lon; showLocationPicker = false
+        }
+    )
     selected?.let { p ->
         var selectedFulfillment by remember(p.id) {
             mutableStateOf(p.fulfillmentOptions.firstOrNull() ?: "Contact seller")
@@ -398,6 +458,9 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
     var price by remember { mutableStateOf("") }
     var stock by remember { mutableStateOf("1") }
     var location by remember { mutableStateOf("") }
+    var listingLatitude by remember { mutableStateOf<Double?>(null) }
+    var listingLongitude by remember { mutableStateOf<Double?>(null) }
+    var showSellerLocationPicker by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf("Other") }
     var condition by remember { mutableStateOf("New") }
     var fulfillmentOptions by remember { mutableStateOf(setOf("Seller Delivery", "Self Pickup", "Local Meet-up")) }
@@ -428,6 +491,19 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
                         modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
                 OutlinedTextField(location, { location = it }, label = { Text("City / Location") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedButton(onClick = { showSellerLocationPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.MyLocation, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (listingLatitude == null) "Pin product location (required)" else "Product location selected")
+                }
+                if (listingLatitude != null) Text("GPS coordinates saved for nearby buyers.",
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                if (showSellerLocationPicker) MarketplaceLocationPickerDialog(
+                    initialLabel = location, onDismiss = { showSellerLocationPicker = false },
+                    onSelected = { label, lat, lon ->
+                        location = label; listingLatitude = lat; listingLongitude = lon; showSellerLocationPicker = false
+                    }
+                )
                 Text("Category", fontWeight = FontWeight.SemiBold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(marketplaceCategories.drop(1)) { c -> FilterChip(category == c, { category = c }, label = { Text(c) }) }
@@ -452,7 +528,8 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
                 if (fulfillmentOptions.isEmpty()) Text("Choose at least one handover option.", color = MaterialTheme.colorScheme.error)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 Button(enabled = !publishing && title.isNotBlank() && (price.toDoubleOrNull() ?: 0.0) > 0 &&
-                    (stock.toLongOrNull() ?: 0L) > 0 && photos.isNotEmpty() && fulfillmentOptions.isNotEmpty(),
+                    (stock.toLongOrNull() ?: 0L) > 0 && photos.isNotEmpty() && fulfillmentOptions.isNotEmpty() &&
+                    listingLatitude != null && listingLongitude != null && location.isNotBlank(),
                     onClick = {
                         publishing = true; error = ""
                         val storage = FirebaseStorage.getInstance()
@@ -471,6 +548,7 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
                                 "title" to title.trim(), "description" to description.trim(),
                                 "price" to (price.toDoubleOrNull() ?: 0.0), "stock" to (stock.toLongOrNull() ?: 1L),
                                 "category" to category, "condition" to condition, "location" to location.trim(),
+                                "latitude" to (listingLatitude ?: 0.0), "longitude" to (listingLongitude ?: 0.0),
                                 "images" to urls.map { it.toString() },
                                 "fulfillmentOptions" to fulfillmentOptions.toList(),
                                 "status" to "active",
@@ -485,4 +563,71 @@ private fun MarketplaceSellDialog(uid: String, onDismiss: () -> Unit, onPublishe
             }
         }
     }
+}
+
+@Composable
+private fun MarketplaceLocationPickerDialog(initialLabel: String, onDismiss: () -> Unit,
+    onSelected: (String, Double, Double) -> Unit) {
+    val context = LocalContext.current
+    val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val scope = rememberCoroutineScope()
+    var label by remember { mutableStateOf(initialLabel) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            busy = true
+            fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                .addOnSuccessListener { loc ->
+                    busy = false
+                    if (loc != null) onSelected(label.ifBlank { "Current location" }, loc.latitude, loc.longitude)
+                    else error = "Location unavailable. Turn on device location and try again."
+                }.addOnFailureListener { busy = false; error = it.localizedMessage ?: "Could not get current location." }
+        } else error = "Location permission is required for nearby products."
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Choose Marketplace location") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(label, { label = it }, label = { Text("Area / city") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Use GPS for accurate nearby results, or search an area by name.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (fine || coarse) {
+                    busy = true
+                    fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                        .addOnSuccessListener { loc ->
+                            busy = false
+                            if (loc != null) onSelected(label.ifBlank { "Current location" }, loc.latitude, loc.longitude)
+                            else error = "Location unavailable. Turn on device location and try again."
+                        }.addOnFailureListener { busy = false; error = it.localizedMessage ?: "Could not get current location." }
+                } else permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }) { Text("Use current location") }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = {
+                if (label.isBlank()) error = "Enter an area or city name."
+                else {
+                    busy = true
+                    scope.launch {
+                        val coords = withContext(Dispatchers.IO) {
+                            try {
+                                @Suppress("DEPRECATION")
+                                Geocoder(context, Locale.getDefault()).getFromLocationName(label.trim(), 1)
+                                    ?.firstOrNull()?.let { it.latitude to it.longitude }
+                            } catch (_: Exception) { null }
+                        }
+                        busy = false
+                        if (coords != null) onSelected(label.trim(), coords.first, coords.second)
+                        else error = "Could not find this area. Try a nearby city or locality."
+                    }
+                }
+            }) { Text("Search area") }
+        })
 }

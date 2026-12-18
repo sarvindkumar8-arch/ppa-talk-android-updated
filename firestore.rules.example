@@ -265,7 +265,7 @@ service cloud.firestore {
         && request.resource.data.sellerId == request.auth.uid
         && request.resource.data.keys().hasOnly([
           'sellerId', 'sellerName', 'sellerPhoto', 'title', 'description',
-          'price', 'stock', 'category', 'condition', 'location', 'images',
+          'price', 'stock', 'category', 'condition', 'location', 'latitude', 'longitude', 'images',
           'fulfillmentOptions', 'status', 'createdAt'
         ])
         && request.resource.data.title is string
@@ -281,6 +281,10 @@ service cloud.firestore {
         && request.resource.data.condition in ['New', 'Used']
         && request.resource.data.location is string
         && request.resource.data.location.size() <= 160
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180
         && request.resource.data.images is list
         && request.resource.data.images.size() >= 1
         && request.resource.data.images.size() <= 5
@@ -295,7 +299,7 @@ service cloud.firestore {
         && request.resource.data.sellerId == resource.data.sellerId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'title', 'description', 'price', 'stock', 'category',
-          'condition', 'location', 'images', 'fulfillmentOptions', 'status', 'updatedAt'
+          'condition', 'location', 'latitude', 'longitude', 'images', 'fulfillmentOptions', 'status', 'updatedAt'
         ])
         && request.resource.data.stock is int
         && request.resource.data.stock >= 0
