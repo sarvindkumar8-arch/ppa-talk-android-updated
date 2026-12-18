@@ -2735,7 +2735,9 @@ private fun ReelFullscreenViewer(
         }
     }
 
-    if (showReelsLibrary) {
+    if (showReelsLibrary && libraryTab == "Creator Dashboard") {
+        CreatorDashboardScreen(currentUid) { showReelsLibrary = false }
+    } else if (showReelsLibrary) {
         Column(Modifier.fillMaxSize().background(Color(0xFF202124)).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { showReelsLibrary = false }) {
@@ -10508,5 +10510,161 @@ private fun switchRememberedAccount(context: android.content.Context, targetUid:
             .addOnFailureListener { error -> onResult(error.localizedMessage ?: "Saved account session expired.") }
     } catch (error: Exception) {
         onResult(error.localizedMessage ?: "Could not switch account.")
+    }
+}
+
+
+@Composable
+private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var selectedTab by remember { mutableStateOf("Overview") }
+    var period by remember { mutableStateOf("30 days") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var totalViews by remember { mutableLongStateOf(0L) }
+    var totalLikes by remember { mutableLongStateOf(0L) }
+    var totalComments by remember { mutableLongStateOf(0L) }
+    var totalPosts by remember { mutableIntStateOf(0) }
+    var totalFollowers by remember { mutableLongStateOf(0L) }
+    var latestContent by remember { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
+
+    LaunchedEffect(uid) {
+        db.collection("posts").whereEqualTo("uid", uid).get()
+            .addOnSuccessListener { snapshot ->
+                totalPosts = snapshot.size()
+                totalViews = snapshot.documents.sumOf { it.getLong("viewCount") ?: it.getLong("views") ?: 0L }
+                totalLikes = snapshot.documents.sumOf { it.getLong("likesCount") ?: 0L }
+                totalComments = snapshot.documents.sumOf { it.getLong("commentsCount") ?: 0L }
+                latestContent = snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                    .take(8).map { doc ->
+                        (doc.getString("text")?.takeIf { it.isNotBlank() }
+                            ?: if (doc.getString("postType") == "reel" || doc.getString("mediaType") == "video") "Reel" else "Post") to
+                            (doc.getLong("viewCount") ?: doc.getLong("views") ?: 0L)
+                    }
+                loading = false
+            }
+            .addOnFailureListener { e -> loading = false; error = e.localizedMessage ?: "Could not load creator insights." }
+        db.collection("publicProfiles").document(uid).get()
+            .addOnSuccessListener { profile ->
+                totalFollowers = profile.getLong("followerCount") ?: profile.getLong("followersCount") ?: 0L
+            }
+    }
+
+    val pageTabs = listOf("Overview", "Analytics", "Content", "Community", "Monetize")
+    Column(Modifier.fillMaxSize().background(Color(0xFFF7F8FA))) {
+        Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color(0xFF20242C)) }
+            Text("Creator Dashboard", modifier = Modifier.weight(1f), color = Color(0xFF161B26), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            IconButton(onClick = { selectedTab = "Analytics" }) { Icon(Icons.Default.Insights, contentDescription = "Insights", tint = Color(0xFF344054)) }
+        }
+        ScrollableTabRow(selectedTabIndex = pageTabs.indexOf(selectedTab), containerColor = Color.White,
+            contentColor = Color(0xFF2463D3), edgePadding = 8.dp) {
+            pageTabs.forEach { tab ->
+                Tab(selected = selectedTab == tab, onClick = { selectedTab = tab },
+                    text = { Text(tab, maxLines = 1, fontSize = 13.sp) })
+            }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            when (selectedTab) {
+                "Overview" -> {
+                    Text("Hello, Creator!", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    Text("Your content performance at a glance.", color = Color(0xFF667085), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("30 days", "7 days", "Today").forEach { value ->
+                            FilterChip(selected = period == value, onClick = { period = value }, label = { Text(value) })
+                        }
+                    }
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                    if (error.isNotBlank()) Text(error, color = Color(0xFFB42318), modifier = Modifier.padding(vertical = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        CreatorMetricCard("Views", totalViews.toString(), Icons.Default.Visibility, Modifier.weight(1f))
+                        CreatorMetricCard("Earnings", "₹0", Icons.Default.AccountBalanceWallet, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        CreatorMetricCard("Engagement", (totalLikes + totalComments).toString(), Icons.Default.FavoriteBorder, Modifier.weight(1f))
+                        CreatorMetricCard("Followers", totalFollowers.toString(), Icons.Default.People, Modifier.weight(1f))
+                    }
+                    Text("Content", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230), modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
+                    CreatorInfoCard {
+                        Text(totalPosts.toString() + " published posts and reels", color = Color(0xFF344054), fontWeight = FontWeight.Medium)
+                        Text("Views and engagement are shown when those counts are available on your posts.", color = Color(0xFF667085), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                    Text("Quick insights", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230), modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                    CreatorInfoCard {
+                        Text("Likes: " + totalLikes + "    •    Comments: " + totalComments, color = Color(0xFF344054))
+                        Text("Detailed audience and trend reports will appear as verified interaction data becomes available.", color = Color(0xFF667085), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                }
+                "Analytics" -> {
+                    Text("Analytics", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    Text("Performance summary", color = Color(0xFF667085), modifier = Modifier.padding(bottom = 12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("30 days", "7 days", "Today").forEach { value ->
+                            FilterChip(selected = period == value, onClick = { period = value }, label = { Text(value) })
+                        }
+                    }
+                    CreatorMetricCard("Views", totalViews.toString(), Icons.Default.Visibility, Modifier.fillMaxWidth())
+                    CreatorMetricCard("Engagement", (totalLikes + totalComments).toString(), Icons.Default.FavoriteBorder, Modifier.fillMaxWidth())
+                    CreatorMetricCard("Audience", totalFollowers.toString(), Icons.Default.People, Modifier.fillMaxWidth())
+                    CreatorInfoCard {
+                        Text("Audience demographics", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Demographic breakdown is not available yet because verified age, gender and location aggregates are not stored.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+                "Content" -> {
+                    Text("Your content", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    Text(totalPosts.toString() + " posts and reels", color = Color(0xFF667085), modifier = Modifier.padding(bottom = 12.dp))
+                    if (latestContent.isEmpty()) CreatorInfoCard { Text("Your published posts and reels will appear here.", color = Color(0xFF667085)) }
+                    latestContent.forEach { item ->
+                        CreatorInfoCard {
+                            Text(item.first, color = Color(0xFF182230), fontWeight = FontWeight.Medium, maxLines = 2)
+                            Text("Views: " + item.second, color = Color(0xFF667085), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                        }
+                    }
+                }
+                "Community" -> {
+                    Text("Community", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    CreatorMetricCard("Followers", totalFollowers.toString(), Icons.Default.People, Modifier.fillMaxWidth())
+                    CreatorMetricCard("Comments received", totalComments.toString(), Icons.Default.ChatBubbleOutline, Modifier.fillMaxWidth())
+                    CreatorInfoCard {
+                        Text("Build your community", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Reply to comments on your posts, connect with followers and keep conversations active.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+                "Monetize" -> {
+                    Text("Monetization", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    CreatorInfoCard {
+                        Text("Creator earnings", fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                        Text("₹0 recorded", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2463D3), modifier = Modifier.padding(top = 8.dp))
+                        Text("PPA CONNECT monetization and payouts are not enabled yet. No earnings or eligibility are being assumed.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    CreatorInfoCard {
+                        Text("Monetization programs", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Future programs such as creator rewards, brand collaborations and gifts can be listed here after their policies and payment flows are implemented.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorMetricCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    Card(modifier = modifier.padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(14.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Icon(icon, contentDescription = null, tint = Color(0xFF2463D3), modifier = Modifier.size(21.dp))
+            Text(value, color = Color(0xFF182230), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 9.dp))
+            Text(title, color = Color(0xFF667085), fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun CreatorInfoCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(14.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), content = content)
     }
 }
