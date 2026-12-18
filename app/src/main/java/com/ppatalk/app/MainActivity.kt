@@ -429,7 +429,16 @@ fun PPATalkApp() {
             if (error != null) android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_LONG).show()
         }
     }
-    val addAnotherAccount: () -> Unit = { signOutAccount() }
+    val addAnotherAccount: () -> Unit = {
+        val activeUid = auth.currentUser?.uid
+        if (activeUid == null) signOutAccount()
+        else rememberAccountSession(context, activeUid) { saved ->
+            if (saved) signOutAccount()
+            else android.widget.Toast.makeText(context,
+                "Could not securely save this account. Check your connection and try again.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     // null = checking; true = Google account still needs its first PPA CONNECT profile.
     var googleProfileNeedsSetup by remember { mutableStateOf<Boolean?>(null) }
 
@@ -2122,11 +2131,12 @@ private fun ReelFullscreenViewer(
                     .addOnSuccessListener { profile ->
                         loaded += RememberedAccount(id,
                             profile.getString("displayName")?.takeIf { it.isNotBlank() }
-                                ?: accountUser?.displayName?.takeIf { it.isNotBlank() }
+                                ?: prefs.getString("account_${id}_name", accountUser?.displayName.orEmpty())
+                                    ?.takeIf { it.isNotBlank() }
                                 ?: accountUser?.email?.substringBefore("@") ?: "PPA CONNECT user",
-                            accountUser?.email.orEmpty(),
+                            prefs.getString("account_${id}_email", accountUser?.email.orEmpty()).orEmpty(),
                             profile.getString("photoUrl")?.takeIf { it.isNotBlank() }
-                                ?: accountUser?.photoUrl?.toString().orEmpty())
+                                ?: prefs.getString("account_${id}_photo", accountUser?.photoUrl?.toString().orEmpty()).orEmpty())
                         rememberedAccounts = loaded.toList()
                     }
                     .addOnFailureListener {
@@ -10442,27 +10452,40 @@ private fun getAccountFirebaseApp(context: android.content.Context, uid: String)
     return app
 }
 
-private fun saveRememberedAccount(context: android.content.Context, uid: String) {
+private fun saveRememberedAccount(context: android.content.Context, uid: String, name: String, email: String, photoUrl: String) {
     val prefs = context.getSharedPreferences(REMEMBERED_ACCOUNTS_PREFS, android.content.Context.MODE_PRIVATE)
     val ids = prefs.getStringSet(REMEMBERED_ACCOUNTS_KEY, emptySet()).orEmpty().toMutableSet()
     ids.add(uid)
-    prefs.edit().putStringSet(REMEMBERED_ACCOUNTS_KEY, ids).apply()
+    prefs.edit()
+        .putStringSet(REMEMBERED_ACCOUNTS_KEY, ids)
+        .putString("account_${uid}_name", name)
+        .putString("account_${uid}_email", email)
+        .putString("account_${uid}_photo", photoUrl)
+        .apply()
 }
 
-private fun rememberAccountSession(context: android.content.Context, uid: String) {
-    if (FirebaseAuth.getInstance().currentUser?.uid != uid) return
+private fun rememberAccountSession(context: android.content.Context, uid: String, onComplete: (Boolean) -> Unit = {}) {
+    val sourceUser = FirebaseAuth.getInstance().currentUser
+    if (sourceUser?.uid != uid) { onComplete(false); return }
     FirebaseFunctions.getInstance(ACCOUNT_FUNCTIONS_REGION)
         .getHttpsCallable("issueOwnAccountSessionToken").call()
         .addOnSuccessListener { result ->
-            val token = (result.data as? Map<*, *>)?.get("token") as? String ?: return@addOnSuccessListener
+            val token = (result.data as? Map<*, *>)?.get("token") as? String
+            if (token.isNullOrBlank()) { onComplete(false); return@addOnSuccessListener }
+            val save = {
+                saveRememberedAccount(context, uid, sourceUser.displayName.orEmpty(),
+                    sourceUser.email.orEmpty(), sourceUser.photoUrl?.toString().orEmpty())
+                onComplete(true)
+            }
             try {
                 val secondaryAuth = FirebaseAuth.getInstance(getAccountFirebaseApp(context, uid))
-                if (secondaryAuth.currentUser?.uid == uid) saveRememberedAccount(context, uid)
-                else secondaryAuth.signInWithCustomToken(token).addOnSuccessListener {
-                    saveRememberedAccount(context, uid)
-                }
-            } catch (_: Exception) { }
+                if (secondaryAuth.currentUser?.uid == uid) save()
+                else secondaryAuth.signInWithCustomToken(token)
+                    .addOnSuccessListener { save() }
+                    .addOnFailureListener { onComplete(false) }
+            } catch (_: Exception) { onComplete(false) }
         }
+        .addOnFailureListener { onComplete(false) }
 }
 
 private fun switchRememberedAccount(context: android.content.Context, targetUid: String, onResult: (String?) -> Unit) {
