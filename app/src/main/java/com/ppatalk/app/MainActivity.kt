@@ -1600,8 +1600,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                     reelUploadProgress = 0
                 }
             )
+            "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
-                ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding))
+                ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") })
             } else {
                 PublicProfileScreen(viewedProfileUid, currentUid = uid, currentName = effectiveDisplayName, onOpenChat = { friendUid, friendName ->
                     returnToProfileAfterChat = true
@@ -7604,7 +7605,7 @@ private fun LiveCameraPreviewScreen(onClose: () -> Unit) {
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Modifier = Modifier) {
+fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Modifier = Modifier, onOpenProfileSettings: () -> Unit = {}) {
     val context = LocalContext.current
     var displayName by remember { mutableStateOf(initialName) }
     var username by remember { mutableStateOf("") }
@@ -8054,6 +8055,11 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 OutlinedButton(onClick = { showStoryComposer = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.AddCircle, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Add to Story")
                 }
+            }
+            OutlinedButton(onClick = onOpenProfileSettings, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Settings, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Profile settings & professional tools")
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("All", "Reels", "Photos", "More").forEach { tab ->
@@ -10666,5 +10672,179 @@ private fun CreatorInfoCard(content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(14.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Column(Modifier.fillMaxWidth().padding(15.dp), content = content)
+    }
+}
+
+
+@Composable
+fun ProfileSettingsScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit = {}) {
+    val context = LocalContext.current
+    val prefs = remember(uid) { context.getSharedPreferences("profile_settings_$uid", android.content.Context.MODE_PRIVATE) }
+    var page by remember { mutableStateOf("main") }
+    var professionalMode by remember { mutableStateOf(prefs.getBoolean("professional_mode", false)) }
+    var showTaggedPosts by remember { mutableStateOf(prefs.getBoolean("show_tagged_posts", true)) }
+    var taggedAudience by remember { mutableStateOf(prefs.getBoolean("tagged_audience", true)) }
+    var reviewTags by remember { mutableStateOf(prefs.getBoolean("review_tags", true)) }
+    var reviewTaggedPosts by remember { mutableStateOf(prefs.getBoolean("review_tagged_posts", true)) }
+    var actionButton by remember { mutableStateOf(prefs.getString("action_button", "None") ?: "None") }
+    var notice by remember { mutableStateOf("") }
+    val sections = listOf(
+        "Features" to listOf("Show your profile is verified", "Check profile status", "Turn off professional mode"),
+        "Professional tools" to listOf("Add action button", "Advertise", "Fan engagement"),
+        "Content" to listOf("Add highlights", "Activity log", "Archive", "Review posts and tags", "Search"),
+        "Sharing" to listOf("Copy profile link", "Invite people to connect", "Share profile"),
+        "Privacy" to listOf("Profile and tagging settings", "Privacy Center", "View as")
+    )
+    val descriptions = mapOf(
+        "Show your profile is verified" to "Verification eligibility and account authenticity information.",
+        "Check profile status" to "Review restrictions and recommendations that may affect your profile.",
+        "Add action button" to "Let visitors contact you using a profile action.",
+        "Advertise" to "Promote eligible posts. Ad creation and payment setup are not enabled yet.",
+        "Fan engagement" to "Tools to understand and engage with your audience.",
+        "Add highlights" to "Organize stories into highlights on your profile.",
+        "Activity log" to "Review your recent profile activity.",
+        "Archive" to "Find posts and stories you have archived.",
+        "Review posts and tags" to "Manage tagged content and review controls.",
+        "Search" to "Find content and settings.",
+        "Copy profile link" to "Copy your PPA CONNECT profile link.",
+        "Invite people to connect" to "Share an invitation to PPA CONNECT.",
+        "Share profile" to "Share your profile with other apps.",
+        "Profile and tagging settings" to "Control who can tag you and what appears on your profile.",
+        "Privacy Center" to "Learn how profile visibility and privacy work.",
+        "View as" to "Preview how your public profile appears to other people."
+    )
+    fun saveBool(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply() }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (page == "main") onBack() else page = "main" }) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+            }
+            Text(if (page == "main") "Profile Settings" else page, style = MaterialTheme.typography.titleLarge,
+                color = RoyalBlue, fontWeight = FontWeight.Bold)
+        }
+        if (page == "main") {
+            sections.forEach { (heading, items) ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(heading, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        items.forEach { item ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                page = when (item) {
+                                    "Turn off professional mode" -> "Professional mode"
+                                    else -> item
+                                }
+                            }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(item, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (item != items.last()) Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            }
+        } else {
+            when (page) {
+                "Professional mode" -> Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Professional mode", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text("Enable professional tools for creator insights and audience growth. Turning it off hides these tools; it does not delete your content.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Professional mode", Modifier.weight(1f))
+                            Switch(checked = professionalMode, onCheckedChange = {
+                                professionalMode = it; saveBool("professional_mode", it)
+                            })
+                        }
+                    }
+                }
+                "Show your profile is verified" -> ProfileSettingsInfo("Profile verification", "PPA CONNECT verification is not currently available. No verification badge will be added automatically.")
+                "Check profile status" -> ProfileSettingsInfo("Profile status", "Your profile status checks are being prepared. This screen does not claim that your account is verified or restricted.")
+                "Add action button" -> Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Choose a profile action", fontWeight = FontWeight.Bold)
+                        listOf("None", "Email", "Call", "WhatsApp").forEach { option ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                actionButton = option; prefs.edit().putString("action_button", option).apply()
+                                notice = "Profile action saved on this device."
+                            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = actionButton == option, onClick = {
+                                    actionButton = option; prefs.edit().putString("action_button", option).apply()
+                                    notice = "Profile action saved on this device."
+                                })
+                                Text(option)
+                            }
+                        }
+                    }
+                }
+                "Review posts and tags", "Profile and tagging settings" -> Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Tagging and profile review", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text("These controls are saved on this device. They do not yet enforce visibility on other users' devices.")
+                        listOf(
+                            Triple("show_tagged_posts", "Show tagged posts on your profile", showTaggedPosts),
+                            Triple("tagged_audience", "Allow tagged-post audience visibility", taggedAudience),
+                            Triple("review_tags", "Review tags before they appear", reviewTags),
+                            Triple("review_tagged_posts", "Review posts you're tagged in", reviewTaggedPosts)
+                        ).forEach { (key, label, checked) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, Modifier.weight(1f))
+                                Switch(checked = checked, onCheckedChange = { value ->
+                                    when (key) {
+                                        "show_tagged_posts" -> showTaggedPosts = value
+                                        "tagged_audience" -> taggedAudience = value
+                                        "review_tags" -> reviewTags = value
+                                        else -> reviewTaggedPosts = value
+                                    }
+                                    saveBool(key, value)
+                                })
+                            }
+                        }
+                    }
+                }
+                "Copy profile link" -> Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Your profile link")
+                        val link = "https://ppaconnect.app/profile/$uid"
+                        Text(link, color = RoyalBlue)
+                        Button(onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PPA CONNECT profile", link))
+                            notice = "Profile link copied."
+                        }) { Text("Copy link") }
+                    }
+                }
+                "Share profile", "Invite people to connect" -> Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Share your PPA CONNECT profile")
+                        Button(onClick = {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "Connect with me on PPA CONNECT: https://ppaconnect.app/profile/$uid")
+                            }
+                            context.startActivity(android.content.Intent.createChooser(send, "Share profile"))
+                        }) { Text("Share") }
+                    }
+                }
+                "Search" -> ProfileSettingsInfo("Search", "Use the main PPA CONNECT search to find people and content.")
+                "View as" -> ProfileSettingsInfo("Public profile preview", "Use your profile page to review the information currently visible to other users.")
+                "Advertise" -> ProfileSettingsInfo("Advertise", "Ad creation, audience targeting and payment processing are not active yet. No ad campaign or charge will be created.")
+                "Fan engagement" -> ProfileSettingsInfo("Fan engagement", "Audience insights and engagement tools will appear here when creator analytics are connected.")
+                "Add highlights" -> ProfileSettingsInfo("Highlights", "Story highlights are not yet available in this profile settings section.")
+                "Activity log" -> ProfileSettingsInfo("Activity log", "Your account activity log is not yet connected.")
+                "Archive" -> ProfileSettingsInfo("Archive", "Archived posts and stories are not yet connected.")
+                "Privacy Center" -> ProfileSettingsInfo("Privacy Center", "Review profile visibility and tagging controls in this section.")
+                else -> ProfileSettingsInfo(page, descriptions[page] ?: "This feature is being prepared.")
+            }
+        }
+        if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ProfileSettingsInfo(title: String, message: String) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
