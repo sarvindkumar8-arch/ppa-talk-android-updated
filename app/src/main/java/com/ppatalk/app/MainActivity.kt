@@ -1898,6 +1898,28 @@ fun ReelsScreen(
     var error by remember { mutableStateOf("") }
     var selectedReelIndex by remember { mutableIntStateOf(-1) }
     var hiddenReelIds by remember { mutableStateOf(setOf<String>()) }
+    var viewerInterestWeights by remember(currentUid) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var watchedCreatorWeights by remember(currentUid) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+
+    LaunchedEffect(currentUid) {
+        FirebaseFirestore.getInstance().collection("users").document(currentUid)
+            .collection("reelInteractions").get()
+            .addOnSuccessListener { snapshot ->
+                val tagWeights = mutableMapOf<String, Int>()
+                val creatorWeights = mutableMapOf<String, Int>()
+                snapshot.documents.forEach { doc ->
+                    val weight = (doc.getLong("weight") ?: 1L).toInt().coerceIn(1, 5)
+                    (doc.get("tags") as? List<*>)?.filterIsInstance<String>()?.forEach { tag ->
+                        tagWeights[tag] = (tagWeights[tag] ?: 0) + weight
+                    }
+                    doc.getString("creatorUid")?.takeIf { it.isNotBlank() }?.let { creator ->
+                        creatorWeights[creator] = (creatorWeights[creator] ?: 0) + weight
+                    }
+                }
+                viewerInterestWeights = tagWeights
+                watchedCreatorWeights = creatorWeights
+            }
+    }
 
     DisposableEffect(currentUid) {
         val db = FirebaseFirestore.getInstance()
@@ -1956,7 +1978,19 @@ fun ReelsScreen(
         }
     }
 
+    fun recommendationTags(post: FeedPost): Set<String> =
+        Regex("#[\\p{L}\\p{N}_]+|[\\p{L}\\p{N}]{3,}")
+            .findAll(post.text.lowercase())
+            .map { it.value.removePrefix("#") }
+            .filter { it !in setOf("the", "and", "for", "with", "this", "that", "hai", "aur", "you", "your", "are", "from") }
+            .toSet()
+
     val visibleReels = reels.filterNot { it.id in hiddenReelIds }
+        .sortedWith(compareByDescending<FeedPost> { post ->
+            val tagScore = recommendationTags(post).sumOf { viewerInterestWeights[it] ?: 0 }
+            val creatorScore = (watchedCreatorWeights[post.uid] ?: 0) * 3
+            tagScore + creatorScore
+        }.thenByDescending { it.createdAt?.time ?: 0L })
     Box(modifier.fillMaxSize().background(Color.Black)) {
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2060,6 +2094,21 @@ private fun ReelFullscreenViewer(
     val db = remember { FirebaseFirestore.getInstance() }
     val reel = reels.getOrNull(index) ?: return
     val secureMediaUrl = rememberSecureMediaUrl("reel", reel.id, reel.storagePath, reel.mediaUrl)
+
+    LaunchedEffect(reel.id, currentUid) {
+        kotlinx.coroutines.delay(3000)
+        val tags = Regex("#[\\p{L}\\p{N}_]+|[\\p{L}\\p{N}]{3,}")
+            .findAll(reel.text.lowercase())
+            .map { it.value.removePrefix("#") }
+            .filter { it !in setOf("the", "and", "for", "with", "this", "that", "hai", "aur", "you", "your", "are", "from") }
+            .distinct().take(12).toList()
+        db.collection("users").document(currentUid).collection("reelInteractions")
+            .document(reel.id).set(mapOf(
+                "reelId" to reel.id, "creatorUid" to reel.uid, "tags" to tags,
+                "weight" to 1,
+                "watchedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            ), com.google.firebase.firestore.SetOptions.merge())
+    }
 
     DisposableEffect(showReelsLibrary, currentUid) {
         val savedRegistration = if (showReelsLibrary) {
@@ -2319,6 +2368,9 @@ private fun ReelFullscreenViewer(
                                     val ref = db.collection("posts").document(reel.id).collection("likes").document(currentUid)
                                     ref.set(mapOf("uid" to currentUid, "reaction" to emoji,
                                         "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                    db.collection("users").document(currentUid).collection("reelInteractions")
+                                        .document(reel.id).set(mapOf("reelId" to reel.id, "creatorUid" to reel.uid,
+                                            "liked" to true, "weight" to 3), com.google.firebase.firestore.SetOptions.merge())
                                     showReactionPicker = false
                                 }.padding(horizontal = 2.dp, vertical = 4.dp), fontSize = 19.sp)
                             }
@@ -2328,8 +2380,18 @@ private fun ReelFullscreenViewer(
                         modifier = Modifier.size(34.dp).combinedClickable(
                             onClick = {
                                 val ref = db.collection("posts").document(reel.id).collection("likes").document(currentUid)
-                                if (liked) ref.delete() else ref.set(mapOf("uid" to currentUid, "reaction" to "👍",
-                                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                if (liked) {
+                                    ref.delete()
+                                    db.collection("users").document(currentUid).collection("reelInteractions")
+                                        .document(reel.id).set(mapOf("reelId" to reel.id, "creatorUid" to reel.uid,
+                                            "liked" to false), com.google.firebase.firestore.SetOptions.merge())
+                                } else {
+                                    ref.set(mapOf("uid" to currentUid, "reaction" to "👍",
+                                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                    db.collection("users").document(currentUid).collection("reelInteractions")
+                                        .document(reel.id).set(mapOf("reelId" to reel.id, "creatorUid" to reel.uid,
+                                            "liked" to true, "weight" to 3), com.google.firebase.firestore.SetOptions.merge())
+                                }
                             },
                             onLongClick = { showReactionPicker = !showReactionPicker }
                         ),

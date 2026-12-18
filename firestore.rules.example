@@ -122,6 +122,22 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['postId', 'ownerUid', 'savedAt']);
       }
 
+      // Private viewing signals used to personalize only this account's Reel feed.
+      match /reelInteractions/{reelId} {
+        allow read, delete: if owns(userId);
+        allow create, update: if owns(userId)
+          && request.resource.data.reelId == reelId
+          && request.resource.data.creatorUid is string
+          && request.resource.data.keys().hasOnly([
+            'reelId', 'creatorUid', 'tags', 'weight', 'watchedAt', 'liked'
+          ])
+          && (!('tags' in request.resource.data) || request.resource.data.tags is list)
+          && (!('weight' in request.resource.data) ||
+              (request.resource.data.weight is int && request.resource.data.weight >= 1 &&
+               request.resource.data.weight <= 5))
+          && (!('liked' in request.resource.data) || request.resource.data.liked is bool);
+      }
+
       match /fcmTokens/{tokenId} {
         allow read: if owns(userId);
         allow create, update: if owns(userId)
