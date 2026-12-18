@@ -97,6 +97,7 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ExportException
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
@@ -422,6 +423,13 @@ fun PPATalkApp() {
             user = null
         }
     }
+    LaunchedEffect(user?.uid) { user?.uid?.let { rememberAccountSession(context, it) } }
+    val switchAccount: (String) -> Unit = { targetUid ->
+        switchRememberedAccount(context, targetUid) { error ->
+            if (error != null) android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    val addAnotherAccount: () -> Unit = { signOutAccount() }
     // null = checking; true = Google account still needs its first PPA CONNECT profile.
     var googleProfileNeedsSetup by remember { mutableStateOf<Boolean?>(null) }
 
@@ -494,7 +502,9 @@ fun PPATalkApp() {
                     displayName = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore("@").orEmpty(),
                     isDarkMode = isDarkMode,
                     onThemeModeChange = { enabled -> isDarkMode = enabled; preferences.edit().putBoolean("dark_mode", enabled).apply() },
-                    onSignOut = { signOutAccount() }
+                    onSignOut = { signOutAccount() },
+                    onSwitchAccount = switchAccount,
+                    onAddAccount = addAnotherAccount
                 )
             }
         }
@@ -1292,7 +1302,7 @@ private fun authSendPasswordReset(email: String, onResult: (Boolean, String) -> 
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: Boolean, onThemeModeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
+fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: Boolean, onThemeModeChange: (Boolean) -> Unit, onSignOut: () -> Unit, onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var canonicalProfileName by remember(uid) { mutableStateOf(displayName) }
     DisposableEffect(uid) {
@@ -1665,7 +1675,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onSearch = { navigateTo("Search") },
                 onOpenFriends = { navigateTo("Friends") },
                 onOpenSettings = { navigateTo("Settings") },
-                onSignOut = onSignOut)
+                onSignOut = onSignOut,
+                onSwitchAccount = onSwitchAccount,
+                onAddAccount = onAddAccount)
             "Notifications" -> NotificationsScreen(uid, Modifier.padding(padding), onOpenFriends = { navigateTo("Friends") })
             else -> SimplePage("Notifications", "Your activity will appear here", Modifier.padding(padding))
         }
@@ -1890,7 +1902,9 @@ fun ReelsScreen(
     onSearch: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onSignOut: () -> Unit = {}
+    onSignOut: () -> Unit = {},
+    onSwitchAccount: (String) -> Unit = {},
+    onAddAccount: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var reels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
@@ -2011,7 +2025,9 @@ fun ReelsScreen(
                 onSearch = onSearch,
                 onOpenFriends = onOpenFriends,
                 onOpenSettings = onOpenSettings,
-                onSignOut = onSignOut)
+                onSignOut = onSignOut,
+                onSwitchAccount = onSwitchAccount,
+                onAddAccount = onAddAccount)
         }
     }
 
@@ -2068,7 +2084,8 @@ private fun ReelFullscreenViewer(
     reels: List<FeedPost>, initialIndex: Int, currentUid: String,
     onClose: () -> Unit, onOpenUserProfile: (String) -> Unit, onHideReel: (String) -> Unit,
     onCreateReel: () -> Unit, onSearch: () -> Unit, onOpenFriends: () -> Unit,
-    onOpenSettings: () -> Unit = {}, onSignOut: () -> Unit = {}
+    onOpenSettings: () -> Unit = {}, onSignOut: () -> Unit = {},
+    onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
@@ -2077,6 +2094,7 @@ private fun ReelFullscreenViewer(
     var reelsSearchQuery by remember { mutableStateOf("") }
     var showReelsDrawer by remember { mutableStateOf(false) }
     var showAccountSwitcher by remember { mutableStateOf(false) }
+    var rememberedAccounts by remember(currentUid) { mutableStateOf<List<RememberedAccount>>(emptyList()) }
     var showReelsLibrary by remember { mutableStateOf(false) }
     var showAllDrawerItems by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableStateOf("Saved reels") }
@@ -2092,6 +2110,33 @@ private fun ReelFullscreenViewer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val db = remember { FirebaseFirestore.getInstance() }
+    LaunchedEffect(showAccountSwitcher, currentUid) {
+        if (showAccountSwitcher) {
+            val prefs = context.getSharedPreferences(REMEMBERED_ACCOUNTS_PREFS, android.content.Context.MODE_PRIVATE)
+            val ids = prefs.getStringSet(REMEMBERED_ACCOUNTS_KEY, emptySet()).orEmpty().toList().filter { it != currentUid }
+            val loaded = mutableListOf<RememberedAccount>()
+            ids.forEach { id ->
+                val accountApp = getAccountFirebaseApp(context, id)
+                val accountUser = FirebaseAuth.getInstance(accountApp).currentUser
+                db.collection("publicProfiles").document(id).get()
+                    .addOnSuccessListener { profile ->
+                        loaded += RememberedAccount(id,
+                            profile.getString("displayName")?.takeIf { it.isNotBlank() }
+                                ?: accountUser?.displayName?.takeIf { it.isNotBlank() }
+                                ?: accountUser?.email?.substringBefore("@") ?: "PPA CONNECT user",
+                            accountUser?.email.orEmpty(),
+                            profile.getString("photoUrl")?.takeIf { it.isNotBlank() }
+                                ?: accountUser?.photoUrl?.toString().orEmpty())
+                        rememberedAccounts = loaded.toList()
+                    }
+                    .addOnFailureListener {
+                        loaded += RememberedAccount(id, accountUser?.displayName ?: "PPA CONNECT user",
+                            accountUser?.email.orEmpty(), accountUser?.photoUrl?.toString().orEmpty())
+                        rememberedAccounts = loaded.toList()
+                    }
+            }
+        }
+    }
     val reel = reels.getOrNull(index) ?: return
     val secureMediaUrl = rememberSecureMediaUrl("reel", reel.id, reel.storagePath, reel.mediaUrl)
 
@@ -2601,11 +2646,40 @@ private fun ReelFullscreenViewer(
                             }
                         }
                         Text("Other accounts", color = Color(0xFF667085), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        rememberedAccounts.forEach { account ->
+                            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE4E7EC))) {
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    showAccountSwitcher = false
+                                    onSwitchAccount(account.uid)
+                                }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(Modifier.size(52.dp), shape = CircleShape, color = Color(0xFFE8ECF3)) {
+                                        if (account.photoUrl.isNotBlank()) {
+                                            AsyncImage(model = account.photoUrl, contentDescription = "Profile photo",
+                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        } else Box(contentAlignment = Alignment.Center) {
+                                            Text(account.name.take(1).uppercase(), color = RoyalBlue,
+                                                fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                        Text(account.name, color = Color(0xFF101828), fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold)
+                                        if (account.email.isNotBlank()) Text(account.email,
+                                            color = Color(0xFF667085), fontSize = 13.sp)
+                                    }
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "Switch account",
+                                        tint = Color(0xFF667085))
+                                }
+                            }
+                        }
+                        if (rememberedAccounts.isEmpty()) Text("No other saved accounts on this device yet.",
+                            color = Color(0xFF667085), fontSize = 13.sp)
                         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE4E7EC))) {
                             Row(Modifier.fillMaxWidth().clickable {
                                 showAccountSwitcher = false
-                                onSignOut()
+                                onAddAccount()
                             }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Surface(Modifier.size(46.dp), shape = CircleShape, color = Color(0xFFF2F4F7)) {
                                     Icon(Icons.Default.Add, contentDescription = null, tint = Color(0xFF344054),
@@ -10347,5 +10421,69 @@ fun SimplePage(title: String, detail: String, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(8.dp))
             Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+private data class RememberedAccount(val uid: String, val name: String, val email: String, val photoUrl: String)
+private const val REMEMBERED_ACCOUNTS_PREFS = "ppa_remembered_accounts"
+private const val REMEMBERED_ACCOUNTS_KEY = "account_uids"
+private const val ACCOUNT_FUNCTIONS_REGION = "asia-south1"
+
+private fun getAccountFirebaseApp(context: android.content.Context, uid: String): FirebaseApp {
+    val appName = "ppa_account_" + uid.replace(Regex("[^A-Za-z0-9_-]"), "_")
+    val app = FirebaseApp.getApps(context).firstOrNull { it.name == appName }
+        ?: FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, appName)
+        ?: throw IllegalStateException("Could not initialize saved account session.")
+    try {
+        FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
+            PlayIntegrityAppCheckProviderFactory.getInstance()
+        )
+    } catch (_: IllegalStateException) { }
+    return app
+}
+
+private fun saveRememberedAccount(context: android.content.Context, uid: String) {
+    val prefs = context.getSharedPreferences(REMEMBERED_ACCOUNTS_PREFS, android.content.Context.MODE_PRIVATE)
+    val ids = prefs.getStringSet(REMEMBERED_ACCOUNTS_KEY, emptySet()).orEmpty().toMutableSet()
+    ids.add(uid)
+    prefs.edit().putStringSet(REMEMBERED_ACCOUNTS_KEY, ids).apply()
+}
+
+private fun rememberAccountSession(context: android.content.Context, uid: String) {
+    if (FirebaseAuth.getInstance().currentUser?.uid != uid) return
+    FirebaseFunctions.getInstance(ACCOUNT_FUNCTIONS_REGION)
+        .getHttpsCallable("issueOwnAccountSessionToken").call()
+        .addOnSuccessListener { result ->
+            val token = (result.data as? Map<*, *>)?.get("token") as? String ?: return@addOnSuccessListener
+            try {
+                val secondaryAuth = FirebaseAuth.getInstance(getAccountFirebaseApp(context, uid))
+                if (secondaryAuth.currentUser?.uid == uid) saveRememberedAccount(context, uid)
+                else secondaryAuth.signInWithCustomToken(token).addOnSuccessListener {
+                    saveRememberedAccount(context, uid)
+                }
+            } catch (_: Exception) { }
+        }
+}
+
+private fun switchRememberedAccount(context: android.content.Context, targetUid: String, onResult: (String?) -> Unit) {
+    try {
+        val secondaryApp = getAccountFirebaseApp(context, targetUid)
+        val secondaryAuth = FirebaseAuth.getInstance(secondaryApp)
+        if (secondaryAuth.currentUser?.uid != targetUid) {
+            onResult("Saved session expired. Please add this account again.")
+            return
+        }
+        FirebaseFunctions.getInstance(secondaryApp, ACCOUNT_FUNCTIONS_REGION)
+            .getHttpsCallable("issueOwnAccountSessionToken").call()
+            .addOnSuccessListener { result ->
+                val token = (result.data as? Map<*, *>)?.get("token") as? String
+                if (token.isNullOrBlank()) onResult("Could not switch account. Please try again.")
+                else FirebaseAuth.getInstance().signInWithCustomToken(token)
+                    .addOnSuccessListener { onResult(null) }
+                    .addOnFailureListener { error -> onResult(error.localizedMessage ?: "Account switch failed.") }
+            }
+            .addOnFailureListener { error -> onResult(error.localizedMessage ?: "Saved account session expired.") }
+    } catch (error: Exception) {
+        onResult(error.localizedMessage ?: "Could not switch account.")
     }
 }

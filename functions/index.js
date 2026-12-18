@@ -1489,3 +1489,19 @@ exports.razorpayMarketplaceWebhook = onRequest({
     return res.status(500).send("Webhook processing failed");
   }
 });
+
+
+// Mint a custom token only for the identity authenticated on this callable request.
+// The Android client uses this to switch between separately persisted FirebaseAuth
+// sessions without ever storing account passwords on the device.
+exports.issueOwnAccountSessionToken = onCall(
+  { region: REGION, enforceAppCheck: true, maxInstances: 10 },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "Sign in before switching accounts.");
+    }
+    await consumeRateLimit("account-session-token", uid, 30, 15 * 60 * 1000);
+    return { token: await getAuth().createCustomToken(uid) };
+  }
+);
