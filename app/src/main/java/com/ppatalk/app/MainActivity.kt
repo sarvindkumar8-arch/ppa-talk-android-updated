@@ -2464,7 +2464,7 @@ private fun ReelFullscreenViewer(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     IconButton(onClick = { showComments = true }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Comment on reel",
+                        Icon(Icons.Default.Chat, contentDescription = "Comment on reel",
                             tint = Color.White, modifier = Modifier.size(25.dp))
                     }
                     Text(commentCount.toString(), color = Color.White, fontSize = 11.sp, lineHeight = 12.sp)
@@ -10556,7 +10556,7 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color(0xFF20242C)) }
             Text("Creator Dashboard", modifier = Modifier.weight(1f), color = Color(0xFF161B26), fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            IconButton(onClick = { selectedTab = "Analytics" }) { Icon(Icons.Default.Insights, contentDescription = "Insights", tint = Color(0xFF344054)) }
+            IconButton(onClick = { selectedTab = "Analytics" }) { Icon(Icons.Default.BarChart, contentDescription = "Insights", tint = Color(0xFF344054)) }
         }
         ScrollableTabRow(selectedTabIndex = pageTabs.indexOf(selectedTab), containerColor = Color.White,
             contentColor = Color(0xFF2463D3), edgePadding = 8.dp) {
