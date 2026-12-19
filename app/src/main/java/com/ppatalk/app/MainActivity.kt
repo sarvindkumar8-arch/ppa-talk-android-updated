@@ -2775,7 +2775,9 @@ private fun ReelFullscreenViewer(
             onCreatorDashboard = { showReelsDrawer = false; libraryTab = "Creator Dashboard"; showReelsLibrary = true },
             onAiAssistant = { showReelsDrawer = false; libraryTab = "AI Assistant"; showReelsLibrary = true },
             onSaved = { showReelsDrawer = false; libraryTab = "Saved reels"; showReelsLibrary = true },
-            onMemories = { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true }
+            onMemories = { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true },
+            onStoryArchive = { showReelsDrawer = false; libraryTab = "Story Archive"; showReelsLibrary = true },
+            onStoryHighlights = { showReelsDrawer = false; libraryTab = "Story Highlights"; showReelsLibrary = true }
         )
     }
 
