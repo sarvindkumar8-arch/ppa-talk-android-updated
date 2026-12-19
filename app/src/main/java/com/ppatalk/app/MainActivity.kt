@@ -2107,6 +2107,7 @@ private fun ReelFullscreenViewer(
     var rememberedAccounts by remember(currentUid) { mutableStateOf<List<RememberedAccount>>(emptyList()) }
     var showReelsLibrary by remember { mutableStateOf(false) }
     var showAllDrawerItems by remember { mutableStateOf(false) }
+    var showSettingsPrivacyItems by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableStateOf("Saved reels") }
     var savedLibraryReels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
     var liked by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
@@ -2537,35 +2538,6 @@ private fun ReelFullscreenViewer(
                         tint = Color(0xFF667085), modifier = Modifier.size(30.dp))
                 }
 
-                // Main menu shortcuts requested for the Reel drawer.
-                Text("Menu", color = RoyalBlue, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
-                val reelDrawerMenuItems = listOf(
-                    "Profile" to Icons.Default.Person,
-                    "Settings" to Icons.Default.Settings,
-                    "Search" to Icons.Default.Search,
-                    "Log out" to Icons.Default.Logout
-                )
-                reelDrawerMenuItems.forEach { (label, icon) ->
-                    OutlinedButton(
-                        onClick = {
-                            showReelsDrawer = false
-                            when (label) {
-                                "Profile" -> onOpenUserProfile(currentUid)
-                                "Settings" -> onOpenSettings()
-                                "Search" -> onSearch()
-                                "Log out" -> onSignOut()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(28.dp),
-                        border = BorderStroke(1.dp, Color(0xFFD0D5DD)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = RoyalBlue)
-                    ) {
-                        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-
                 Divider(color = Color(0xFFEAECF0))
                 Text("Your shortcuts", color = Color(0xFF101828), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2618,17 +2590,50 @@ private fun ReelFullscreenViewer(
                     Text(if (showAllDrawerItems) "See less" else "See more")
                 }
                 Divider(color = Color(0xFFEAECF0))
-                listOf("Help and support" to Icons.Default.HelpOutline, "Settings and privacy" to Icons.Default.Settings)
-                    .forEach { (label, icon) ->
-                        Row(Modifier.fillMaxWidth().clickable { showReelsDrawer = false }.padding(vertical = 13.dp),
+                Row(Modifier.fillMaxWidth().clickable { }.padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.HelpOutline, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
+                    Text("Help and support", color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 16.dp))
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore, contentDescription = null, tint = Color(0xFF667085))
+                }
+                Row(Modifier.fillMaxWidth().clickable {
+                    showSettingsPrivacyItems = !showSettingsPrivacyItems
+                }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Settings, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
+                    Text("Settings and privacy", color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 16.dp))
+                    Spacer(Modifier.weight(1f))
+                    Icon(if (showSettingsPrivacyItems) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (showSettingsPrivacyItems) "Collapse settings and privacy" else "Expand settings and privacy",
+                        tint = Color(0xFF667085))
+                }
+                if (showSettingsPrivacyItems) {
+                    val settingsPrivacyItems = listOf(
+                        "Profile" to Icons.Default.Person,
+                        "Settings" to Icons.Default.Settings,
+                        "Search" to Icons.Default.Search,
+                        "Log out" to Icons.Default.Logout
+                    )
+                    settingsPrivacyItems.forEach { (label, icon) ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            showReelsDrawer = false
+                            showSettingsPrivacyItems = false
+                            when (label) {
+                                "Profile" -> onOpenUserProfile(currentUid)
+                                "Settings" -> onOpenSettings()
+                                "Search" -> onSearch()
+                                "Log out" -> onSignOut()
+                            }
+                        }.padding(start = 42.dp, end = 8.dp, top = 13.dp, bottom = 13.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
+                            Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(23.dp))
                             Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(start = 16.dp))
-                            Spacer(Modifier.weight(1f))
-                            Icon(Icons.Default.ExpandMore, contentDescription = null, tint = Color(0xFF667085))
                         }
                     }
+                }
             }
         }
     }
