@@ -11183,8 +11183,33 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
                         }
                     }
                     CreatorMetricCard("Views", totalViews.toString(), Icons.Default.Visibility, Modifier.fillMaxWidth())
-                    CreatorMetricCard("Engagement", (totalLikes + totalComments).toString(), Icons.Default.FavoriteBorder, Modifier.fillMaxWidth())
+                    CreatorMetricCard("Engagement", (totalLikes + totalComments + totalShares).toString(), Icons.Default.FavoriteBorder, Modifier.fillMaxWidth())
                     CreatorMetricCard("Audience", totalFollowers.toString(), Icons.Default.People, Modifier.fillMaxWidth())
+                    val engagementRate = if (totalViews > 0L) ((totalLikes + totalComments + totalShares).toDouble() * 100.0 / totalViews.toDouble()) else 0.0
+                    val averageViews = if (totalPosts > 0) totalViews / totalPosts else 0L
+                    CreatorInfoCard {
+                        Text("Performance indicators", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Engagement rate: " + String.format(java.util.Locale.US, "%.1f%%", engagementRate),
+                            color = Color(0xFF344054), modifier = Modifier.padding(top = 6.dp))
+                        Text("Average views per post: " + averageViews,
+                            color = Color(0xFF344054), modifier = Modifier.padding(top = 3.dp))
+                        Text("Reels: " + totalReels + " · Photos: " + totalPhotos + " · Following: " + totalFollowing,
+                            color = Color(0xFF667085), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                        Text("Engagement rate uses recorded likes, comments and shares divided by recorded views. Missing counters are treated as zero.",
+                            color = Color(0xFF667085), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                    CreatorInfoCard {
+                        Text("Top recent content", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        if (latestContent.isEmpty()) Text("No content in this reporting period.", color = Color(0xFF667085))
+                        latestContent.sortedByDescending { it.second }.forEachIndexed { index, item ->
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text((index + 1).toString() + ".", color = Color(0xFF667085))
+                                Text(item.first, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                    maxLines = 2, color = Color(0xFF344054))
+                                Text(item.second.toString() + " views", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         CreatorMetricCard("Shares", totalShares.toString(), Icons.Default.Share, Modifier.weight(1f))
                         CreatorMetricCard("Saves", totalSaves.toString(), Icons.Default.BookmarkBorder, Modifier.weight(1f))
