@@ -4,6 +4,8 @@ This module is designed for the existing Firebase Functions (Node.js 22) project
 It deliberately does not use PostgreSQL or a second user identity table.
 
 ## Callable functions
+- `registerLiveArenaUser`, `getLiveArenaUserProfile`: one-time Live Arena profile (name, age, gender, profilePhotoUrl) linked to the existing Firebase UID. No second login/account.
+- `startLiveArenaRoom`, `listLiveArenaRooms`, `joinLiveArenaRoom`, `endLiveArenaRoom`: public/free and private/paid room lifecycle. The room list returns active public and private rooms; private rooms are marked locked in the client.
 - \`getLiveArenaWallet\`: signed-in user's balances; reports that top-ups/payouts are disabled.
 - \`getLiveArenaGiftCatalog\`: reads active \`liveArenaGifts/{giftId}\` documents.
 - \`createLiveArenaBattle\`, \`startLiveArenaBattle\`, \`endLiveArenaBattle\`: host-authorized battle lifecycle.
@@ -26,3 +28,8 @@ No coin purchase endpoint is enabled. After Razorpay account onboarding, impleme
 \`\`\`json
 { "name": "Rose", "coinPrice": 10, "active": true, "iconUrl": "" }
 \`\`\`
+
+## Private Live paid-entry economics
+Private rooms require an entry fee from 1 to 100,000 coins. Public rooms must be free. Joining a private room debits the viewer's coins atomically; 70% (floored to whole units) is credited to the host as diamonds and the remaining coins are recorded as platform revenue. The per-user/per-room access document prevents repeat charges when a viewer rejoins. Room listing includes private room cards but never exposes a join credential. All payment and access writes are Admin-SDK-only.
+
+The room callable currently controls discovery, authorization and wallet settlement. It does not yet mint LiveKit access tokens or connect the Android LiveKit player/publisher; media-room integration is a separate remaining task.
