@@ -8819,6 +8819,9 @@ fun PublicProfileScreen(
     var currentCity by remember(uid) { mutableStateOf("") }
     var interests by remember(uid) { mutableStateOf("") }
     var isPrivate by remember(uid) { mutableStateOf(false) }
+    var professionalDashboardEnabled by remember(uid) { mutableStateOf(false) }
+    var followerCount by remember(uid) { mutableIntStateOf(0) }
+    var followingCount by remember(uid) { mutableIntStateOf(0) }
     var loading by remember(uid) { mutableStateOf(true) }
     var error by remember(uid) { mutableStateOf("") }
     var friendStatus by remember(uid) { mutableStateOf("Add Friend") }
@@ -8847,6 +8850,7 @@ fun PublicProfileScreen(
                     photoUrl = directory.getString("photoUrl").orEmpty()
                     coverPhotoUrl = directory.getString("coverPhotoUrl").orEmpty()
                     isPrivate = directory.getString("profileVisibility") == "private"
+                    professionalDashboardEnabled = directory.getBoolean("professionalDashboardEnabled") == true
                     loading = false
                 }
             }
@@ -8873,6 +8877,7 @@ fun PublicProfileScreen(
                     relationship = snapshot.getString("relationshipStatus").orEmpty()
                     interests = snapshot.getString("interests").orEmpty()
                     isPrivate = snapshot.getString("profileVisibility") == "private"
+                    professionalDashboardEnabled = snapshot.getBoolean("professionalDashboardEnabled") == true
                     loading = false
                 } else {
                     error = "Is user ki public profile abhi available nahi hai."
@@ -8901,7 +8906,11 @@ fun PublicProfileScreen(
                     else -> "Add Friend"
                 }
             }
-        onDispose { directoryRegistration.remove(); profileRegistration.remove(); outgoingRegistration.remove(); incomingRegistration.remove() }
+        val followersRegistration = db.collection("followers").document(uid).collection("list")
+            .addSnapshotListener { snapshot, _ -> followerCount = snapshot?.size() ?: 0 }
+        val followingRegistration = db.collection("following").document(uid).collection("list")
+            .addSnapshotListener { snapshot, _ -> followingCount = snapshot?.size() ?: 0 }
+        onDispose { directoryRegistration.remove(); profileRegistration.remove(); outgoingRegistration.remove(); incomingRegistration.remove(); followersRegistration.remove(); followingRegistration.remove() }
     }
 
     // A private profile becomes visible to an accepted friend; keep privacy for everyone else.
@@ -9012,10 +9021,24 @@ fun PublicProfileScreen(
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (bio.isNotBlank()) Text(bio, style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text("Posts", fontWeight = FontWeight.SemiBold)
-                    Text("Friends", fontWeight = FontWeight.SemiBold)
-                    Text("Followers", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Posts", fontWeight = FontWeight.SemiBold)
+                    }
+                    if (professionalDashboardEnabled) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(followerCount.toString(), fontWeight = FontWeight.Bold)
+                            Text("Followers", fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(followingCount.toString(), fontWeight = FontWeight.Bold)
+                            Text("Following", fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Friends", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
