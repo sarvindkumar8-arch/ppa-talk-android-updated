@@ -11429,6 +11429,8 @@ private fun StoryArchiveScreen(uid: String, modifier: Modifier = Modifier, onBac
     var stories by remember(uid) { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    var selectedStory by remember { mutableStateOf<Map<String, Any>?>(null) }
+    var albumName by remember { mutableStateOf("My Highlights") }
     DisposableEffect(uid) {
         val reg = db.collection("stories").whereEqualTo("uid", uid).addSnapshotListener { snap, failure ->
             if (failure != null) { error = failure.localizedMessage ?: "Could not load story archive"; loading = false }
@@ -11456,17 +11458,45 @@ private fun StoryArchiveScreen(uid: String, modifier: Modifier = Modifier, onBac
                     val url = rememberSecureMediaUrl("story", id, story["storagePath"] as? String ?: "", story["mediaUrl"] as? String ?: "")
                     Box(Modifier.aspectRatio(0.72f).padding(3.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
                         AsyncImage(model = url, contentDescription = "Archived story", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        TextButton(onClick = {
-                            db.collection("users").document(uid).collection("storyHighlights").document(id)
-                                .set(mapOf("storyId" to id, "uid" to uid, "mediaUrl" to (story["mediaUrl"] as? String ?: ""),
-                                    "storagePath" to (story["storagePath"] as? String ?: ""), "mediaType" to (story["mediaType"] as? String ?: "image"),
-                                    "createdAt" to (story["createdAt"] ?: com.google.firebase.firestore.FieldValue.serverTimestamp()),
-                                    "addedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-                        }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Text("Add highlight", color = Color.White, maxLines = 1) }
+                        TextButton(onClick = { selectedStory = story; albumName = "My Highlights" },
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                            Text("Add highlight", color = Color.White, maxLines = 1)
+                        }
                     }
                 }
             }
         }
+    }
+    selectedStory?.let { story ->
+        AlertDialog(
+            onDismissRequest = { selectedStory = null },
+            title = { Text("Add to Story Highlight") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter an album name. Stories with the same name appear together.")
+                    OutlinedTextField(value = albumName, onValueChange = { albumName = it.take(40) },
+                        label = { Text("Highlight album name") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = albumName.trim().ifBlank { "My Highlights" }
+                    val storyId = story["id"] as? String ?: ""
+                    val data = mapOf(
+                        "storyId" to storyId, "uid" to uid, "albumName" to name,
+                        "mediaUrl" to (story["mediaUrl"] as? String ?: ""),
+                        "storagePath" to (story["storagePath"] as? String ?: ""),
+                        "mediaType" to (story["mediaType"] as? String ?: "image"),
+                        "createdAt" to (story["createdAt"] ?: com.google.firebase.firestore.FieldValue.serverTimestamp()),
+                        "addedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )
+                    db.collection("users").document(uid).collection("storyHighlights").add(data)
+                        .addOnFailureListener { error = it.localizedMessage ?: "Could not add highlight." }
+                    selectedStory = null
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { selectedStory = null }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -11476,6 +11506,7 @@ private fun StoryHighlightsScreen(uid: String, modifier: Modifier = Modifier, on
     var stories by remember(uid) { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    var selectedAlbum by remember { mutableStateOf("All") }
     DisposableEffect(uid) {
         val reg = db.collection("users").document(uid).collection("storyHighlights").addSnapshotListener { snap, failure ->
             if (failure != null) { error = failure.localizedMessage ?: "Could not load highlights"; loading = false }
@@ -11483,20 +11514,43 @@ private fun StoryHighlightsScreen(uid: String, modifier: Modifier = Modifier, on
         }
         onDispose { reg.remove() }
     }
+    val albums = remember(stories) { listOf("All") + stories.map { it["albumName"] as? String ?: "My Highlights" }.distinct().sorted() }
+    val visible = if (selectedAlbum == "All") stories else stories.filter { (it["albumName"] as? String ?: "My Highlights") == selectedAlbum }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text("Story Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        if (!loading && stories.isNotEmpty()) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(albums.size) { index ->
+                    val album = albums[index]
+                    val cover = stories.firstOrNull { (it["albumName"] as? String ?: "My Highlights") == album }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp).clickable { selectedAlbum = album }) {
+                        Box(Modifier.size(62.dp).border(if (selectedAlbum == album) 2.dp else 1.dp,
+                            if (selectedAlbum == album) RoyalBlue else MaterialTheme.colorScheme.outline, CircleShape)
+                            .padding(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                            if (cover != null) {
+                                val coverId = cover["storyId"] as? String ?: ""
+                                val coverUrl = rememberSecureMediaUrl("story", coverId, cover["storagePath"] as? String ?: "", cover["mediaUrl"] as? String ?: "")
+                                AsyncImage(model = coverUrl, contentDescription = album, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            } else Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.align(Alignment.Center))
+                        }
+                        Text(album, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             error.isNotBlank() -> Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
             stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No highlights yet. Add stories from Story Archive.") }
             else -> LazyVerticalGrid(columns = GridCells.Fixed(3), contentPadding = PaddingValues(4.dp)) {
-                items(stories.size) { index ->
-                    val story = stories[index]
+                items(visible.size) { index ->
+                    val story = visible[index]
                     val id = story["id"] as? String ?: return@items
-                    val url = rememberSecureMediaUrl("story", id, story["storagePath"] as? String ?: "", story["mediaUrl"] as? String ?: "")
+                    val storyId = story["storyId"] as? String ?: id
+                    val url = rememberSecureMediaUrl("story", storyId, story["storagePath"] as? String ?: "", story["mediaUrl"] as? String ?: "")
                     Box(Modifier.aspectRatio(0.72f).padding(3.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
                         AsyncImage(model = url, contentDescription = "Story highlight", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         IconButton(onClick = { db.collection("users").document(uid).collection("storyHighlights").document(id).delete() },
@@ -11509,7 +11563,6 @@ private fun StoryHighlightsScreen(uid: String, modifier: Modifier = Modifier, on
         }
     }
 }
-
 @Composable
 private fun SavedReelsLibraryScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }
