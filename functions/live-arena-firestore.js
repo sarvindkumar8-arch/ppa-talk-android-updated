@@ -39,10 +39,50 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return uid;
   };
   const walletRef = (uid) => db.collection("liveArenaWallets").doc(uid);
+  const liveUserRef = (uid) => db.collection("liveArenaUsers").doc(uid);
+  const requireLiveUser = async (uid) => {
+    const snap = await liveUserRef(uid).get();
+    if (!snap.exists || snap.get("status") !== "active") fail("failed-precondition", "Complete your Live Arena profile first.");
+    return snap.data();
+  };
+  const roomRef = (roomId) => db.collection("liveArenaRooms").doc(roomId);
   const ledgerCollection = db.collection("liveArenaWalletLedger");
+
+  const registerLiveArenaUser = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await consumeRateLimit("live-arena-register", uid, 5, 60 * 60 * 1000);
+    const data = request.data || {};
+    const name = typeof data.name === "string" ? data.name.trim() : "";
+    const age = data.age;
+    const gender = data.gender;
+    const profilePhotoUrl = typeof data.profilePhotoUrl === "string" ? data.profilePhotoUrl.trim() : "";
+    if (name.length < 2 || name.length > 60) fail("invalid-argument", "Name must be 2 to 60 characters.");
+    if (!Number.isSafeInteger(age) || age < 1 || age > 120) fail("invalid-argument", "Enter a valid age.");
+    if (!["male", "female", "other"].includes(gender)) fail("invalid-argument", "Choose a valid gender.");
+    if (!/^https:\/\//i.test(profilePhotoUrl) || profilePhotoUrl.length > 4096) fail("invalid-argument", "Upload a profile photo first.");
+    const ref = liveUserRef(uid);
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(ref);
+      if (existing.exists && existing.get("status") === "active") {
+        fail("already-exists", "Your Live Arena profile is already registered.");
+      }
+      tx.set(ref, { uid, name, age, gender, profilePhotoUrl, status: "active",
+        createdAt: existing.exists ? existing.get("createdAt") : FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    });
+    return { registered: true, uid };
+  });
+
+  const getLiveArenaUserProfile = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    const snap = await liveUserRef(uid).get();
+    return { registered: snap.exists && snap.get("status") === "active",
+      profile: snap.exists ? snap.data() : null };
+  });
 
   const getLiveArenaWallet = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await requireLiveUser(uid);
     const snap = await walletRef(uid).get();
     const data = snap.exists ? snap.data() : {};
     return {
@@ -54,7 +94,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   });
 
   const getLiveArenaGiftCatalog = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
-    requireUid(request);
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
     const snap = await db.collection("liveArenaGifts").where("active", "==", true).limit(100).get();
     return { gifts: snap.docs.map((doc) => {
       const d = doc.data();
@@ -66,6 +107,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const createLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await requireLiveUser(uid);
     await consumeRateLimit("live-arena-create-battle", uid, 10, 60 * 60 * 1000);
     const opponentUid = request.data && request.data.opponentUid;
     const topic = typeof (request.data && request.data.topic) === "string" ? request.data.topic.trim().slice(0, 160) : "";
@@ -73,6 +115,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       fail("invalid-argument", "Choose a valid opponent.");
     }
     if (!topic) fail("invalid-argument", "Enter a debate or battle topic.");
+    await requireLiveUser(opponentUid);
     const ref = db.collection("liveArenaBattles").doc();
     await ref.create({
       hostAUid: uid, hostBUid: opponentUid, topic, status: "pending",
@@ -84,6 +127,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const startLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await requireLiveUser(uid);
     const battleId = request.data && request.data.battleId;
     if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid battle.");
     const ref = db.collection("liveArenaBattles").doc(battleId);
@@ -120,6 +164,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const sendLiveArenaGift = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const senderUid = requireUid(request);
+    await requireLiveUser(senderUid);
     await consumeRateLimit("live-arena-send-gift", senderUid, 60, 60 * 60 * 1000);
     const data = request.data || {};
     const receiverUid = data.receiverUid;
@@ -134,6 +179,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (typeof idemKey !== "string" || !/^[A-Za-z0-9_-]{12,100}$/.test(idemKey)) fail("invalid-argument", "A unique idempotency key is required.");
     try { safePositiveInt(quantity, "Gift quantity", 99); } catch (_) { fail("invalid-argument", "Gift quantity must be between 1 and 99."); }
     if (battleId !== null && (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId))) fail("invalid-argument", "Invalid battle.");
+    await requireLiveUser(receiverUid);
     const giftRef = db.collection("liveArenaGifts").doc(giftId);
     const senderRef = walletRef(senderUid);
     const receiverRef = walletRef(receiverUid);
@@ -191,8 +237,122 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     fail("failed-precondition", "Creator withdrawals are disabled until business, KYC and payout onboarding are completed.");
   });
 
-  return { getLiveArenaWallet, getLiveArenaGiftCatalog, createLiveArenaBattle,
-    startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift, requestCreatorRedeem };
+  const startLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    const profile = await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-start-room", uid, 5, 60 * 60 * 1000);
+    const data = request.data || {};
+    const title = typeof data.title === "string" ? data.title.trim().slice(0, 100) : "";
+    const visibility = data.visibility;
+    const entryCoins = data.entryCoins === undefined ? 0 : data.entryCoins;
+    if (!title) fail("invalid-argument", "Enter a Live title.");
+    if (!["public", "private"].includes(visibility)) fail("invalid-argument", "Choose public or private Live.");
+    if (!Number.isSafeInteger(entryCoins) || entryCoins < 0 || entryCoins > 100000) fail("invalid-argument", "Entry fee must be 0 to 100000 coins.");
+    if (visibility === "public" && entryCoins !== 0) fail("invalid-argument", "Public Live rooms must be free.");
+    const existing = await db.collection("liveArenaRooms").where("hostUid", "==", uid).where("status", "==", "live").limit(1).get();
+    if (!existing.empty) fail("already-exists", "You already have an active Live room.");
+    const ref = db.collection("liveArenaRooms").doc();
+    await ref.create({ hostUid: uid, hostName: profile.name, hostPhotoUrl: profile.profilePhotoUrl,
+      title, visibility, entryCoins, status: "live", viewerCount: 0, maxViewers: 500,
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    return { roomId: ref.id, status: "live", visibility, entryCoins };
+  });
+
+  const listLiveArenaRooms = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const snap = await db.collection("liveArenaRooms").where("status", "==", "live").limit(100).get();
+    return { rooms: snap.docs.map((doc) => {
+      const d = doc.data();
+      return { roomId: doc.id, hostUid: d.hostUid, hostName: d.hostName, hostPhotoUrl: d.hostPhotoUrl,
+        title: d.title, visibility: d.visibility, entryCoins: d.entryCoins || 0,
+        viewerCount: d.viewerCount || 0, locked: d.visibility === "private" && d.hostUid !== uid };
+    }) };
+  });
+
+  const joinLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-join-room", uid, 30, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    const idemKey = request.data && request.data.idempotencyKey;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    if (typeof idemKey !== "string" || !/^[A-Za-z0-9_-]{12,100}$/.test(idemKey)) fail("invalid-argument", "A unique idempotency key is required.");
+    const ref = roomRef(roomId);
+    const accessRef = db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId));
+    const viewerLedgerRef = ledgerCollection.doc();
+    const hostLedgerRef = ledgerCollection.doc();
+    const platformRef = db.collection("liveArenaPlatformRevenue").doc();
+    return db.runTransaction(async (tx) => {
+      const roomSnap = await tx.get(ref);
+      if (!roomSnap.exists || roomSnap.get("status") !== "live") fail("not-found", "Live room is no longer available.");
+      const room = roomSnap.data();
+      if (room.hostUid === uid) return { joined: true, roomId, charged: 0, role: "host" };
+      const accessSnap = await tx.get(accessRef);
+      if (accessSnap.exists) return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: true };
+      if (Number(room.viewerCount || 0) >= Number(room.maxViewers || 500)) fail("resource-exhausted", "This Live room is full.");
+      if (room.visibility === "private") {
+        const fee = safePositiveInt(room.entryCoins, "Private Live entry fee", 100000);
+        const viewerRef = walletRef(uid);
+        const hostRef = walletRef(room.hostUid);
+        const viewerSnap = await tx.get(viewerRef);
+        const hostSnap = await tx.get(hostRef);
+        const viewer = viewerSnap.exists ? viewerSnap.data() : {};
+        const host = hostSnap.exists ? hostSnap.data() : {};
+        const coinsBefore = Number.isSafeInteger(viewer.coinBalance) && viewer.coinBalance >= 0 ? viewer.coinBalance : 0;
+        const diamondsBefore = Number.isSafeInteger(host.diamondBalance) && host.diamondBalance >= 0 ? host.diamondBalance : 0;
+        if (coinsBefore < fee) fail("failed-precondition", "Not enough coins to enter this Private Live.");
+        const creatorDiamonds = Math.floor((fee * CREATOR_SHARE_BPS) / 10000);
+        const platformCoins = fee - creatorDiamonds;
+        const coinsAfter = coinsBefore - fee;
+        const diamondsAfter = diamondsBefore + creatorDiamonds;
+        if (!Number.isSafeInteger(diamondsAfter) || diamondsAfter > MAX_BALANCE) fail("resource-exhausted", "Creator wallet limit reached.");
+        tx.set(viewerRef, { coinBalance: coinsAfter, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        tx.set(hostRef, { diamondBalance: diamondsAfter, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        tx.create(viewerLedgerRef, { uid, currency: "coin", delta: -fee, balanceAfter: coinsAfter,
+          type: "private_live_entry_paid", referenceId: roomId, createdAt: FieldValue.serverTimestamp() });
+        tx.create(hostLedgerRef, { uid: room.hostUid, currency: "diamond", delta: creatorDiamonds,
+          balanceAfter: diamondsAfter, type: "private_live_entry_earned", referenceId: roomId,
+          createdAt: FieldValue.serverTimestamp() });
+        tx.create(platformRef, { roomId, viewerUid: uid, hostUid: room.hostUid, entryCoins: fee,
+          platformCoins, creatorDiamonds, creatorShareBps: CREATOR_SHARE_BPS,
+          createdAt: FieldValue.serverTimestamp() });
+        tx.create(accessRef, { roomId, uid, hostUid: room.hostUid, paidCoins: fee,
+          creatorDiamonds, platformCoins, createdAt: FieldValue.serverTimestamp() });
+        tx.update(ref, { viewerCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+        return { joined: true, roomId, charged: fee, creatorDiamonds, platformCoins,
+          creatorSharePercent: 70, platformSharePercent: 30, role: "viewer" };
+      }
+      tx.create(accessRef, { roomId, uid, hostUid: room.hostUid, paidCoins: 0,
+        createdAt: FieldValue.serverTimestamp() });
+      tx.update(ref, { viewerCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+      return { joined: true, roomId, charged: 0, role: "viewer" };
+    });
+  });
+
+  const endLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const ref = roomRef(roomId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) fail("not-found", "Live room not found.");
+      if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the host can end this Live.");
+      if (snap.get("status") !== "live") fail("failed-precondition", "Live room is already ended.");
+      tx.update(ref, { status: "ended", endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    });
+    return { roomId, status: "ended" };
+  });
+
+  const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async () => {
+    fail("failed-precondition", "Creator withdrawals are disabled until business, KYC and payout onboarding are completed.");
+  });
+
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
+    createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
+    startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, endLiveArenaRoom, requestCreatorRedeem };
 };
 
 module.exports.calculateGiftEconomics = calculateGiftEconomics;
