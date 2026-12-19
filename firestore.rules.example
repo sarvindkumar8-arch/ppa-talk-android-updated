@@ -178,13 +178,13 @@ service cloud.firestore {
       );
       allow create: if owns(userId)
         && request.resource.data.keys().hasOnly([
-          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl', 'photoOriginalUrl', 'coverPhotoOriginalUrl', 'photoOriginalPath', 'coverPhotoOriginalPath', 'bio', 'hobby', 'school', 'favoritePlace', 'hometown', 'currentCity', 'work', 'education', 'relationshipStatus', 'interests', 'profileVisibility', 'updatedAt', 'createdAt'
+          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl', 'photoOriginalUrl', 'coverPhotoOriginalUrl', 'photoOriginalPath', 'coverPhotoOriginalPath', 'bio', 'hobby', 'school', 'favoritePlace', 'hometown', 'currentCity', 'work', 'education', 'relationshipStatus', 'interests', 'profileVisibility', 'professionalDashboardEnabled', 'updatedAt', 'createdAt'
         ])
         && request.resource.data.uid == userId;
       allow update: if owns(userId)
         && request.resource.data.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl', 'photoOriginalUrl', 'coverPhotoOriginalUrl', 'photoOriginalPath', 'coverPhotoOriginalPath', 'bio', 'hobby', 'school', 'favoritePlace', 'hometown', 'currentCity', 'work', 'education', 'relationshipStatus', 'interests', 'profileVisibility', 'isOnline', 'lastSeen', 'updatedAt'
+          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl', 'photoOriginalUrl', 'coverPhotoOriginalUrl', 'photoOriginalPath', 'coverPhotoOriginalPath', 'bio', 'hobby', 'school', 'favoritePlace', 'hometown', 'currentCity', 'work', 'education', 'relationshipStatus', 'interests', 'profileVisibility', 'professionalDashboardEnabled', 'isOnline', 'lastSeen', 'updatedAt'
         ])
         // Permit deletion of legacy presence fields only; never permit them to remain.
         && !request.resource.data.keys().hasAny(['isOnline', 'lastSeen']);
@@ -528,6 +528,26 @@ service cloud.firestore {
       // Either participant can remove the friendship from both users' lists.
       allow delete: if signedIn()
         && (owns(userId) || request.auth.uid == friendId);
+    }
+
+    // Professional profile follower/following edges. A user may add themselves
+    // as a follower when sending a request to a professional account; the
+    // professional account owner can maintain the reciprocal following edge.
+    match /followers/{profileUid}/list/{followerUid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == followerUid
+        && get(/databases/$(database)/documents/publicProfiles/$(profileUid)).data.professionalDashboardEnabled == true
+        && request.resource.data.uid == followerUid;
+      allow delete: if signedIn() && (request.auth.uid == followerUid || request.auth.uid == profileUid);
+    }
+
+    match /following/{profileUid}/list/{followedUid} {
+      allow read: if owns(profileUid);
+      allow create, update: if signedIn()
+        && request.auth.uid == profileUid
+        && request.resource.data.uid == followedUid;
+      allow delete: if signedIn() && owns(profileUid);
     }
 
     match /chats/{chatId} {
