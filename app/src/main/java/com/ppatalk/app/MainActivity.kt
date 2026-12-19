@@ -263,6 +263,17 @@ private fun firebaseStorageObjectPath(value: String): String? {
     return runCatching { Uri.decode(segments[objectIndex + 1]) }.getOrNull()
 }
 
+private fun persistReelDraftVideo(context: android.content.Context, source: Uri): Uri {
+    val directory = java.io.File(context.filesDir, "reel_drafts").apply { if (!exists()) mkdirs() }
+    val target = java.io.File(directory, "draft_video_${System.currentTimeMillis()}.mp4")
+    context.contentResolver.openInputStream(source).use { input ->
+        requireNotNull(input) { "Could not read the selected video." }.use { stream ->
+            target.outputStream().use { output -> stream.copyTo(output) }
+        }
+    }
+    return Uri.fromFile(target)
+}
+
 @Composable
 private fun rememberSecureMediaUrl(
     mediaType: String,
@@ -7008,9 +7019,10 @@ fun CreatePostScreen(
                             val source = selectedMedia
                             if (source == null) reelExportError = "Select a video before saving the draft."
                             else {
-                                runCatching { context.contentResolver.takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                val stableSource = runCatching { persistReelDraftVideo(context, source) }
+                                    .getOrElse { reelExportError = "Could not keep this video for drafts: " + (it.localizedMessage ?: "Try again."); return@OutlinedButton }
                                 val draftData = hashMapOf<String, Any>(
-                                    "mediaUri" to source.toString(), "mediaType" to "video",
+                                    "mediaUri" to stableSource.toString(), "mediaType" to "video",
                                     "text" to postText, "audience" to reelAudience, "location" to reelLocation,
                                     "tags" to reelTags, "affiliateLink" to reelAffiliateLink, "playlist" to reelPlaylist,
                                     "overlayText" to reelOverlayText, "sticker" to reelSticker, "effect" to reelEffect,
@@ -10962,24 +10974,28 @@ private fun ExploreScreen(uid: String, modifier: Modifier = Modifier, onBack: ()
     var error by remember { mutableStateOf("") }
     var selectedTag by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        db.collection("posts").limit(150).get()
+        db.collection("posts").orderBy("createdAt", Query.Direction.DESCENDING).limit(250).get()
             .addOnSuccessListener { snapshot ->
-                posts = snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
-                    .mapNotNull { doc -> doc.data?.plus("id" to doc.id) }
+                val cutoff = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+                posts = snapshot.documents.mapNotNull { doc ->
+                    val data = doc.data ?: return@mapNotNull null
+                    val created = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    if (created < cutoff) null else data + mapOf("id" to doc.id)
+                }
                 loading = false
             }
             .addOnFailureListener { e -> error = e.localizedMessage ?: "Explore could not load."; loading = false }
     }
     val trending = remember(posts) {
         posts.flatMap { post -> Regex("#[A-Za-z0-9_]{2,30}").findAll(post["text"] as? String ?: "").map { it.value.lowercase() }.toList() }
-            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(12)
+            .groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(15)
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text("Explore", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
-        Text("Trending hashtags", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Trending hashtags · Last 30 days", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (trending.isEmpty() && !loading) Text("Hashtags will appear as people publish posts with #tags.", modifier = Modifier.padding(16.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(trending.size) { index ->
@@ -10997,10 +11013,22 @@ private fun ExploreScreen(uid: String, modifier: Modifier = Modifier, onBack: ()
                 LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(visible.size) { index ->
                         val post = visible[index]
+                        val id = post["id"] as? String ?: ""
+                        val type = post["mediaType"] as? String ?: ""
+                        val media = post["thumbnailUrl"] as? String ?: post["mediaUrl"] as? String ?: ""
+                        val storagePath = post["storagePath"] as? String ?: ""
+                        val secureType = if (type == "video" || post["postType"] == "reel") "reel" else "post"
+                        val previewUrl = rememberSecureMediaUrl(secureType, id, storagePath, media)
                         Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(post["authorName"] as? String ?: "PPA CONNECT creator", fontWeight = FontWeight.Bold)
-                                Text(post["text"] as? String ?: if (post["postType"] == "reel") "Reel" else "Post")
+                                if (media.isNotBlank() || storagePath.isNotBlank()) {
+                                    AsyncImage(model = previewUrl, contentDescription = "Explore post preview",
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 280.dp).clip(RoundedCornerShape(10.dp)),
+                                        contentScale = ContentScale.Crop)
+                                }
+                                val caption = post["text"] as? String ?: if (post["postType"] == "reel") "Reel" else "Post"
+                                if (caption.isNotBlank()) Text(caption)
                                 Text((post["likesCount"] ?: 0).toString() + " likes · " + (post["commentsCount"] ?: 0).toString() + " comments",
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -11012,7 +11040,6 @@ private fun ExploreScreen(uid: String, modifier: Modifier = Modifier, onBack: ()
         }
     }
 }
-
 @Composable
 private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }
