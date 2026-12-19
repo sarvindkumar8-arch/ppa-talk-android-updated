@@ -658,6 +658,24 @@ service cloud.firestore {
     // Live Arena financial records are server-managed only. Clients may read
     // their own wallet and public gift catalog; all balance/ledger mutations
     // must go through authenticated callable Functions.
+    match /liveArenaUsers/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update, delete: if false;
+    }
+    // Live room cards (including locked private-room metadata) are visible to
+    // signed-in users. Room access and all joins/payments are server controlled.
+    match /liveArenaRooms/{roomId} {
+      allow read: if signedIn() && resource.data.status == 'live';
+      allow create, update, delete: if false;
+    }
+    match /liveArenaRoomAccess/{accessId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+    match /liveArenaPlatformRevenue/{entryId} {
+      allow read, write: if false;
+    }
+
     match /liveArenaWallets/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create, update, delete: if false;
