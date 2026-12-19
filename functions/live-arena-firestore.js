@@ -144,6 +144,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const endLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await requireLiveUser(uid);
     const battleId = request.data && request.data.battleId;
     if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid battle.");
     const ref = db.collection("liveArenaBattles").doc(battleId);
