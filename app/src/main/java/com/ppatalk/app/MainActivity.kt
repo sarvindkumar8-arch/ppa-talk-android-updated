@@ -1701,7 +1701,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onOpenSettings = { navigateTo("Settings") },
                 onSignOut = onSignOut,
                 onSwitchAccount = onSwitchAccount,
-                onAddAccount = onAddAccount)
+                onAddAccount = onAddAccount,
+                openStoryArchiveAction = openStoryArchiveAction,
+                openStoryHighlightsAction = openStoryHighlightsAction)
             "Notifications" -> NotificationsScreen(uid, Modifier.padding(padding), onOpenFriends = { navigateTo("Friends") })
             else -> SimplePage("Notifications", "Your activity will appear here", Modifier.padding(padding))
         }
@@ -2345,7 +2347,8 @@ private fun ReelFullscreenViewer(
     onClose: () -> Unit, onOpenUserProfile: (String) -> Unit, onHideReel: (String) -> Unit,
     onCreateReel: () -> Unit, onSearch: () -> Unit, onOpenFriends: () -> Unit,
     onOpenSettings: () -> Unit = {}, onSignOut: () -> Unit = {},
-    onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}
+    onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {},
+    openStoryArchiveAction: () -> Unit = {}, openStoryHighlightsAction: () -> Unit = {}
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
