@@ -1405,9 +1405,14 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var viewedProfileUid by remember { mutableStateOf(uid) }
     var returnToProfileAfterChat by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showAppMenuDrawer by remember { mutableStateOf(false) }
     val backStack = remember { mutableStateListOf<String>() }
 
     fun navigateTo(destination: String) {
+        if (destination == "Menu") {
+            showAppMenuDrawer = true
+            return
+        }
         if (selected != destination) {
             backStack.add(selected)
             selected = destination
@@ -1426,6 +1431,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             selected = "Home"
         }
     }
+
+    BackHandler(enabled = showAppMenuDrawer) { showAppMenuDrawer = false }
 
     BackHandler(enabled = activeChatUid != null || selected != "Home" || backStack.isNotEmpty()) {
         handleBack()
@@ -1550,7 +1557,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                         "Notifications" to Icons.Default.Notifications,
                         "Menu" to Icons.Default.Menu
                     ).forEach { (label, icon) ->
-                        IconButton(onClick = { navigateTo(label) }, modifier = Modifier.weight(1f)) {
+                        IconButton(onClick = { if (label == "Menu") showAppMenuDrawer = true else navigateTo(label) }, modifier = Modifier.weight(1f)) {
                             Icon(icon, contentDescription = label,
                                 tint = if (selected == label) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(25.dp))
@@ -1690,6 +1697,159 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onAddAccount = onAddAccount)
             "Notifications" -> NotificationsScreen(uid, Modifier.padding(padding), onOpenFriends = { navigateTo("Friends") })
             else -> SimplePage("Notifications", "Your activity will appear here", Modifier.padding(padding))
+        }
+        if (showAppMenuDrawer) {
+            PpaConnectMenuDrawer(
+                currentUid = uid,
+                onDismiss = { showAppMenuDrawer = false },
+                onProfileHeaderClick = { showAppMenuDrawer = false; viewedProfileUid = uid; navigateTo("Profile") },
+                onOpenProfile = { showAppMenuDrawer = false; viewedProfileUid = uid; navigateTo("Profile") },
+                onOpenSettings = { showAppMenuDrawer = false; navigateTo("Settings") },
+                onSearch = { showAppMenuDrawer = false; navigateTo("Search") },
+                onSignOut = { showAppMenuDrawer = false; onSignOut() },
+                onCreateReel = { showAppMenuDrawer = false; navigateTo("CreateReel") },
+                onOpenFriends = { showAppMenuDrawer = false; navigateTo("Friends") },
+                onCreatorDashboard = { showAppMenuDrawer = false; navigateTo("Reels") },
+                onAiAssistant = { showAppMenuDrawer = false; navigateTo("Reels") },
+                onSaved = { showAppMenuDrawer = false; navigateTo("Reels") },
+                onMemories = { showAppMenuDrawer = false; navigateTo("Reels") }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PpaConnectMenuDrawer(
+    currentUid: String,
+    onDismiss: () -> Unit,
+    onProfileHeaderClick: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSearch: () -> Unit,
+    onSignOut: () -> Unit,
+    onCreateReel: () -> Unit,
+    onOpenFriends: () -> Unit,
+    onCreatorDashboard: () -> Unit,
+    onAiAssistant: () -> Unit,
+    onSaved: () -> Unit,
+    onMemories: () -> Unit
+) {
+    var showMore by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
+    var showSettingsPrivacy by remember { mutableStateOf(false) }
+    val textColor = Color(0xFF1C1E21)
+    val iconColor = Color(0xFF3B3F45)
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { onDismiss() })
+            Column(
+                Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.86f).widthIn(max = 360.dp)
+                    .background(Color(0xFFFAFAFA)).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().clickable { onProfileHeaderClick() }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    UserProfileAvatar(currentUid, 44.dp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(FirebaseAuth.getInstance().currentUser?.displayName?.takeIf { it.isNotBlank() }
+                            ?: "PPA CONNECT user", color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("View your profile", color = Color(0xFF65676B), fontSize = 13.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF65676B))
+                }
+                Text("Your shortcuts", color = textColor, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("Create Reel" to Icons.Default.VideoCall, "Your profile" to Icons.Default.Person).forEach { item ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFEEF0F3)).clickable {
+                                if (item.first == "Create Reel") onCreateReel() else onOpenProfile()
+                            }.padding(vertical = 18.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(item.second, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(28.dp))
+                            Text(item.first, color = Color(0xFF65676B), fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+                HorizontalDivider(color = Color(0xFFE4E6EB), modifier = Modifier.padding(vertical = 8.dp))
+                val mainItems = listOf(
+                    Triple("Friends", Icons.Default.People, onOpenFriends),
+                    Triple("Creator Dashboard", Icons.Default.BarChart, onCreatorDashboard),
+                    Triple("AI Assistant", Icons.Default.AutoAwesome, onAiAssistant),
+                    Triple("Saved", Icons.Default.BookmarkBorder, onSaved),
+                    Triple("Memories", Icons.Default.History, onMemories)
+                )
+                mainItems.forEach { (label, icon, action) ->
+                    Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(23.dp))
+                        Text(label, color = textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 14.dp))
+                    }
+                }
+                if (showMore) {
+                    listOf("Your profile" to onOpenProfile, "Search" to onSearch, "Create Reel" to onCreateReel)
+                        .forEach { (label, action) ->
+                            Row(Modifier.fillMaxWidth().clickable { action() }.padding(start = 38.dp, top = 11.dp, bottom = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, color = textColor, fontSize = 14.sp)
+                            }
+                        }
+                }
+                TextButton(onClick = { showMore = !showMore }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showMore) "See less" else "See more", color = textColor, fontWeight = FontWeight.Bold)
+                }
+                HorizontalDivider(color = Color(0xFFE4E6EB), modifier = Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth().clickable { showHelp = !showHelp }.padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.HelpOutline, contentDescription = null, tint = iconColor, modifier = Modifier.size(23.dp))
+                    Text("Help and support", color = textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 14.dp))
+                    Spacer(Modifier.weight(1f))
+                    Icon(if (showHelp) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null, tint = Color(0xFF65676B))
+                }
+                if (showHelp) {
+                    listOf("Help center", "Report a problem").forEach { label ->
+                        Text(label, color = textColor, fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().padding(start = 38.dp, top = 11.dp, bottom = 11.dp))
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clickable { showSettingsPrivacy = !showSettingsPrivacy }
+                    .padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Settings, contentDescription = null, tint = iconColor, modifier = Modifier.size(23.dp))
+                    Text("Settings and privacy", color = textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 14.dp))
+                    Spacer(Modifier.weight(1f))
+                    Icon(if (showSettingsPrivacy) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null, tint = Color(0xFF65676B))
+                }
+                if (showSettingsPrivacy) {
+                    listOf(
+                        "Profile" to Icons.Default.Person,
+                        "Settings" to Icons.Default.Settings,
+                        "Search" to Icons.Default.Search,
+                        "Log out" to Icons.Default.Logout
+                    ).forEach { (label, icon) ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            when (label) {
+                                "Profile" -> onOpenProfile()
+                                "Settings" -> onOpenSettings()
+                                "Search" -> onSearch()
+                                "Log out" -> onSignOut()
+                            }
+                        }.padding(start = 38.dp, top = 13.dp, bottom = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(21.dp))
+                            Text(label, color = textColor, fontSize = 14.sp,
+                                modifier = Modifier.padding(start = 14.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2106,8 +2266,6 @@ private fun ReelFullscreenViewer(
     var showAccountSwitcher by remember { mutableStateOf(false) }
     var rememberedAccounts by remember(currentUid) { mutableStateOf<List<RememberedAccount>>(emptyList()) }
     var showReelsLibrary by remember { mutableStateOf(false) }
-    var showAllDrawerItems by remember { mutableStateOf(false) }
-    var showSettingsPrivacyItems by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableStateOf("Saved reels") }
     var savedLibraryReels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
     var liked by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
@@ -2518,124 +2676,21 @@ private fun ReelFullscreenViewer(
         }
     }
     if (showReelsDrawer) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f))
-            .clickable { showReelsDrawer = false }) {
-            Column(
-                Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.84f)
-                    .background(Color.White).clickable(enabled = false) {}
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(Modifier.fillMaxWidth().clickable { showAccountSwitcher = true }
-                    .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    UserProfileAvatar(currentUid, 54.dp)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(FirebaseAuth.getInstance().currentUser?.displayName?.takeIf { it.isNotBlank() }
-                            ?: "PPA CONNECT user", color = Color(0xFF101828), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("View your profile", color = Color(0xFF667085), fontSize = 13.sp)
-                    }
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Switch account or account settings",
-                        tint = Color(0xFF667085), modifier = Modifier.size(30.dp))
-                }
-
-                Divider(color = Color(0xFFEAECF0))
-                Text("Your shortcuts", color = Color(0xFF101828), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf("Create Reel" to Icons.Default.VideoCall, "Your profile" to Icons.Default.Person).forEach { item ->
-                        Column(Modifier.weight(1f).clickable {
-                            showReelsDrawer = false
-                            if (item.first == "Create Reel") onCreateReel() else onOpenUserProfile(currentUid)
-                        }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.fillMaxWidth().height(72.dp).background(Color(0xFFF2F4F7), RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center) {
-                                Icon(item.second, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(32.dp))
-                            }
-                            Text(item.first, color = Color(0xFF344054), fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
-                }
-                Divider(color = Color(0xFFEAECF0))
-                val primaryDrawerItems = listOf(
-                    Triple("Friends", Icons.Default.People, { showReelsDrawer = false; onOpenFriends() }),
-                    Triple("Creator Dashboard", Icons.Default.BarChart, { showReelsDrawer = false; libraryTab = "Creator Dashboard"; showReelsLibrary = true }),
-                    Triple("AI Assistant", Icons.Default.AutoAwesome, { showReelsDrawer = false; libraryTab = "AI Assistant"; showReelsLibrary = true }),
-                    Triple("Saved", Icons.Default.BookmarkBorder, { showReelsDrawer = false; libraryTab = "Saved reels"; showReelsLibrary = true }),
-                    Triple("Memories", Icons.Default.History, { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true })
-                )
-                primaryDrawerItems.forEach { (label, icon, action) ->
-                    Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
-                        Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(start = 16.dp))
-                    }
-                }
-                if (showAllDrawerItems) {
-                    val extraDrawerItems = listOf(
-                        Triple("Your profile", Icons.Default.Person, { showReelsDrawer = false; onOpenUserProfile(currentUid) }),
-                        Triple("Search", Icons.Default.Search, { showReelsDrawer = false; onSearch() }),
-                        Triple("Create Reel", Icons.Default.VideoCall, { showReelsDrawer = false; onCreateReel() })
-                    )
-                    extraDrawerItems.forEach { (label, icon, action) ->
-                        Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
-                            Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(start = 16.dp))
-                        }
-                    }
-                }
-                Button(onClick = { showAllDrawerItems = !showAllDrawerItems },
-                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4E7EC), contentColor = Color(0xFF101828))) {
-                    Text(if (showAllDrawerItems) "See less" else "See more")
-                }
-                Divider(color = Color(0xFFEAECF0))
-                Row(Modifier.fillMaxWidth().clickable { }.padding(vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.HelpOutline, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
-                    Text("Help and support", color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 16.dp))
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Default.ExpandMore, contentDescription = null, tint = Color(0xFF667085))
-                }
-                Row(Modifier.fillMaxWidth().clickable {
-                    showSettingsPrivacyItems = !showSettingsPrivacyItems
-                }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(25.dp))
-                    Text("Settings and privacy", color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 16.dp))
-                    Spacer(Modifier.weight(1f))
-                    Icon(if (showSettingsPrivacyItems) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (showSettingsPrivacyItems) "Collapse settings and privacy" else "Expand settings and privacy",
-                        tint = Color(0xFF667085))
-                }
-                if (showSettingsPrivacyItems) {
-                    val settingsPrivacyItems = listOf(
-                        "Profile" to Icons.Default.Person,
-                        "Settings" to Icons.Default.Settings,
-                        "Search" to Icons.Default.Search,
-                        "Log out" to Icons.Default.Logout
-                    )
-                    settingsPrivacyItems.forEach { (label, icon) ->
-                        Row(Modifier.fillMaxWidth().clickable {
-                            showReelsDrawer = false
-                            showSettingsPrivacyItems = false
-                            when (label) {
-                                "Profile" -> onOpenUserProfile(currentUid)
-                                "Settings" -> onOpenSettings()
-                                "Search" -> onSearch()
-                                "Log out" -> onSignOut()
-                            }
-                        }.padding(start = 42.dp, end = 8.dp, top = 13.dp, bottom = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, contentDescription = null, tint = Color(0xFF344054), modifier = Modifier.size(23.dp))
-                            Text(label, color = Color(0xFF101828), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(start = 16.dp))
-                        }
-                    }
-                }
-            }
-        }
+        PpaConnectMenuDrawer(
+            currentUid = currentUid,
+            onDismiss = { showReelsDrawer = false },
+            onProfileHeaderClick = { showReelsDrawer = false; showAccountSwitcher = true },
+            onOpenProfile = { showReelsDrawer = false; onOpenUserProfile(currentUid) },
+            onOpenSettings = { showReelsDrawer = false; onOpenSettings() },
+            onSearch = { showReelsDrawer = false; onSearch() },
+            onSignOut = { showReelsDrawer = false; onSignOut() },
+            onCreateReel = { showReelsDrawer = false; onCreateReel() },
+            onOpenFriends = { showReelsDrawer = false; onOpenFriends() },
+            onCreatorDashboard = { showReelsDrawer = false; libraryTab = "Creator Dashboard"; showReelsLibrary = true },
+            onAiAssistant = { showReelsDrawer = false; libraryTab = "AI Assistant"; showReelsLibrary = true },
+            onSaved = { showReelsDrawer = false; libraryTab = "Saved reels"; showReelsLibrary = true },
+            onMemories = { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true }
+        )
     }
 
     if (showAccountSwitcher) {
