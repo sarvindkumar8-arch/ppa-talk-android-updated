@@ -5207,6 +5207,7 @@ fun CreatePostScreen(
     var reelExportError by remember { mutableStateOf("") }
     var savedReelDrafts by remember(uid) { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var showReelDraftPicker by remember { mutableStateOf(false) }
+    var pendingReelDraftRestore by remember { mutableStateOf<Map<String, Any>?>(null) }
     val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         locationPermissionGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -6515,6 +6516,7 @@ fun CreatePostScreen(
                             if (uri == null || uriText.isBlank()) {
                                 message = "This draft has no valid media reference."
                             } else {
+                                pendingReelDraftRestore = draft
                                 selectedMedia = uri
                                 mediaType = draft["mediaType"] as? String ?: "video"
                                 postText = label.takeIf { it != "Untitled Reel" } ?: ""
@@ -6677,8 +6679,9 @@ fun CreatePostScreen(
         var editorProgress by remember(selectedMedia) { mutableFloatStateOf(0f) }
         var editorDuration by remember(selectedMedia) { mutableIntStateOf(0) }
         var editorToolPanel by remember { mutableStateOf("Edit") }
-        var selectedMusicUri by remember(selectedMedia) { mutableStateOf<Uri?>(null) }
-        var selectedMusicName by remember(selectedMedia) { mutableStateOf("") }
+        val restoringDraft = pendingReelDraftRestore?.takeIf { (it["mediaUri"] as? String) == selectedMedia.toString() }
+        var selectedMusicUri by remember(selectedMedia) { mutableStateOf((restoringDraft?.get("musicUri") as? String)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }) }
+        var selectedMusicName by remember(selectedMedia) { mutableStateOf(restoringDraft?.get("musicName") as? String ?: "") }
         var musicPreviewPlayer by remember(selectedMedia) { mutableStateOf<MediaPlayer?>(null) }
         var musicPreviewPlaying by remember(selectedMedia) { mutableStateOf(false) }
         DisposableEffect(selectedMedia) {
@@ -6688,9 +6691,10 @@ fun CreatePostScreen(
                 musicPreviewPlayer = null
             }
         }
-        var trimStart by remember(selectedMedia) { mutableFloatStateOf(0f) }
-        var trimEnd by remember(selectedMedia) { mutableFloatStateOf(1f) }
-        var reelSpeed by remember(selectedMedia) { mutableFloatStateOf(1f) }
+        var trimStart by remember(selectedMedia) { mutableFloatStateOf((restoringDraft?.get("trimStart") as? Number)?.toFloat() ?: 0f) }
+        var trimEnd by remember(selectedMedia) { mutableFloatStateOf((restoringDraft?.get("trimEnd") as? Number)?.toFloat() ?: 1f) }
+        var reelSpeed by remember(selectedMedia) { mutableFloatStateOf((restoringDraft?.get("reelSpeed") as? Number)?.toFloat() ?: 1f) }
+        LaunchedEffect(selectedMedia) { if (restoringDraft != null) pendingReelDraftRestore = null }
         var textColor by remember(selectedMedia) { mutableStateOf(Color.White) }
         var textStyleIndex by remember(selectedMedia) { mutableIntStateOf(0) }
         var textOffsetX by remember(selectedMedia) { mutableFloatStateOf(0f) }
@@ -7000,6 +7004,26 @@ fun CreatePostScreen(
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(enabled = !reelExporting, onClick = {
+                            val source = selectedMedia
+                            if (source == null) reelExportError = "Select a video before saving the draft."
+                            else {
+                                runCatching { context.contentResolver.takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                val draftData = hashMapOf<String, Any>(
+                                    "mediaUri" to source.toString(), "mediaType" to "video",
+                                    "text" to postText, "audience" to reelAudience, "location" to reelLocation,
+                                    "tags" to reelTags, "affiliateLink" to reelAffiliateLink, "playlist" to reelPlaylist,
+                                    "overlayText" to reelOverlayText, "sticker" to reelSticker, "effect" to reelEffect,
+                                    "trimStart" to trimStart.toDouble(), "trimEnd" to trimEnd.toDouble(),
+                                    "reelSpeed" to reelSpeed.toDouble(), "musicUri" to (selectedMusicUri?.toString() ?: ""),
+                                    "musicName" to selectedMusicName, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                )
+                                FirebaseFirestore.getInstance().collection("users").document(uid).collection("reelDrafts")
+                                    .add(draftData)
+                                    .addOnSuccessListener { message = "Reel draft saved with edit settings." }
+                                    .addOnFailureListener { reelExportError = "Draft save failed: " + (it.localizedMessage ?: "Try again.") }
+                            }
+                        }) { Icon(Icons.Default.Save, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Save draft") }
                         Button(enabled = !reelExporting, onClick = {
                             val source = selectedMedia
                             if (source == null) reelExportError = "Select a video before continuing."
