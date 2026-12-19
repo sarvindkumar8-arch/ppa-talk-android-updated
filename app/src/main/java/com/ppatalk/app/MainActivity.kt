@@ -1894,6 +1894,21 @@ private fun PpaConnectMenuDrawer(
     }
 }
 
+private fun addProfessionalFollowerIfNeeded(
+    db: FirebaseFirestore, professionalUid: String, followerUid: String, followerName: String,
+    onComplete: () -> Unit
+) {
+    db.collection("publicProfiles").document(professionalUid).get()
+        .addOnSuccessListener { profile ->
+            if (profile.getBoolean("professionalDashboardEnabled") == true) {
+                db.collection("followers").document(professionalUid).collection("list")
+                    .document(followerUid).set(mapOf("uid" to followerUid, "displayName" to followerName,
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    .addOnCompleteListener { onComplete() }
+            } else onComplete()
+        }.addOnFailureListener { onComplete() }
+}
+
 private fun sendFriendRequestSafely(
     db: FirebaseFirestore, fromUid: String, toUid: String, fromName: String, toName: String,
     onResult: (Boolean, String) -> Unit
@@ -1904,13 +1919,13 @@ private fun sendFriendRequestSafely(
             "pending" -> onResult(false, "Friend request already sent.")
             "accepted" -> onResult(false, "You are already friends.")
             "rejected" -> requestRef.update("status", "pending")
-                .addOnSuccessListener { onResult(true, "Friend request sent again.") }
+                 .addOnSuccessListener { addProfessionalFollowerIfNeeded(db, toUid, fromUid, fromName) { onResult(true, "Friend request sent again.") } }
                 .addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not resend request.") }
             else -> requestRef.set(hashMapOf(
                 "fromUid" to fromUid, "toUid" to toUid, "fromName" to fromName, "toName" to toName,
                 "status" to "pending",
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-            )).addOnSuccessListener { onResult(true, "Friend request sent.") }
+            )).addOnSuccessListener { addProfessionalFollowerIfNeeded(db, toUid, fromUid, fromName) { onResult(true, "Friend request sent.") } }
                 .addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not send request.") }
         }
     }.addOnFailureListener {
@@ -1920,7 +1935,7 @@ private fun sendFriendRequestSafely(
             "fromUid" to fromUid, "toUid" to toUid, "fromName" to fromName, "toName" to toName,
             "status" to "pending",
             "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-        )).addOnSuccessListener { onResult(true, "Friend request sent.") }
+        )).addOnSuccessListener { addProfessionalFollowerIfNeeded(db, toUid, fromUid, fromName) { onResult(true, "Friend request sent.") } }
             .addOnFailureListener { createError ->
                 onResult(false, createError.localizedMessage ?: "Could not send friend request. Check Firestore rules.")
             }
