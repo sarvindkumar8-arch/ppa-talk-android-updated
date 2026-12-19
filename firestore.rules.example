@@ -545,8 +545,10 @@ service cloud.firestore {
     match /following/{profileUid}/list/{followedUid} {
       allow read: if owns(profileUid);
       allow create, update: if signedIn()
-        && request.auth.uid == profileUid
-        && request.resource.data.uid == followedUid;
+        && (request.auth.uid == profileUid || request.auth.uid == followedUid)
+        && request.resource.data.uid == followedUid
+        && exists(/databases/$(database)/documents/friends/$(profileUid)/list/$(followedUid))
+        && exists(/databases/$(database)/documents/friends/$(followedUid)/list/$(profileUid));
       allow delete: if signedIn() && owns(profileUid);
     }
 
