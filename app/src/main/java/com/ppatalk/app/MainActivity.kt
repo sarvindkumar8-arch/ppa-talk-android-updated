@@ -1701,9 +1701,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onOpenSettings = { navigateTo("Settings") },
                 onSignOut = onSignOut,
                 onSwitchAccount = onSwitchAccount,
-                onAddAccount = onAddAccount,
-                openStoryArchiveAction = openStoryArchiveAction,
-                openStoryHighlightsAction = openStoryHighlightsAction)
+                onAddAccount = onAddAccount)
             "Notifications" -> NotificationsScreen(uid, Modifier.padding(padding), onOpenFriends = { navigateTo("Friends") })
             else -> SimplePage("Notifications", "Your activity will appear here", Modifier.padding(padding))
         }
