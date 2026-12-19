@@ -1644,6 +1644,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "StoryArchive" -> StoryArchiveScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "StoryHighlights" -> StoryHighlightsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "CreatorDashboard" -> CreatorDashboardScreen(uid) { handleBack() }
+            "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
                 ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") })
@@ -1658,8 +1659,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "Menu" -> Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Menu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
-                listOf("Profile", "Settings", "Search").forEach { item ->
-                    OutlinedButton(onClick = { navigateTo(item) }, modifier = Modifier.fillMaxWidth()) { Text(item) }
+                listOf("Profile", "Settings", "Search", "Explore", "Story Archive", "Story Highlights", "Creator Dashboard").forEach { item ->
+                    OutlinedButton(onClick = { navigateTo(when (item) { "Story Archive" -> "StoryArchive"; "Story Highlights" -> "StoryHighlights"; "Creator Dashboard" -> "CreatorDashboard"; else -> item }) }, modifier = Modifier.fillMaxWidth()) { Text(item) }
                 }
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
             }
@@ -10925,6 +10926,65 @@ private fun switchRememberedAccount(context: android.content.Context, targetUid:
 
 
 @Composable
+private fun ExploreScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var posts by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var selectedTag by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        db.collection("posts").limit(150).get()
+            .addOnSuccessListener { snapshot ->
+                posts = snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                    .mapNotNull { doc -> doc.data?.plus("id" to doc.id) }
+                loading = false
+            }
+            .addOnFailureListener { e -> error = e.localizedMessage ?: "Explore could not load."; loading = false }
+    }
+    val trending = remember(posts) {
+        posts.flatMap { post -> Regex("#[A-Za-z0-9_]{2,30}").findAll(post["text"] as? String ?: "").map { it.value.lowercase() }.toList() }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(12)
+    }
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Explore", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        Text("Trending hashtags", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (trending.isEmpty() && !loading) Text("Hashtags will appear as people publish posts with #tags.", modifier = Modifier.padding(16.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(trending.size) { index ->
+                val tag = trending[index]
+                FilterChip(selected = selectedTag == tag.key, onClick = { selectedTag = if (selectedTag == tag.key) null else tag.key },
+                    label = { Text(tag.key + " · " + tag.value) })
+            }
+        }
+        HorizontalDivider()
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            error.isNotBlank() -> Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+            else -> {
+                val visible = if (selectedTag == null) posts else posts.filter { (it["text"] as? String ?: "").contains(selectedTag!!, ignoreCase = true) }
+                LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(visible.size) { index ->
+                        val post = visible[index]
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(post["authorName"] as? String ?: "PPA CONNECT creator", fontWeight = FontWeight.Bold)
+                                Text(post["text"] as? String ?: if (post["postType"] == "reel") "Reel" else "Post")
+                                Text((post["likesCount"] ?: 0).toString() + " likes · " + (post["commentsCount"] ?: 0).toString() + " comments",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (visible.isEmpty()) item { Text("No posts found for this hashtag.", modifier = Modifier.padding(16.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }
     var selectedTab by remember { mutableStateOf("Overview") }
@@ -10944,18 +11004,28 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
     var latestContent by remember { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
     var selectedContentLibraryTab by remember { mutableStateOf("Library") }
 
-    LaunchedEffect(uid) {
+    LaunchedEffect(uid, period) {
+        loading = true
+        val cutoff = when (period) {
+            "Today" -> java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            "7 days" -> System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+            else -> System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        }
         db.collection("posts").whereEqualTo("uid", uid).get()
             .addOnSuccessListener { snapshot ->
-                totalPosts = snapshot.size()
-                totalViews = snapshot.documents.sumOf { it.getLong("viewCount") ?: it.getLong("views") ?: 0L }
-                totalLikes = snapshot.documents.sumOf { it.getLong("likesCount") ?: 0L }
-                totalComments = snapshot.documents.sumOf { it.getLong("commentsCount") ?: 0L }
-                totalShares = snapshot.documents.sumOf { it.getLong("sharesCount") ?: it.getLong("shareCount") ?: 0L }
-                totalSaves = snapshot.documents.sumOf { it.getLong("savesCount") ?: it.getLong("savedCount") ?: 0L }
-                totalReels = snapshot.documents.count { it.getString("postType") == "reel" || it.getString("mediaType") == "video" }
-                totalPhotos = snapshot.documents.count { it.getString("mediaType") == "image" }
-                latestContent = snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                val filtered = snapshot.documents.filter { (it.getTimestamp("createdAt")?.toDate()?.time ?: 0L) >= cutoff }
+                totalPosts = filtered.size
+                totalViews = filtered.sumOf { it.getLong("viewCount") ?: it.getLong("views") ?: 0L }
+                totalLikes = filtered.sumOf { it.getLong("likesCount") ?: 0L }
+                totalComments = filtered.sumOf { it.getLong("commentsCount") ?: 0L }
+                totalShares = filtered.sumOf { it.getLong("sharesCount") ?: it.getLong("shareCount") ?: 0L }
+                totalSaves = filtered.sumOf { it.getLong("savesCount") ?: it.getLong("savedCount") ?: 0L }
+                totalReels = filtered.count { it.getString("postType") == "reel" || it.getString("mediaType") == "video" }
+                totalPhotos = filtered.count { it.getString("mediaType") == "image" }
+                latestContent = filtered.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
                     .take(8).map { doc ->
                         (doc.getString("text")?.takeIf { it.isNotBlank() }
                             ?: if (doc.getString("postType") == "reel" || doc.getString("mediaType") == "video") "Reel" else "Post") to
