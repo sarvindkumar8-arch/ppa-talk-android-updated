@@ -1505,3 +1505,10 @@ exports.issueOwnAccountSessionToken = onCall(
     return { token: await getAuth().createCustomToken(uid) };
   }
 );
+
+
+// Live Arena wallet, gift and battle APIs use the existing Firebase Auth identity
+// and Firestore database. Purchases and creator payouts remain disabled until onboarding.
+Object.assign(exports, require("./live-arena-firestore")({
+  onCall, HttpsError, db, FieldValue, consumeRateLimit, REGION
+}));
