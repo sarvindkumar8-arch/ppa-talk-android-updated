@@ -2911,6 +2911,7 @@ fun HomeFeed(
     var hiddenPostIds by remember { mutableStateOf(setOf<String>()) }
     var selectedFeedTab by remember(currentUid) { mutableStateOf("For You") }
     var followingUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
+    var blockedUserUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var refreshKey by remember(currentUid) { mutableIntStateOf(0) }
     var visiblePostLimit by remember(currentUid) { mutableIntStateOf(10) }
     DisposableEffect(currentUid, refreshKey) {
@@ -2993,6 +2994,13 @@ fun HomeFeed(
             .addSnapshotListener { snapshot, _ ->
                 followingUids = snapshot?.documents.orEmpty().map { it.id }.toSet()
                 visiblePostLimit = 10
+            }
+        onDispose { registration.remove() }
+    }
+    DisposableEffect(currentUid) {
+        val registration = FirebaseFirestore.getInstance().collection("users").document(currentUid)
+            .collection("blockedUsers").addSnapshotListener { snapshot, _ ->
+                blockedUserUids = snapshot?.documents.orEmpty().map { it.id }.toSet()
             }
         onDispose { registration.remove() }
     }
@@ -3079,6 +3087,7 @@ fun HomeFeed(
         if (!loading && posts.isEmpty() && error.isBlank()) item { Text("No posts yet. Be the first to share something!") }
         val filteredPosts = posts
             .filterNot { it.id in hiddenPostIds }
+            .filterNot { it.uid in blockedUserUids }
             .filter { selectedFeedTab == "For You" || it.uid == currentUid || it.uid in followingUids }
             .sortedByDescending { it.createdAt?.time ?: 0L }
         items(filteredPosts.take(visiblePostLimit), key = { it.id }) { post ->
@@ -8691,6 +8700,43 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
 }
 
 
+@Composable
+private fun BlockUserAction(currentUid: String, targetUid: String, targetName: String, onChanged: (Boolean) -> Unit) {
+    if (currentUid == targetUid) return
+    val db = remember { FirebaseFirestore.getInstance() }
+    var blocked by remember(currentUid, targetUid) { mutableStateOf(false) }
+    var busy by remember(currentUid, targetUid) { mutableStateOf(false) }
+    var confirm by remember(currentUid, targetUid) { mutableStateOf(false) }
+    DisposableEffect(currentUid, targetUid) {
+        val reg = db.collection("users").document(currentUid).collection("blockedUsers").document(targetUid)
+            .addSnapshotListener { snap, _ -> blocked = snap?.exists() == true }
+        onDispose { reg.remove() }
+    }
+    OutlinedButton(enabled = !busy, onClick = {
+        if (blocked) {
+            busy = true
+            db.collection("users").document(currentUid).collection("blockedUsers").document(targetUid).delete()
+                .addOnSuccessListener { busy = false; onChanged(false) }
+                .addOnFailureListener { busy = false }
+        } else confirm = true
+    }, modifier = Modifier.fillMaxWidth()) {
+        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        else Icon(if (blocked) Icons.Default.PersonAdd else Icons.Default.Block, contentDescription = null)
+        Spacer(Modifier.width(8.dp)); Text(if (blocked) "Unblock $targetName" else "Block user")
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text("Block $targetName?") },
+        text = { Text("Their posts will be hidden from your feed. You can unblock them later from this profile.") },
+        confirmButton = { TextButton(onClick = {
+            confirm = false; busy = true
+            db.collection("users").document(currentUid).collection("blockedUsers").document(targetUid)
+                .set(mapOf("uid" to targetUid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                .addOnSuccessListener { busy = false; onChanged(true) }
+                .addOnFailureListener { busy = false }
+        }) { Text("Block") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PublicProfileScreen(
@@ -8868,6 +8914,7 @@ fun PublicProfileScreen(
                         Icon(Icons.Default.Chat, null); Spacer(Modifier.width(6.dp)); Text("Message")
                     }
                 }
+                BlockUserAction(currentUid, uid, displayName) { blocked -> actionMessage = if (blocked) "User blocked. Their posts will be hidden from your feed." else "User unblocked." }
                 if (actionMessage.isNotBlank()) Text(actionMessage, color = RoyalBlue, style = MaterialTheme.typography.bodySmall)
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -8969,6 +9016,7 @@ fun PublicProfileScreen(
                         Text("Message")
                     }
                 }
+                BlockUserAction(currentUid, uid, displayName) { blocked -> actionMessage = if (blocked) "User blocked. Their posts will be hidden from your feed." else "User unblocked." }
                 if (actionMessage.isNotBlank()) Text(actionMessage, color = RoyalBlue, style = MaterialTheme.typography.bodySmall)
             }
             if (showFriendOptions && friendStatus == "Friends" && friendOptionsPage == "menu") {
