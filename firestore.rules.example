@@ -654,5 +654,36 @@ service cloud.firestore {
       }
     }
 
+ 
+    // Live Arena financial records are server-managed only. Clients may read
+    // their own wallet and public gift catalog; all balance/ledger mutations
+    // must go through authenticated callable Functions.
+    match /liveArenaWallets/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update, delete: if false;
+    }
+    match /liveArenaWalletLedger/{entryId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+    match /liveArenaGifts/{giftId} {
+      allow read: if signedIn() && resource.data.active == true;
+      allow write: if false;
+    }
+    match /liveArenaBattles/{battleId} {
+      allow read: if signedIn()
+        && (resource.data.hostAUid == request.auth.uid
+          || resource.data.hostBUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+    match /liveArenaGiftTransactions/{transactionId} {
+      allow read: if signedIn()
+        && (resource.data.senderUid == request.auth.uid
+          || resource.data.receiverUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+    match /liveArenaGiftRequests/{requestId} {
+      allow read, write: if false;
+    }
   }
 }
