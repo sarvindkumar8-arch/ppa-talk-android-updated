@@ -6313,9 +6313,21 @@ fun CreatePostScreen(
                             if (media == null) {
                                 reelSettingsNotice = "error: Select a video before saving a Reel draft."
                             } else {
-                                runCatching { context.contentResolver.takePersistableUriPermission(media, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                val draftMediaDir = java.io.File(context.filesDir, "reel_drafts").apply { mkdirs() }
+                                val extension = if (mediaType == "image") "jpg" else "mp4"
+                                val savedMedia = java.io.File(draftMediaDir, "draft_" + System.currentTimeMillis() + "." + extension)
+                                val copied = runCatching {
+                                    context.contentResolver.openInputStream(media)?.use { input ->
+                                        savedMedia.outputStream().use { output -> input.copyTo(output) }
+                                    } ?: throw IllegalStateException("Media file could not be opened.")
+                                    savedMedia.exists() && savedMedia.length() > 0L
+                                }.getOrDefault(false)
+                                if (!copied) {
+                                    reelSettingsNotice = "error: Could not copy media into private draft storage."
+                                    return@IconButton
+                                }
                                 val draft = hashMapOf<String, Any>(
-                                    "uid" to uid, "mediaUri" to media.toString(), "mediaType" to mediaType,
+                                    "uid" to uid, "mediaUri" to Uri.fromFile(savedMedia).toString(), "mediaType" to mediaType,
                                     "text" to postText, "audience" to reelAudience, "location" to reelLocation,
                                     "tags" to reelTags, "affiliateLink" to reelAffiliateLink,
                                     "playlist" to reelPlaylist, "overlayText" to reelOverlayText,
