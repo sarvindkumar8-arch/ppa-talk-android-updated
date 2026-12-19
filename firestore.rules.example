@@ -110,6 +110,16 @@ service cloud.firestore {
         allow delete: if owns(userId);
       }
 
+      // Story highlights are private to the profile owner.
+      match /storyHighlights/{storyId} {
+        allow read: if owns(userId);
+        allow create, update: if owns(userId)
+          && request.resource.data.uid == userId
+          && request.resource.data.storyId == storyId
+          && request.resource.data.keys().hasOnly(['uid', 'storyId', 'mediaUrl', 'storagePath', 'mediaType', 'createdAt', 'addedAt']);
+        allow delete: if owns(userId);
+      }
+
       // Share-to-groups preferences are private to the account owner.
       match /settings/{settingId} {
         allow read: if owns(userId) && settingId == 'shareToGroups';
@@ -356,7 +366,9 @@ service cloud.firestore {
 
     // Story media is visible only to its owner, accepted friends, or public-profile viewers.
     match /stories/{storyId} {
-      allow read: if canReadStory(resource.data) && resource.data.expiresAt is timestamp && resource.data.expiresAt > request.time;
+      // Owners can read expired stories for their private archive; other viewers only see active stories.
+      allow read: if owns(resource.data.uid)
+        || (canReadStory(resource.data) && resource.data.expiresAt is timestamp && resource.data.expiresAt > request.time);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'uid', 'authorName', 'mediaUrl', 'mediaType', 'storagePath', 'createdAt', 'expiresAt'
