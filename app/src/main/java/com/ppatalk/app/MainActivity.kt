@@ -11036,7 +11036,8 @@ private fun SavedReelsLibraryScreen(uid: String, modifier: Modifier = Modifier, 
                 }
             }
             else -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(3.dp)) {
-                items(items, key = { it.id }) { item ->
+                items(count = items.size, key = { index -> items[index].id }) { index ->
+                    val item = items[index]
                     val url = rememberSecureMediaUrl("reel", item.id, item.storagePath, item.thumbnailUrl.ifBlank { item.mediaUrl })
                     Box(Modifier.aspectRatio(0.72f).padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black)) {
                         AsyncImage(model = url, contentDescription = item.text, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -11091,7 +11092,8 @@ private fun UserMemoriesScreen(uid: String, modifier: Modifier = Modifier, onBac
                 }
             }
             else -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(3.dp)) {
-                items(photos, key = { it.id }) { photo ->
+                items(count = photos.size, key = { index -> photos[index].id }) { index ->
+                    val photo = photos[index]
                     val url = rememberSecureMediaUrl("post", photo.id, photo.storagePath, photo.thumbnailUrl.ifBlank { photo.mediaUrl })
                     AsyncImage(model = url, contentDescription = photo.text, modifier = Modifier.aspectRatio(1f).padding(2.dp).clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Crop)
                 }
