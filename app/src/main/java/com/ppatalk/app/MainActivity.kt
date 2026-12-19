@@ -1696,8 +1696,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onCreateReel = { navigateTo("CreateReel") },
                 onSearch = { navigateTo("Search") },
                 onOpenFriends = { navigateTo("Friends") },
-                onOpenStoryArchive = { navigateTo("StoryArchive") },
-                onOpenStoryHighlights = { navigateTo("StoryHighlights") },
+                openStoryArchiveAction = { navigateTo("StoryArchive") },
+                openStoryHighlightsAction = { navigateTo("StoryHighlights") },
                 onOpenSettings = { navigateTo("Settings") },
                 onSignOut = onSignOut,
                 onSwitchAccount = onSwitchAccount,
@@ -2159,8 +2159,8 @@ fun ReelsScreen(
     onCreateReel: () -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
-    onOpenStoryArchive: () -> Unit = {},
-    onOpenStoryHighlights: () -> Unit = {},
+    openStoryArchiveAction: () -> Unit = {},
+    openStoryHighlightsAction: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onSwitchAccount: (String) -> Unit = {},
@@ -2780,8 +2780,8 @@ private fun ReelFullscreenViewer(
             onAiAssistant = { showReelsDrawer = false; libraryTab = "AI Assistant"; showReelsLibrary = true },
             onSaved = { showReelsDrawer = false; libraryTab = "Saved reels"; showReelsLibrary = true },
             onMemories = { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true },
-            onStoryArchive = { showReelsDrawer = false; onOpenStoryArchive() },
-            onStoryHighlights = { showReelsDrawer = false; onOpenStoryHighlights() }
+            onStoryArchive = { showReelsDrawer = false; openStoryArchiveAction() },
+            onStoryHighlights = { showReelsDrawer = false; openStoryHighlightsAction() }
         )
     }
 
