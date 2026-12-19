@@ -1739,6 +1739,15 @@ private fun PpaConnectMenuDrawer(
     var showMore by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
     var showSettingsPrivacy by remember { mutableStateOf(false) }
+    var professionalDashboardEnabled by remember { mutableStateOf(false) }
+    var professionalDashboardBusy by remember { mutableStateOf(false) }
+    DisposableEffect(currentUid) {
+        val ref = FirebaseFirestore.getInstance().collection("publicProfiles").document(currentUid)
+        val registration = ref.addSnapshotListener { snapshot, _ ->
+            professionalDashboardEnabled = snapshot?.getBoolean("professionalDashboardEnabled") == true
+        }
+        onDispose { registration.remove() }
+    }
     val textColor = Color(0xFF1C1E21)
     val iconColor = Color(0xFF3B3F45)
 
@@ -1777,6 +1786,35 @@ private fun PpaConnectMenuDrawer(
                     }
                 }
                 HorizontalDivider(color = Color(0xFFE4E6EB), modifier = Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth().clickable(enabled = !professionalDashboardBusy) {
+                    professionalDashboardBusy = true
+                    val next = !professionalDashboardEnabled
+                    FirebaseFirestore.getInstance().collection("publicProfiles").document(currentUid)
+                        .set(mapOf("uid" to currentUid, "professionalDashboardEnabled" to next,
+                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()),
+                            com.google.firebase.firestore.SetOptions.merge())
+                        .addOnSuccessListener { professionalDashboardEnabled = next; professionalDashboardBusy = false }
+                        .addOnFailureListener { professionalDashboardBusy = false }
+                }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.BarChart, contentDescription = null, tint = iconColor, modifier = Modifier.size(23.dp))
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text("Professional dashboard", color = textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (professionalDashboardEnabled) "On · Followers and following" else "Off · Friends profile",
+                            color = Color(0xFF65676B), fontSize = 12.sp)
+                    }
+                    Switch(checked = professionalDashboardEnabled, onCheckedChange = { enabled ->
+                        if (!professionalDashboardBusy) {
+                            professionalDashboardBusy = true
+                            FirebaseFirestore.getInstance().collection("publicProfiles").document(currentUid)
+                                .set(mapOf("uid" to currentUid, "professionalDashboardEnabled" to enabled,
+                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()),
+                                    com.google.firebase.firestore.SetOptions.merge())
+                                .addOnSuccessListener { professionalDashboardEnabled = enabled; professionalDashboardBusy = false }
+                                .addOnFailureListener { professionalDashboardBusy = false }
+                        }
+                    }, enabled = !professionalDashboardBusy)
+                }
+                HorizontalDivider(color = Color(0xFFE4E6EB), modifier = Modifier.padding(vertical = 5.dp))
                 val mainItems = listOf(
                     Triple("Friends", Icons.Default.People, onOpenFriends),
                     Triple("Creator Dashboard", Icons.Default.BarChart, onCreatorDashboard),
@@ -7737,6 +7775,9 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var isError by remember { mutableStateOf(false) }
     var postCount by remember { mutableStateOf(0) }
     var friendCount by remember { mutableStateOf(0) }
+    var professionalDashboardEnabled by remember { mutableStateOf(false) }
+    var followerCount by remember { mutableStateOf(0) }
+    var followingCount by remember { mutableStateOf(0) }
     var profileTab by remember { mutableStateOf("All") }
     var galleryItems by remember { mutableStateOf(emptyList<ProfileGalleryItem>()) }
     var galleryFilter by remember { mutableStateOf("All photos") }
@@ -7832,6 +7873,15 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         val friendsRegistration = db.collection("friends").document(uid).collection("list").addSnapshotListener { snap, _ ->
             if (snap != null) friendCount = snap.size()
         }
+        val professionalRegistration = db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ ->
+            professionalDashboardEnabled = snap?.getBoolean("professionalDashboardEnabled") == true
+        }
+        val followersRegistration = db.collection("followers").document(uid).collection("list").addSnapshotListener { snap, _ ->
+            followerCount = snap?.size() ?: 0
+        }
+        val followingRegistration = db.collection("following").document(uid).collection("list").addSnapshotListener { snap, _ ->
+            followingCount = snap?.size() ?: 0
+        }
         val galleryRegistration = db.collection("posts").whereEqualTo("uid", uid).addSnapshotListener { snap, _ ->
             if (snap != null) galleryItems = snap.documents.mapNotNull { doc ->
                 val url = doc.getString("mediaUrl").orEmpty()
@@ -7849,7 +7899,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 }
             }.sortedByDescending { it.id }
         }
-        onDispose { postsRegistration.remove(); friendsRegistration.remove(); galleryRegistration.remove() }
+        onDispose { postsRegistration.remove(); friendsRegistration.remove(); professionalRegistration.remove(); followersRegistration.remove(); followingRegistration.remove(); galleryRegistration.remove() }
     }
 
     DisposableEffect(uid) {
@@ -8147,8 +8197,13 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
             if (bio.isNotBlank()) Text(bio, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(postCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Posts", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(friendCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Friends", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("—", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Followers", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (professionalDashboardEnabled) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(followerCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Followers", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(followingCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Following", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(friendCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Friends", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("—", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Followers", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showProfileSetup = true; message = ""; isError = false }, modifier = Modifier.weight(1f)) {
