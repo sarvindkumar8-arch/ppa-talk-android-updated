@@ -1655,7 +1655,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "StoryArchive" -> StoryArchiveScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "StoryHighlights" -> StoryHighlightsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "CreatorDashboard" -> CreatorDashboardScreen(uid) { handleBack() }
-            "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
+            "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() }, onOpenProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
                 ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") }, onOpenHighlights = { navigateTo("StoryHighlights") })
@@ -7991,6 +7991,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var coverPhotoUrl by remember { mutableStateOf("") }
     var photoOriginalUrl by remember { mutableStateOf("") }
     var coverPhotoOriginalUrl by remember { mutableStateOf("") }
+    var profileHighlightAlbums by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -8104,6 +8105,13 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         val followingRegistration = db.collection("following").document(uid).collection("list").addSnapshotListener { snap, _ ->
             followingCount = snap?.size() ?: 0
         }
+        val highlightRegistration = db.collection("users").document(uid).collection("storyHighlights")
+            .addSnapshotListener { snap, _ ->
+                val all = snap?.documents.orEmpty().mapNotNull { it.data?.plus("id" to it.id) }
+                profileHighlightAlbums = all.groupBy { it["albumName"] as? String ?: "My Highlights" }
+                    .mapNotNull { (name, items) -> items.firstOrNull()?.let { it + ("albumName" to name) } }
+                    .sortedBy { it["albumName"] as? String ?: "" }
+            }
         val galleryRegistration = db.collection("posts").whereEqualTo("uid", uid).addSnapshotListener { snap, _ ->
             if (snap != null) galleryItems = snap.documents.mapNotNull { doc ->
                 val url = doc.getString("mediaUrl").orEmpty()
@@ -8121,7 +8129,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 }
             }.sortedByDescending { it.id }
         }
-        onDispose { postsRegistration.remove(); friendsRegistration.remove(); professionalRegistration.remove(); followersRegistration.remove(); followingRegistration.remove(); galleryRegistration.remove() }
+        onDispose { postsRegistration.remove(); friendsRegistration.remove(); professionalRegistration.remove(); followersRegistration.remove(); followingRegistration.remove(); galleryRegistration.remove(); highlightRegistration.remove() }
     }
 
     DisposableEffect(uid) {
@@ -8417,10 +8425,27 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
             Text(displayName.ifBlank { "PPA Talk user" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
             if (username.isNotBlank()) Text("@$username", style = MaterialTheme.typography.bodyMedium, color = RoyalBlue)
             if (bio.isNotBlank()) Text(bio, style = MaterialTheme.typography.bodyMedium)
+            if (profileHighlightAlbums.isNotEmpty()) {
+                LazyRow(contentPadding = PaddingValues(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(profileHighlightAlbums.size) { index ->
+                        val album = profileHighlightAlbums[index]
+                        val albumName = album["albumName"] as? String ?: "My Highlights"
+                        val storyId = album["storyId"] as? String ?: ""
+                        val cover = rememberSecureMediaUrl("story", storyId, album["storagePath"] as? String ?: "", album["mediaUrl"] as? String ?: "")
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.width(72.dp).clickable { onOpenHighlights() }) {
+                            AsyncImage(model = cover, contentDescription = albumName,
+                                modifier = Modifier.size(62.dp).border(2.dp, RoyalBlue, CircleShape).padding(3.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop)
+                            Text(albumName, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
             OutlinedButton(onClick = onOpenHighlights, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Collections, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Story Highlights")
+                Text("Manage Story Highlights")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(postCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Posts", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -10967,7 +10992,7 @@ private fun switchRememberedAccount(context: android.content.Context, targetUid:
 
 
 @Composable
-private fun ExploreScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
+private fun ExploreScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: (String) -> Unit = {}) {
     val db = remember { FirebaseFirestore.getInstance() }
     var posts by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -11021,7 +11046,14 @@ private fun ExploreScreen(uid: String, modifier: Modifier = Modifier, onBack: ()
                         val previewUrl = rememberSecureMediaUrl(secureType, id, storagePath, media)
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(post["authorName"] as? String ?: "PPA CONNECT creator", fontWeight = FontWeight.Bold)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(post["authorName"] as? String ?: "PPA CONNECT creator", fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f))
+                                    TextButton(onClick = {
+                                        val creatorUid = post["uid"] as? String ?: ""
+                                        if (creatorUid.isNotBlank()) onOpenProfile(creatorUid)
+                                    }) { Text("View profile") }
+                                }
                                 if (media.isNotBlank() || storagePath.isNotBlank()) {
                                     AsyncImage(model = previewUrl, contentDescription = "Explore post preview",
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 280.dp).clip(RoundedCornerShape(10.dp)),
