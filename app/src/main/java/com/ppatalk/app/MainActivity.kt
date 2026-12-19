@@ -1742,7 +1742,7 @@ private fun PpaConnectMenuDrawer(
     var professionalDashboardEnabled by remember { mutableStateOf(false) }
     var professionalDashboardBusy by remember { mutableStateOf(false) }
     DisposableEffect(currentUid) {
-        val ref = FirebaseFirestore.getInstance().collection("publicProfiles").document(currentUid)
+        val ref = FirebaseFirestore.getInstance().collection("profileDirectory").document(currentUid)
         val registration = ref.addSnapshotListener { snapshot, _ ->
             professionalDashboardEnabled = snapshot?.getBoolean("professionalDashboardEnabled") == true
         }
@@ -1789,12 +1789,15 @@ private fun PpaConnectMenuDrawer(
                 Row(Modifier.fillMaxWidth().clickable(enabled = !professionalDashboardBusy) {
                     professionalDashboardBusy = true
                     val next = !professionalDashboardEnabled
-                    FirebaseFirestore.getInstance().collection("publicProfiles").document(currentUid)
-                        .set(mapOf("uid" to currentUid, "professionalDashboardEnabled" to next,
-                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()),
-                            com.google.firebase.firestore.SetOptions.merge())
-                        .addOnSuccessListener { professionalDashboardEnabled = next; professionalDashboardBusy = false }
-                        .addOnFailureListener { professionalDashboardBusy = false }
+                    run {
+                        val db = FirebaseFirestore.getInstance()
+                        val values = mapOf("uid" to currentUid, "professionalDashboardEnabled" to next,
+                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                        db.batch().set(db.collection("publicProfiles").document(currentUid), values, com.google.firebase.firestore.SetOptions.merge())
+                            .set(db.collection("profileDirectory").document(currentUid), values, com.google.firebase.firestore.SetOptions.merge())
+                            .commit().addOnSuccessListener { professionalDashboardEnabled = next; professionalDashboardBusy = false }
+                            .addOnFailureListener { professionalDashboardBusy = false }
+                    }
                 }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.BarChart, contentDescription = null, tint = iconColor, modifier = Modifier.size(23.dp))
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -1805,12 +1808,15 @@ private fun PpaConnectMenuDrawer(
                     Switch(checked = professionalDashboardEnabled, onCheckedChange = { enabled ->
                         if (!professionalDashboardBusy) {
                             professionalDashboardBusy = true
-                            FirebaseFirestore.getInstance().collection("publicProfiles").document(currentUid)
-                                .set(mapOf("uid" to currentUid, "professionalDashboardEnabled" to enabled,
-                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()),
-                                    com.google.firebase.firestore.SetOptions.merge())
-                                .addOnSuccessListener { professionalDashboardEnabled = enabled; professionalDashboardBusy = false }
-                                .addOnFailureListener { professionalDashboardBusy = false }
+                            run {
+                                val db = FirebaseFirestore.getInstance()
+                                val values = mapOf("uid" to currentUid, "professionalDashboardEnabled" to enabled,
+                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                db.batch().set(db.collection("publicProfiles").document(currentUid), values, com.google.firebase.firestore.SetOptions.merge())
+                                    .set(db.collection("profileDirectory").document(currentUid), values, com.google.firebase.firestore.SetOptions.merge())
+                                    .commit().addOnSuccessListener { professionalDashboardEnabled = enabled; professionalDashboardBusy = false }
+                                    .addOnFailureListener { professionalDashboardBusy = false }
+                            }
                         }
                     }, enabled = !professionalDashboardBusy)
                 }
@@ -1898,7 +1904,7 @@ private fun addProfessionalFollowerIfNeeded(
     db: FirebaseFirestore, professionalUid: String, followerUid: String, followerName: String,
     onComplete: () -> Unit
 ) {
-    db.collection("publicProfiles").document(professionalUid).get()
+    db.collection("profileDirectory").document(professionalUid).get()
         .addOnSuccessListener { profile ->
             if (profile.getBoolean("professionalDashboardEnabled") == true) {
                 db.collection("followers").document(professionalUid).collection("list")
