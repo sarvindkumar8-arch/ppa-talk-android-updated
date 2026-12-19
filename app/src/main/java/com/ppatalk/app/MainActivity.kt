@@ -1696,6 +1696,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onCreateReel = { navigateTo("CreateReel") },
                 onSearch = { navigateTo("Search") },
                 onOpenFriends = { navigateTo("Friends") },
+                onOpenStoryArchive = { navigateTo("StoryArchive") },
+                onOpenStoryHighlights = { navigateTo("StoryHighlights") },
                 onOpenSettings = { navigateTo("Settings") },
                 onSignOut = onSignOut,
                 onSwitchAccount = onSwitchAccount,
@@ -2157,6 +2159,8 @@ fun ReelsScreen(
     onCreateReel: () -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
+    onOpenStoryArchive: () -> Unit = {},
+    onOpenStoryHighlights: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onSwitchAccount: (String) -> Unit = {},
@@ -2776,8 +2780,8 @@ private fun ReelFullscreenViewer(
             onAiAssistant = { showReelsDrawer = false; libraryTab = "AI Assistant"; showReelsLibrary = true },
             onSaved = { showReelsDrawer = false; libraryTab = "Saved reels"; showReelsLibrary = true },
             onMemories = { showReelsDrawer = false; libraryTab = "Watched reels"; showReelsLibrary = true },
-            onStoryArchive = { showReelsDrawer = false; libraryTab = "Story Archive"; showReelsLibrary = true },
-            onStoryHighlights = { showReelsDrawer = false; libraryTab = "Story Highlights"; showReelsLibrary = true }
+            onStoryArchive = { showReelsDrawer = false; onOpenStoryArchive() },
+            onStoryHighlights = { showReelsDrawer = false; onOpenStoryHighlights() }
         )
     }
 
@@ -5167,6 +5171,8 @@ fun CreatePostScreen(
     var reelPhotoDurationSeconds by remember { mutableIntStateOf(3) }
     var reelExporting by remember { mutableStateOf(false) }
     var reelExportError by remember { mutableStateOf("") }
+    var savedReelDrafts by remember(uid) { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var showReelDraftPicker by remember { mutableStateOf(false) }
     val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         locationPermissionGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -5263,7 +5269,16 @@ fun CreatePostScreen(
                                     "Camera" -> "Camera capture will be available here soon."
                                     "Music" -> "Choose music after selecting a video."
                                     "Templates" -> "Reel templates are coming soon."
-                                    "Drafts" -> "No saved drafts yet."
+                                    "Drafts" -> {
+                                        FirebaseFirestore.getInstance().collection("users").document(uid)
+                                            .collection("reelDrafts").get()
+                                            .addOnSuccessListener { snapshot ->
+                                                savedReelDrafts = snapshot.documents.mapNotNull { doc -> doc.data?.plus("id" to doc.id) }
+                                                showReelDraftPicker = true
+                                            }
+                                            .addOnFailureListener { message = "Could not load drafts: " + (it.localizedMessage ?: "Please try again.") }
+                                        "Loading saved drafts…"
+                                    }
                                     else -> "Green screen tools are coming soon."
                                 }
                             }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -6293,8 +6308,26 @@ fun CreatePostScreen(
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IconButton(onClick = { reelSettingsNotice = "draft" },
-                            modifier = Modifier.size(54.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))) {
+                        IconButton(onClick = {
+                            val media = selectedMedia
+                            if (media == null) {
+                                reelSettingsNotice = "error: Select a video before saving a Reel draft."
+                            } else {
+                                runCatching { context.contentResolver.takePersistableUriPermission(media, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                val draft = hashMapOf<String, Any>(
+                                    "uid" to uid, "mediaUri" to media.toString(), "mediaType" to mediaType,
+                                    "text" to postText, "audience" to reelAudience, "location" to reelLocation,
+                                    "tags" to reelTags, "affiliateLink" to reelAffiliateLink,
+                                    "playlist" to reelPlaylist, "overlayText" to reelOverlayText,
+                                    "sticker" to reelSticker, "effect" to reelEffect,
+                                    "savedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                )
+                                FirebaseFirestore.getInstance().collection("users").document(uid)
+                                    .collection("reelDrafts").add(draft)
+                                    .addOnSuccessListener { reelSettingsNotice = "draft" }
+                                    .addOnFailureListener { reelSettingsNotice = "error: Could not save draft: " + (it.localizedMessage ?: "Please try again.") }
+                            }
+                        }, modifier = Modifier.size(54.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))) {
                             Icon(Icons.Default.SaveAlt, contentDescription = "Save draft")
                         }
                         Button(onClick = {
@@ -6408,7 +6441,7 @@ fun CreatePostScreen(
                                     reelSettingsNotice == "tags" -> OutlinedTextField(value = reelTags, onValueChange = { reelTags = it }, label = { Text("Usernames, comma separated") })
                                     reelSettingsNotice == "affiliate" -> OutlinedTextField(value = reelAffiliateLink, onValueChange = { reelAffiliateLink = it }, label = { Text("Product URL") })
                                     reelSettingsNotice == "playlist" -> OutlinedTextField(value = reelPlaylist, onValueChange = { reelPlaylist = it }, label = { Text("Playlist name") })
-                                    reelSettingsNotice == "draft" -> Text("Your Reel draft details are retained while this screen remains open.")
+                                    reelSettingsNotice == "draft" -> Text("Your Reel draft and media reference have been saved to your account.")
                                     else -> Text("This option is shown in the settings UI. Its external service or eligibility workflow is not connected yet.")
                                 }
                             },
@@ -6418,6 +6451,53 @@ fun CreatePostScreen(
                 }
             }
         }
+    }
+
+    if (showReelDraftPicker) {
+        AlertDialog(
+            onDismissRequest = { showReelDraftPicker = false },
+            title = { Text("Saved Reel drafts") },
+            text = {
+                if (savedReelDrafts.isEmpty()) Text("No saved Reel drafts yet.")
+                else LazyColumn {
+                    items(savedReelDrafts) { draft ->
+                        val id = draft["id"] as? String ?: return@items
+                        val label = (draft["text"] as? String).orEmpty().ifBlank { "Untitled Reel" }
+                        Row(Modifier.fillMaxWidth().clickable {
+                            val uriText = draft["mediaUri"] as? String ?: ""
+                            val uri = runCatching { Uri.parse(uriText) }.getOrNull()
+                            if (uri == null || uriText.isBlank()) {
+                                message = "This draft has no valid media reference."
+                            } else {
+                                selectedMedia = uri
+                                mediaType = draft["mediaType"] as? String ?: "video"
+                                postText = label.takeIf { it != "Untitled Reel" } ?: ""
+                                reelAudience = draft["audience"] as? String ?: "Public"
+                                reelLocation = draft["location"] as? String ?: ""
+                                reelTags = draft["tags"] as? String ?: ""
+                                reelAffiliateLink = draft["affiliateLink"] as? String ?: ""
+                                reelPlaylist = draft["playlist"] as? String ?: ""
+                                reelOverlayText = draft["overlayText"] as? String ?: ""
+                                reelSticker = draft["sticker"] as? String ?: ""
+                                reelEffect = draft["effect"] as? String ?: "Original"
+                                reelStage = "editor"
+                                showReelDraftPicker = false
+                            }
+                        }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.PlayCircle, contentDescription = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(label, modifier = Modifier.weight(1f), maxLines = 2)
+                            TextButton(onClick = {
+                                FirebaseFirestore.getInstance().collection("users").document(uid)
+                                    .collection("reelDrafts").document(id).delete()
+                                savedReelDrafts = savedReelDrafts.filterNot { it["id"] == id }
+                            }) { Text("Delete") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReelDraftPicker = false }) { Text("Close") } }
+        )
     }
 
     if (selectedReelPhotos.isNotEmpty() && isReelComposer && reelStage == "editor") {
