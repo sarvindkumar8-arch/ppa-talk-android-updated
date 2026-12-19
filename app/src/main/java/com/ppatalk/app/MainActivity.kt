@@ -1609,6 +1609,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             )
             "Saved" -> SavedReelsLibraryScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Memories" -> UserMemoriesScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
+            "StoryArchive" -> StoryArchiveScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
+            "StoryHighlights" -> StoryHighlightsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "CreatorDashboard" -> CreatorDashboardScreen(uid) { handleBack() }
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
@@ -1715,7 +1717,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onCreatorDashboard = { showAppMenuDrawer = false; navigateTo("CreatorDashboard") },
                 onAiAssistant = { showAppMenuDrawer = false; navigateTo("Reels") },
                 onSaved = { showAppMenuDrawer = false; navigateTo("Saved") },
-                onMemories = { showAppMenuDrawer = false; navigateTo("Memories") }
+                onMemories = { showAppMenuDrawer = false; navigateTo("Memories") },
+                onStoryArchive = { showAppMenuDrawer = false; navigateTo("StoryArchive") },
+                onStoryHighlights = { showAppMenuDrawer = false; navigateTo("StoryHighlights") }
             )
         }
     }
@@ -1735,7 +1739,9 @@ private fun PpaConnectMenuDrawer(
     onCreatorDashboard: () -> Unit,
     onAiAssistant: () -> Unit,
     onSaved: () -> Unit,
-    onMemories: () -> Unit
+    onMemories: () -> Unit,
+    onStoryArchive: () -> Unit,
+    onStoryHighlights: () -> Unit
 ) {
     var showMore by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
@@ -1828,6 +1834,8 @@ private fun PpaConnectMenuDrawer(
                     add(Triple("AI Assistant", Icons.Default.AutoAwesome, onAiAssistant))
                     add(Triple("Saved", Icons.Default.BookmarkBorder, onSaved))
                     add(Triple("Memories", Icons.Default.History, onMemories))
+                    add(Triple("Story Archive", Icons.Default.Archive, onStoryArchive))
+                    add(Triple("Story Highlights", Icons.Default.Collections, onStoryHighlights))
                 }
                 mainItems.forEach { (label, icon, action) ->
                     Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 13.dp),
@@ -11149,6 +11157,93 @@ fun ProfileSettingsScreen(uid: String, modifier: Modifier = Modifier, onBack: ()
     }
 }
 
+
+@Composable
+private fun StoryArchiveScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var stories by remember(uid) { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    DisposableEffect(uid) {
+        val reg = db.collection("stories").whereEqualTo("uid", uid).addSnapshotListener { snap, failure ->
+            if (failure != null) { error = failure.localizedMessage ?: "Could not load story archive"; loading = false }
+            else {
+                stories = snap?.documents.orEmpty().mapNotNull { doc -> doc.data?.plus("id" to doc.id) }
+                    .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
+                loading = false
+            }
+        }
+        onDispose { reg.remove() }
+    }
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Story Archive", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            error.isNotBlank() -> Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+            stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Your past stories will appear here.") }
+            else -> LazyVerticalGrid(columns = GridCells.Fixed(3), contentPadding = PaddingValues(4.dp)) {
+                items(stories.size) { index ->
+                    val story = stories[index]
+                    val id = story["id"] as? String ?: return@items
+                    val url = rememberSecureMediaUrl("story", id, story["storagePath"] as? String ?: "", story["mediaUrl"] as? String ?: "")
+                    Box(Modifier.aspectRatio(0.72f).padding(3.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
+                        AsyncImage(model = url, contentDescription = "Archived story", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        TextButton(onClick = {
+                            db.collection("users").document(uid).collection("storyHighlights").document(id)
+                                .set(mapOf("storyId" to id, "uid" to uid, "mediaUrl" to (story["mediaUrl"] as? String ?: ""),
+                                    "storagePath" to (story["storagePath"] as? String ?: ""), "mediaType" to (story["mediaType"] as? String ?: "image"),
+                                    "createdAt" to (story["createdAt"] ?: com.google.firebase.firestore.FieldValue.serverTimestamp()),
+                                    "addedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                        }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Text("Add highlight", color = Color.White, maxLines = 1) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoryHighlightsScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var stories by remember(uid) { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    DisposableEffect(uid) {
+        val reg = db.collection("users").document(uid).collection("storyHighlights").addSnapshotListener { snap, failure ->
+            if (failure != null) { error = failure.localizedMessage ?: "Could not load highlights"; loading = false }
+            else { stories = snap?.documents.orEmpty().mapNotNull { it.data?.plus("id" to it.id) }; loading = false }
+        }
+        onDispose { reg.remove() }
+    }
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Story Highlights", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            error.isNotBlank() -> Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+            stories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No highlights yet. Add stories from Story Archive.") }
+            else -> LazyVerticalGrid(columns = GridCells.Fixed(3), contentPadding = PaddingValues(4.dp)) {
+                items(stories.size) { index ->
+                    val story = stories[index]
+                    val id = story["id"] as? String ?: return@items
+                    val url = rememberSecureMediaUrl("story", id, story["storagePath"] as? String ?: "", story["mediaUrl"] as? String ?: "")
+                    Box(Modifier.aspectRatio(0.72f).padding(3.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
+                        AsyncImage(model = url, contentDescription = "Story highlight", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        IconButton(onClick = { db.collection("users").document(uid).collection("storyHighlights").document(id).delete() },
+                            modifier = Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove highlight", tint = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SavedReelsLibraryScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
