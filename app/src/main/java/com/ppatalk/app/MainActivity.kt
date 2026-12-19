@@ -222,6 +222,34 @@ private fun exportPhotoSlideshow(
         .onFailure { onComplete(Result.failure(it)) }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, musicUri: Uri?, trimStartFraction: Float, trimEndFraction: Float, sourceDurationMs: Long, speed: Float, muteOriginalAudio: Boolean, onComplete: (Result<java.io.File>) -> Unit) {
+    if (sourceDurationMs <= 0L) { onComplete(Result.failure(IllegalArgumentException("Video duration could not be read."))); return }
+    val startMs = (sourceDurationMs * trimStartFraction.coerceIn(0f, 0.95f)).toLong()
+    val endMs = (sourceDurationMs * trimEndFraction.coerceIn(0.05f, 1f)).toLong()
+    if (endMs - startMs < 500L) { onComplete(Result.failure(IllegalArgumentException("Select at least 0.5 seconds."))); return }
+    val playbackSpeed = speed.coerceIn(0.5f, 2f)
+    val clipped = androidx.media3.common.MediaItem.Builder().setUri(sourceUri).setClippingConfiguration(androidx.media3.common.MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()).build()
+    val provider = object : androidx.media3.common.audio.SpeedProvider {
+        override fun getSpeed(timeUs: Long): Float = playbackSpeed
+        override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = androidx.media3.common.C.TIME_UNSET
+    }
+    val editedVideo = androidx.media3.transformer.EditedMediaItem.Builder(clipped).setRemoveAudio(muteOriginalAudio).setSpeed(provider).build()
+    val sequences = mutableListOf(androidx.media3.transformer.EditedMediaItemSequence.Builder(listOf(editedVideo)).build())
+    if (musicUri != null) {
+        val musicDuration = ((endMs - startMs) / playbackSpeed).toLong().coerceAtLeast(500L)
+        val music = androidx.media3.common.MediaItem.Builder().setUri(musicUri).setClippingConfiguration(androidx.media3.common.MediaItem.ClippingConfiguration.Builder().setStartPositionMs(0).setEndPositionMs(musicDuration).build()).build()
+        sequences.add(androidx.media3.transformer.EditedMediaItemSequence.Builder(listOf(androidx.media3.transformer.EditedMediaItem.Builder(music).setRemoveVideo(true).build())).build())
+    }
+    val composition = androidx.media3.transformer.Composition.Builder(sequences).build()
+    val output = java.io.File(context.cacheDir, "ppa_reel_edited_" + System.currentTimeMillis() + ".mp4")
+    if (output.exists()) output.delete()
+    val transformer = androidx.media3.transformer.Transformer.Builder(context).addListener(object : androidx.media3.transformer.Transformer.Listener {
+        override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: androidx.media3.transformer.ExportResult) { onComplete(if (output.exists() && output.length() > 0L) Result.success(output) else Result.failure(IllegalStateException("Empty Reel export."))) }
+        override fun onError(composition: androidx.media3.transformer.Composition, exportResult: androidx.media3.transformer.ExportResult, exportException: androidx.media3.transformer.ExportException) { onComplete(Result.failure(exportException)) }
+    }).build()
+    runCatching { transformer.start(composition, output.absolutePath) }.onFailure { onComplete(Result.failure(it)) }
+}
 private fun firebaseStorageObjectPath(value: String): String? {
     if (value.startsWith("profile_photos/") || value.startsWith("cover_photos/")) return value
     val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return null
@@ -6889,7 +6917,7 @@ fun CreatePostScreen(
                                         })
                                         Text("Mute original video audio", color = Color.White)
                                     }
-                                    Text("Music selection is saved as an edit choice; audio mixing into the exported video is not yet enabled.",
+                                    Text("Selected music is mixed into the rendered Reel. Original audio can be muted above.",
                                         color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                 }
                                 "Edit" -> {
@@ -6909,7 +6937,7 @@ fun CreatePostScreen(
                                                 label = { Text(speed.toString() + "x") })
                                         }
                                     }
-                                    Text("Trim and speed controls are selection previews; final video rendering is not connected yet.",
+                                    Text("Trim and playback speed are applied when you tap Render & Next.",
                                         color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                 }
                                 "Effects" -> {
@@ -6967,12 +6995,24 @@ fun CreatePostScreen(
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { reelStage = "settings" },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1685FF)),
+                        Button(enabled = !reelExporting, onClick = {
+                            val source = selectedMedia
+                            if (source == null) reelExportError = "Select a video before continuing."
+                            else {
+                                reelExporting = true
+                                reelExportError = ""
+                                runCatching { musicPreviewPlayer?.pause() }
+                                musicPreviewPlaying = false
+                                exportEditedReel(context, source, selectedMusicUri, trimStart, trimEnd, editorDuration.toLong(), reelSpeed, videoMuted) { result ->
+                                    reelExporting = false
+                                    result.onSuccess { file -> selectedMedia = Uri.fromFile(file); reelStage = "settings" }
+                                        .onFailure { failure -> reelExportError = "Reel export failed: " + (failure.localizedMessage ?: failure.message ?: "Unknown error") }
+                                }
+                            }
+                        }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1685FF)),
                             shape = CircleShape, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp)) {
-                            Text("Next", color = Color.White, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Default.ArrowForward, contentDescription = "Next to post settings", tint = Color.White)
+                            if (reelExporting) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            else { Text("Render & Next", color = Color.White, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp)); Icon(Icons.Default.ArrowForward, contentDescription = "Render Reel", tint = Color.White) }
                         }
                     }
                 }
