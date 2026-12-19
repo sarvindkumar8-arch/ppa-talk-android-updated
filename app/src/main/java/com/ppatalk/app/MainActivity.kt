@@ -1647,7 +1647,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
-                ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") })
+                ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") }, onOpenHighlights = { navigateTo("StoryHighlights") })
             } else {
                 PublicProfileScreen(viewedProfileUid, currentUid = uid, currentName = effectiveDisplayName, onOpenChat = { friendUid, friendName ->
                     returnToProfileAfterChat = true
@@ -7931,7 +7931,7 @@ private fun LiveCameraPreviewScreen(onClose: () -> Unit) {
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Modifier = Modifier, onOpenProfileSettings: () -> Unit = {}) {
+fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Modifier = Modifier, onOpenProfileSettings: () -> Unit = {}, onOpenHighlights: () -> Unit = {}) {
     val context = LocalContext.current
     var displayName by remember { mutableStateOf(initialName) }
     var username by remember { mutableStateOf("") }
@@ -8381,6 +8381,11 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
             Text(displayName.ifBlank { "PPA Talk user" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
             if (username.isNotBlank()) Text("@$username", style = MaterialTheme.typography.bodyMedium, color = RoyalBlue)
             if (bio.isNotBlank()) Text(bio, style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onOpenHighlights, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Collections, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Story Highlights")
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(postCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Posts", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (professionalDashboardEnabled) {
