@@ -249,6 +249,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!["public", "private"].includes(visibility)) fail("invalid-argument", "Choose public or private Live.");
     if (!Number.isSafeInteger(entryCoins) || entryCoins < 0 || entryCoins > 100000) fail("invalid-argument", "Entry fee must be 0 to 100000 coins.");
     if (visibility === "public" && entryCoins !== 0) fail("invalid-argument", "Public Live rooms must be free.");
+    if (visibility === "private" && entryCoins < 1) fail("invalid-argument", "Private Live rooms require a paid entry fee of at least 1 coin.");
     const existing = await db.collection("liveArenaRooms").where("hostUid", "==", uid).where("status", "==", "live").limit(1).get();
     if (!existing.empty) fail("already-exists", "You already have an active Live room.");
     const ref = db.collection("liveArenaRooms").doc();
@@ -357,3 +358,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
 module.exports.calculateGiftEconomics = calculateGiftEconomics;
 module.exports.calculateWinner = calculateWinner;
+module.exports.calculateLiveEntryEconomics = (coins) => {
+  safePositiveInt(coins, "Private Live entry fee", 100000);
+  const creatorDiamonds = Math.floor((coins * CREATOR_SHARE_BPS) / 10000);
+  return { coins, creatorDiamonds, platformCoins: coins - creatorDiamonds };
+};
