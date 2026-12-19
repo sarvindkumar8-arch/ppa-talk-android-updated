@@ -101,6 +101,15 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(allowedUserFields());
       allow delete: if owns(userId);
 
+      // A user can manage only their own private block list.
+      match /blockedUsers/{blockedUid} {
+        allow read: if owns(userId);
+        allow create, update: if owns(userId) && blockedUid != userId
+          && request.resource.data.uid == blockedUid
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
+        allow delete: if owns(userId);
+      }
+
       // Share-to-groups preferences are private to the account owner.
       match /settings/{settingId} {
         allow read: if owns(userId) && settingId == 'shareToGroups';
