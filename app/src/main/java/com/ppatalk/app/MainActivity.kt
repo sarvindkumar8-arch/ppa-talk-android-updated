@@ -1995,8 +1995,24 @@ private fun acceptFriendRequestSafely(
             batch.set(db.collection("friends").document(friendUid).collection("list").document(currentUid),
                 mapOf("uid" to currentUid, "displayName" to (mine.getString("displayName") ?: currentName),
                     "photoUrl" to (mine.getString("photoUrl") ?: "")))
-            batch.commit().addOnSuccessListener { onResult(true, "Friend request accepted. You are now friends.") }
-                .addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not accept request or update friend lists.") }
+            batch.commit().addOnSuccessListener {
+                db.collection("publicProfiles").document(friendUid).get().addOnSuccessListener { senderProfile ->
+                    db.collection("publicProfiles").document(currentUid).get().addOnSuccessListener { receiverProfile ->
+                        val followBatch = db.batch()
+                        if (senderProfile.getBoolean("professionalDashboardEnabled") == true) {
+                            followBatch.set(db.collection("following").document(friendUid).collection("list").document(currentUid),
+                                mapOf("uid" to currentUid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                        }
+                        if (receiverProfile.getBoolean("professionalDashboardEnabled") == true) {
+                            followBatch.set(db.collection("following").document(currentUid).collection("list").document(friendUid),
+                                mapOf("uid" to friendUid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                        }
+                        followBatch.commit().addOnCompleteListener {
+                            onResult(true, "Friend request accepted. You are now friends.")
+                        }
+                    }.addOnFailureListener { onResult(true, "Friend request accepted. You are now friends.") }
+                }.addOnFailureListener { onResult(true, "Friend request accepted. You are now friends.") }
+            }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not accept request or update friend lists.") }
         }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load friend's directory entry.") }
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
