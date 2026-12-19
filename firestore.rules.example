@@ -110,6 +110,21 @@ service cloud.firestore {
         allow delete: if owns(userId);
       }
 
+      // Reel drafts are private to the account owner and may contain local media references.
+      match /reelDrafts/{draftId} {
+        allow read, delete: if owns(userId);
+        allow create, update: if owns(userId)
+          && request.resource.data.uid == userId
+          && request.resource.data.mediaUri is string
+          && request.resource.data.mediaUri.size() <= 2048
+          && request.resource.data.keys().hasOnly([
+            'uid', 'mediaUri', 'mediaType', 'text', 'audience', 'location',
+            'tags', 'affiliateLink', 'playlist', 'overlayText', 'sticker',
+            'effect', 'savedAt'
+          ])
+          && request.resource.data.mediaType in ['video', 'image'];
+      }
+
       // Story highlights are private to the profile owner.
       match /storyHighlights/{storyId} {
         allow read: if owns(userId);
