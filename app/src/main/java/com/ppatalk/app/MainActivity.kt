@@ -1609,6 +1609,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             )
             "Saved" -> SavedReelsLibraryScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Memories" -> UserMemoriesScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
+            "CreatorDashboard" -> CreatorDashboardScreen(uid) { handleBack() }
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
                 ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") })
@@ -1711,7 +1712,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onSignOut = { showAppMenuDrawer = false; onSignOut() },
                 onCreateReel = { showAppMenuDrawer = false; navigateTo("CreateReel") },
                 onOpenFriends = { showAppMenuDrawer = false; navigateTo("Friends") },
-                onCreatorDashboard = { showAppMenuDrawer = false; navigateTo("Reels") },
+                onCreatorDashboard = { showAppMenuDrawer = false; navigateTo("CreatorDashboard") },
                 onAiAssistant = { showAppMenuDrawer = false; navigateTo("Reels") },
                 onSaved = { showAppMenuDrawer = false; navigateTo("Saved") },
                 onMemories = { showAppMenuDrawer = false; navigateTo("Memories") }
@@ -1821,13 +1822,13 @@ private fun PpaConnectMenuDrawer(
                     }, enabled = !professionalDashboardBusy)
                 }
                 HorizontalDivider(color = Color(0xFFE4E6EB), modifier = Modifier.padding(vertical = 5.dp))
-                val mainItems = listOf(
-                    Triple("Friends", Icons.Default.People, onOpenFriends),
-                    Triple("Creator Dashboard", Icons.Default.BarChart, onCreatorDashboard),
-                    Triple("AI Assistant", Icons.Default.AutoAwesome, onAiAssistant),
-                    Triple("Saved", Icons.Default.BookmarkBorder, onSaved),
-                    Triple("Memories", Icons.Default.History, onMemories)
-                )
+                val mainItems = buildList {
+                    add(Triple("Friends", Icons.Default.People, onOpenFriends))
+                    if (professionalDashboardEnabled) add(Triple("Creator Dashboard", Icons.Default.BarChart, onCreatorDashboard))
+                    add(Triple("AI Assistant", Icons.Default.AutoAwesome, onAiAssistant))
+                    add(Triple("Saved", Icons.Default.BookmarkBorder, onSaved))
+                    add(Triple("Memories", Icons.Default.History, onMemories))
+                }
                 mainItems.forEach { (label, icon, action) ->
                     Row(Modifier.fillMaxWidth().clickable { action() }.padding(vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -10788,7 +10789,13 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
     var totalComments by remember { mutableLongStateOf(0L) }
     var totalPosts by remember { mutableIntStateOf(0) }
     var totalFollowers by remember { mutableLongStateOf(0L) }
+    var totalFollowing by remember { mutableLongStateOf(0L) }
+    var totalShares by remember { mutableLongStateOf(0L) }
+    var totalSaves by remember { mutableLongStateOf(0L) }
+    var totalReels by remember { mutableIntStateOf(0) }
+    var totalPhotos by remember { mutableIntStateOf(0) }
     var latestContent by remember { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
+    var selectedContentLibraryTab by remember { mutableStateOf("Library") }
 
     LaunchedEffect(uid) {
         db.collection("posts").whereEqualTo("uid", uid).get()
@@ -10797,6 +10804,10 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
                 totalViews = snapshot.documents.sumOf { it.getLong("viewCount") ?: it.getLong("views") ?: 0L }
                 totalLikes = snapshot.documents.sumOf { it.getLong("likesCount") ?: 0L }
                 totalComments = snapshot.documents.sumOf { it.getLong("commentsCount") ?: 0L }
+                totalShares = snapshot.documents.sumOf { it.getLong("sharesCount") ?: it.getLong("shareCount") ?: 0L }
+                totalSaves = snapshot.documents.sumOf { it.getLong("savesCount") ?: it.getLong("savedCount") ?: 0L }
+                totalReels = snapshot.documents.count { it.getString("postType") == "reel" || it.getString("mediaType") == "video" }
+                totalPhotos = snapshot.documents.count { it.getString("mediaType") == "image" }
                 latestContent = snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
                     .take(8).map { doc ->
                         (doc.getString("text")?.takeIf { it.isNotBlank() }
@@ -10806,13 +10817,13 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
                 loading = false
             }
             .addOnFailureListener { e -> loading = false; error = e.localizedMessage ?: "Could not load creator insights." }
-        db.collection("publicProfiles").document(uid).get()
-            .addOnSuccessListener { profile ->
-                totalFollowers = profile.getLong("followerCount") ?: profile.getLong("followersCount") ?: 0L
-            }
+        db.collection("followers").document(uid).collection("list").get()
+            .addOnSuccessListener { totalFollowers = it.size().toLong() }
+        db.collection("following").document(uid).collection("list").get()
+            .addOnSuccessListener { totalFollowing = it.size().toLong() }
     }
 
-    val pageTabs = listOf("Overview", "Analytics", "Content", "Community", "Monetize")
+    val pageTabs = listOf("Overview", "Analytics", "Content", "Community", "Monetize", "Activity")
     Column(Modifier.fillMaxSize().background(Color(0xFFF7F8FA))) {
         Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -10869,13 +10880,36 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
                     CreatorMetricCard("Views", totalViews.toString(), Icons.Default.Visibility, Modifier.fillMaxWidth())
                     CreatorMetricCard("Engagement", (totalLikes + totalComments).toString(), Icons.Default.FavoriteBorder, Modifier.fillMaxWidth())
                     CreatorMetricCard("Audience", totalFollowers.toString(), Icons.Default.People, Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        CreatorMetricCard("Shares", totalShares.toString(), Icons.Default.Share, Modifier.weight(1f))
+                        CreatorMetricCard("Saves", totalSaves.toString(), Icons.Default.BookmarkBorder, Modifier.weight(1f))
+                    }
+                    CreatorInfoCard {
+                        Text("Followers vs. non-followers", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Audience split will be displayed when post-level viewer identity analytics are available.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
                     CreatorInfoCard {
                         Text("Audience demographics", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
                         Text("Demographic breakdown is not available yet because verified age, gender and location aggregates are not stored.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
                 "Content" -> {
-                    Text("Your content", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    Text("Content", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Library", "Collaborations", "Inspiration hub", "Playlists").forEach { tab ->
+                            FilterChip(selected = selectedContentLibraryTab == tab, onClick = { selectedContentLibraryTab = tab }, label = { Text(tab) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        CreatorMetricCard("Posts", totalPhotos.toString(), Icons.Default.PhotoLibrary, Modifier.weight(1f))
+                        CreatorMetricCard("Reels", totalReels.toString(), Icons.Default.PlayCircle, Modifier.weight(1f))
+                    }
+                    if (selectedContentLibraryTab != "Library") {
+                        CreatorInfoCard {
+                            Text(selectedContentLibraryTab, fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                            Text(if (selectedContentLibraryTab == "Collaborations") "Your creator collaborations will appear here when collaboration posts are supported." else "This section will show eligible creator resources when available.", color = Color(0xFF667085), fontSize = 13.sp)
+                        }
+                    }
                     Text(totalPosts.toString() + " posts and reels", color = Color(0xFF667085), modifier = Modifier.padding(bottom = 12.dp))
                     if (latestContent.isEmpty()) CreatorInfoCard { Text("Your published posts and reels will appear here.", color = Color(0xFF667085)) }
                     latestContent.forEach { item ->
@@ -10894,12 +10928,32 @@ private fun CreatorDashboardScreen(uid: String, onBack: () -> Unit) {
                         Text("Reply to comments on your posts, connect with followers and keep conversations active.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
+                "Activity" -> {
+                    Text("Activity and status", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
+                    CreatorInfoCard {
+                        Text("Your week so far", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Posts: $totalPosts  •  Reels: $totalReels  •  Followers: $totalFollowers", color = Color(0xFF667085), modifier = Modifier.padding(top = 6.dp))
+                    }
+                    CreatorInfoCard {
+                        Text("Weekly progress", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Post consistently to help grow your audience. Weekly targets will appear here when configured.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    CreatorInfoCard {
+                        Text("Updates", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("Creator updates and account status will appear here.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
                 "Monetize" -> {
                     Text("Monetization", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF182230))
                     CreatorInfoCard {
                         Text("Creator earnings", fontWeight = FontWeight.Bold, color = Color(0xFF182230))
                         Text("₹0 recorded", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2463D3), modifier = Modifier.padding(top = 8.dp))
                         Text("PPA CONNECT monetization and payouts are not enabled yet. No earnings or eligibility are being assumed.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    CreatorInfoCard {
+                        Text("Approximate earnings", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
+                        Text("₹0.00", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2463D3), modifier = Modifier.padding(top = 8.dp))
+                        Text("Earnings are not calculated until an approved monetization program is active.", color = Color(0xFF667085), fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
                     }
                     CreatorInfoCard {
                         Text("Monetization programs", fontWeight = FontWeight.SemiBold, color = Color(0xFF182230))
