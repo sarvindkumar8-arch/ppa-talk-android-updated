@@ -348,9 +348,6 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { roomId, status: "ended" };
   });
 
-  const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async () => {
-    fail("failed-precondition", "Creator withdrawals are disabled until business, KYC and payout onboarding are completed.");
-  });
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
