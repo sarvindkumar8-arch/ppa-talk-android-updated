@@ -230,11 +230,15 @@ private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, m
     if (endMs - startMs < 500L) { onComplete(Result.failure(IllegalArgumentException("Select at least 0.5 seconds."))); return }
     val playbackSpeed = speed.coerceIn(0.5f, 2f)
     val clipped = androidx.media3.common.MediaItem.Builder().setUri(sourceUri).setClippingConfiguration(androidx.media3.common.MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()).build()
-    val provider = object : androidx.media3.common.audio.SpeedProvider {
-        override fun getSpeed(timeUs: Long): Float = playbackSpeed
-        override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = androidx.media3.common.C.TIME_UNSET
-    }
-    val editedVideo = androidx.media3.transformer.EditedMediaItem.Builder(clipped).setRemoveAudio(muteOriginalAudio).setSpeed(provider).build()
+    val audioProcessor = androidx.media3.common.audio.SonicAudioProcessor().apply { setSpeed(playbackSpeed) }
+    val effects = androidx.media3.transformer.Effects(
+        if (muteOriginalAudio) emptyList() else listOf(audioProcessor),
+        listOf(androidx.media3.effect.SpeedChangeEffect(playbackSpeed))
+    )
+    val editedVideo = androidx.media3.transformer.EditedMediaItem.Builder(clipped)
+        .setRemoveAudio(muteOriginalAudio)
+        .setEffects(effects)
+        .build()
     val sequences = mutableListOf(androidx.media3.transformer.EditedMediaItemSequence.Builder(listOf(editedVideo)).build())
     if (musicUri != null) {
         val musicDuration = ((endMs - startMs) / playbackSpeed).toLong().coerceAtLeast(500L)
