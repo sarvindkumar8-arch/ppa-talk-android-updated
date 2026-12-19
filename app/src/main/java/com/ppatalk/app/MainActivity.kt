@@ -1607,6 +1607,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                     reelUploadProgress = 0
                 }
             )
+            "Saved" -> SavedReelsLibraryScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
+            "Memories" -> UserMemoriesScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
                 ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") })
@@ -1711,8 +1713,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onOpenFriends = { showAppMenuDrawer = false; navigateTo("Friends") },
                 onCreatorDashboard = { showAppMenuDrawer = false; navigateTo("Reels") },
                 onAiAssistant = { showAppMenuDrawer = false; navigateTo("Reels") },
-                onSaved = { showAppMenuDrawer = false; navigateTo("Reels") },
-                onMemories = { showAppMenuDrawer = false; navigateTo("Reels") }
+                onSaved = { showAppMenuDrawer = false; navigateTo("Saved") },
+                onMemories = { showAppMenuDrawer = false; navigateTo("Memories") }
             )
         }
     }
@@ -10975,6 +10977,126 @@ fun ProfileSettingsScreen(uid: String, modifier: Modifier = Modifier, onBack: ()
             }
         }
         if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+
+@Composable
+private fun SavedReelsLibraryScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var items by remember(uid) { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    DisposableEffect(uid) {
+        val listener = db.collection("users").document(uid).collection("savedPosts")
+            .addSnapshotListener { saved, failure ->
+                if (failure != null) {
+                    error = failure.localizedMessage ?: "Could not load saved reels."
+                    loading = false
+                } else {
+                    val ids = saved?.documents.orEmpty().map { it.id }
+                    if (ids.isEmpty()) { items = emptyList(); loading = false }
+                    else {
+                        val loaded = mutableListOf<FeedPost>()
+                        var remaining = ids.size
+                        ids.forEach { id ->
+                            db.collection("posts").document(id).get().addOnSuccessListener { doc ->
+                                if (doc.exists() && (doc.getString("postType") == "reel" || doc.getString("mediaType") == "video")) {
+                                    loaded.add(FeedPost(doc.id, doc.getString("uid").orEmpty(),
+                                        doc.getString("authorName") ?: "PPA CONNECT user", doc.getString("text").orEmpty(),
+                                        doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl").orEmpty(),
+                                        doc.getString("mediaType").orEmpty(), doc.getString("postType").orEmpty(),
+                                        doc.getString("storagePath").orEmpty(), thumbnailUrl = doc.getString("thumbnailUrl").orEmpty()))
+                                }
+                                remaining--
+                                if (remaining == 0) { items = loaded.sortedByDescending { it.createdAt?.time ?: 0L }; loading = false }
+                            }.addOnFailureListener {
+                                remaining--
+                                if (remaining == 0) { items = loaded; loading = false }
+                                error = it.localizedMessage ?: "Could not load a saved reel."
+                            }
+                        }
+                    }
+                }
+            }
+        onDispose { listener.remove() }
+    }
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Saved Reels", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        when {
+            loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            error.isNotBlank() && items.isEmpty() -> Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+            items.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("No saved reels yet", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            else -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(3.dp)) {
+                items(items, key = { it.id }) { item ->
+                    val url = rememberSecureMediaUrl("reel", item.id, item.storagePath, item.thumbnailUrl.ifBlank { item.mediaUrl })
+                    Box(Modifier.aspectRatio(0.72f).padding(2.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black)) {
+                        AsyncImage(model = url, contentDescription = item.text, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Saved reel", tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserMemoriesScreen(uid: String, modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var photos by remember(uid) { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    DisposableEffect(uid) {
+        val listener = db.collection("posts").whereEqualTo("uid", uid)
+            .whereEqualTo("mediaType", "image").addSnapshotListener { snapshot, failure ->
+                if (failure != null) {
+                    error = failure.localizedMessage ?: "Could not load memories."
+                    loading = false
+                } else {
+                    photos = snapshot?.documents.orEmpty().map { doc ->
+                        FeedPost(doc.id, uid, doc.getString("authorName") ?: "You", doc.getString("text").orEmpty(),
+                            doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl").orEmpty(), "image",
+                            doc.getString("postType").orEmpty(), doc.getString("storagePath").orEmpty(),
+                            thumbnailUrl = doc.getString("thumbnailUrl").orEmpty())
+                    }.filter { it.mediaUrl.isNotBlank() || it.storagePath.isNotBlank() }
+                        .sortedByDescending { it.createdAt?.time ?: 0L }
+                    loading = false
+                }
+            }
+        onDispose { listener.remove() }
+    }
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Column {
+                Text("Memories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Your past photos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        when {
+            loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            error.isNotBlank() && photos.isEmpty() -> Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+            photos.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Your old photos will appear here", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            else -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(3.dp)) {
+                items(photos, key = { it.id }) { photo ->
+                    val url = rememberSecureMediaUrl("post", photo.id, photo.storagePath, photo.thumbnailUrl.ifBlank { photo.mediaUrl })
+                    AsyncImage(model = url, contentDescription = photo.text, modifier = Modifier.aspectRatio(1f).padding(2.dp).clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Crop)
+                }
+            }
+        }
     }
 }
 
