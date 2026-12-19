@@ -1,0 +1,199 @@
+"use strict";
+
+const { createHash } = require("node:crypto");
+
+const MAX_BALANCE = Number.MAX_SAFE_INTEGER;
+const CREATOR_SHARE_BPS = 7000; // 70% creator diamonds; remaining 30% is platform share.
+
+function safePositiveInt(value, label, max = 999999) {
+  if (!Number.isSafeInteger(value) || value <= 0 || value > max) {
+    throw new TypeError(label + " is invalid.");
+  }
+  return value;
+}
+
+function calculateGiftEconomics(coinPrice, quantity) {
+  safePositiveInt(coinPrice, "Gift coin price");
+  safePositiveInt(quantity, "Gift quantity", 99);
+  const coins = coinPrice * quantity;
+  if (!Number.isSafeInteger(coins)) throw new TypeError("Gift total is too large.");
+  const diamonds = Math.floor((coins * CREATOR_SHARE_BPS) / 10000);
+  return { coins, diamonds };
+}
+
+function calculateWinner(scoreA, scoreB) {
+  const a = safePositiveInt(scoreA, "Score", MAX_BALANCE);
+  const b = safePositiveInt(scoreB, "Score", MAX_BALANCE);
+  return a > b ? "hostA" : b > a ? "hostB" : null;
+}
+
+function requestId(uid, idemKey) {
+  return createHash("sha256").update(uid + ":" + idemKey).digest("hex");
+}
+
+module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, FieldValue, consumeRateLimit, REGION }) {
+  const fail = (code, message) => { throw new HttpsError(code, message); };
+  const requireUid = (request) => {
+    const uid = request.auth && request.auth.uid;
+    if (!uid) fail("unauthenticated", "Sign in to use Live Arena.");
+    return uid;
+  };
+  const walletRef = (uid) => db.collection("liveArenaWallets").doc(uid);
+  const ledgerCollection = db.collection("liveArenaWalletLedger");
+
+  const getLiveArenaWallet = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    const snap = await walletRef(uid).get();
+    const data = snap.exists ? snap.data() : {};
+    return {
+      coins: Number.isSafeInteger(data.coinBalance) ? data.coinBalance : 0,
+      diamonds: Number.isSafeInteger(data.diamondBalance) ? data.diamondBalance : 0,
+      paymentMode: "disabled_until_razorpay_account",
+      payoutsEnabled: false
+    };
+  });
+
+  const getLiveArenaGiftCatalog = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    requireUid(request);
+    const snap = await db.collection("liveArenaGifts").where("active", "==", true).limit(100).get();
+    return { gifts: snap.docs.map((doc) => {
+      const d = doc.data();
+      return { giftId: doc.id, name: String(d.name || "Gift").slice(0, 60),
+        coinPrice: Number.isSafeInteger(d.coinPrice) ? d.coinPrice : 0,
+        iconUrl: typeof d.iconUrl === "string" ? d.iconUrl : null };
+    }).filter((gift) => gift.coinPrice > 0) };
+  });
+
+  const createLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await consumeRateLimit("live-arena-create-battle", uid, 10, 60 * 60 * 1000);
+    const opponentUid = request.data && request.data.opponentUid;
+    const topic = typeof (request.data && request.data.topic) === "string" ? request.data.topic.trim().slice(0, 160) : "";
+    if (typeof opponentUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(opponentUid) || opponentUid === uid) {
+      fail("invalid-argument", "Choose a valid opponent.");
+    }
+    if (!topic) fail("invalid-argument", "Enter a debate or battle topic.");
+    const ref = db.collection("liveArenaBattles").doc();
+    await ref.create({
+      hostAUid: uid, hostBUid: opponentUid, topic, status: "pending",
+      scoreA: 0, scoreB: 0, durationSeconds: 600,
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+    });
+    return { battleId: ref.id, status: "pending" };
+  });
+
+  const startLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    const battleId = request.data && request.data.battleId;
+    if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid battle.");
+    const ref = db.collection("liveArenaBattles").doc(battleId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) fail("not-found", "Battle not found.");
+      const b = snap.data();
+      if (![b.hostAUid, b.hostBUid].includes(uid)) fail("permission-denied", "Only a battle host can start it.");
+      if (b.status !== "pending") fail("failed-precondition", "Battle is not waiting to start.");
+      tx.update(ref, { status: "live", startedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return { battleId, status: "live" };
+    });
+  });
+
+  const endLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    const battleId = request.data && request.data.battleId;
+    if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid battle.");
+    const ref = db.collection("liveArenaBattles").doc(battleId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) fail("not-found", "Battle not found.");
+      const b = snap.data();
+      if (![b.hostAUid, b.hostBUid].includes(uid)) fail("permission-denied", "Only a battle host can end it.");
+      if (b.status === "ended") return { battleId, status: "ended", winnerUid: b.winnerUid || null };
+      if (b.status !== "live") fail("failed-precondition", "Battle is not live.");
+      const scoreA = Number.isSafeInteger(b.scoreA) && b.scoreA >= 0 ? b.scoreA : 0;
+      const scoreB = Number.isSafeInteger(b.scoreB) && b.scoreB >= 0 ? b.scoreB : 0;
+      const winnerUid = scoreA > scoreB ? b.hostAUid : scoreB > scoreA ? b.hostBUid : null;
+      tx.update(ref, { status: "ended", winnerUid, endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return { battleId, status: "ended", winnerUid, scoreA, scoreB };
+    });
+  });
+
+  const sendLiveArenaGift = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const senderUid = requireUid(request);
+    await consumeRateLimit("live-arena-send-gift", senderUid, 60, 60 * 60 * 1000);
+    const data = request.data || {};
+    const receiverUid = data.receiverUid;
+    const giftId = data.giftId;
+    const idemKey = data.idempotencyKey;
+    const quantity = data.quantity === undefined ? 1 : data.quantity;
+    const battleId = data.battleId || null;
+    if (typeof receiverUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(receiverUid) || receiverUid === senderUid) {
+      fail("invalid-argument", "Choose a valid gift recipient.");
+    }
+    if (typeof giftId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(giftId)) fail("invalid-argument", "Invalid gift.");
+    if (typeof idemKey !== "string" || !/^[A-Za-z0-9_-]{12,100}$/.test(idemKey)) fail("invalid-argument", "A unique idempotency key is required.");
+    try { safePositiveInt(quantity, "Gift quantity", 99); } catch (_) { fail("invalid-argument", "Gift quantity must be between 1 and 99."); }
+    if (battleId !== null && (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId))) fail("invalid-argument", "Invalid battle.");
+    const giftRef = db.collection("liveArenaGifts").doc(giftId);
+    const senderRef = walletRef(senderUid);
+    const receiverRef = walletRef(receiverUid);
+    const battleRef = battleId ? db.collection("liveArenaBattles").doc(battleId) : null;
+    const dedupeRef = db.collection("liveArenaGiftRequests").doc(requestId(senderUid, idemKey));
+    const senderLedgerRef = ledgerCollection.doc();
+    const receiverLedgerRef = ledgerCollection.doc();
+    const giftTxRef = db.collection("liveArenaGiftTransactions").doc();
+    return db.runTransaction(async (tx) => {
+      const duplicate = await tx.get(dedupeRef);
+      if (duplicate.exists) return { duplicate: true, giftTransactionId: duplicate.get("giftTransactionId") };
+      const giftSnap = await tx.get(giftRef);
+      const senderSnap = await tx.get(senderRef);
+      const receiverSnap = await tx.get(receiverRef);
+      const battleSnap = battleRef ? await tx.get(battleRef) : null;
+      if (!giftSnap.exists || giftSnap.get("active") !== true) fail("not-found", "Gift is not available.");
+      if (battleRef && (!battleSnap.exists || battleSnap.get("status") !== "live" ||
+          ![battleSnap.get("hostAUid"), battleSnap.get("hostBUid")].includes(receiverUid))) {
+        fail("failed-precondition", "Recipient must be a host in an active battle.");
+      }
+      const coinPrice = giftSnap.get("coinPrice");
+      let economics;
+      try { economics = calculateGiftEconomics(coinPrice, quantity); } catch (_) { fail("failed-precondition", "Gift price or quantity is invalid."); }
+      const sender = senderSnap.exists ? senderSnap.data() : {};
+      const receiver = receiverSnap.exists ? receiverSnap.data() : {};
+      const coinsBefore = Number.isSafeInteger(sender.coinBalance) && sender.coinBalance >= 0 ? sender.coinBalance : 0;
+      const diamondsBefore = Number.isSafeInteger(receiver.diamondBalance) && receiver.diamondBalance >= 0 ? receiver.diamondBalance : 0;
+      if (coinsBefore < economics.coins) fail("failed-precondition", "Not enough coins. Coin top-up is unavailable until Razorpay onboarding.");
+      const coinsAfter = coinsBefore - economics.coins;
+      const diamondsAfter = diamondsBefore + economics.diamonds;
+      if (!Number.isSafeInteger(diamondsAfter) || diamondsAfter > MAX_BALANCE) fail("resource-exhausted", "Wallet balance limit reached.");
+      const common = { giftId, quantity, coins: economics.coins, diamonds: economics.diamonds,
+        senderUid, receiverUid, battleId, createdAt: FieldValue.serverTimestamp() };
+      tx.set(senderRef, { coinBalance: coinsAfter, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(receiverRef, { diamondBalance: diamondsAfter, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.create(giftTxRef, common);
+      tx.create(dedupeRef, { giftTransactionId: giftTxRef.id, createdAt: FieldValue.serverTimestamp() });
+      tx.create(senderLedgerRef, { uid: senderUid, currency: "coin", delta: -economics.coins,
+        balanceAfter: coinsAfter, type: "gift_sent", referenceId: giftTxRef.id, createdAt: FieldValue.serverTimestamp() });
+      tx.create(receiverLedgerRef, { uid: receiverUid, currency: "diamond", delta: economics.diamonds,
+        balanceAfter: diamondsAfter, type: "gift_received", referenceId: giftTxRef.id, createdAt: FieldValue.serverTimestamp() });
+      if (battleRef) {
+        const b = battleSnap.data();
+        const scoreField = receiverUid === b.hostAUid ? "scoreA" : "scoreB";
+        const score = Number.isSafeInteger(b[scoreField]) && b[scoreField] >= 0 ? b[scoreField] : 0;
+        if (!Number.isSafeInteger(score + economics.coins)) fail("resource-exhausted", "Battle score limit reached.");
+        tx.update(battleRef, { [scoreField]: score + economics.coins, updatedAt: FieldValue.serverTimestamp() });
+      }
+      return { duplicate: false, giftTransactionId: giftTxRef.id, coinsSpent: economics.coins,
+        diamondsEarned: economics.diamonds, coinsLeft: coinsAfter };
+    });
+  });
+
+  const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async () => {
+    fail("failed-precondition", "Creator withdrawals are disabled until business, KYC and payout onboarding are completed.");
+  });
+
+  return { getLiveArenaWallet, getLiveArenaGiftCatalog, createLiveArenaBattle,
+    startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift, requestCreatorRedeem };
+};
+
+module.exports.calculateGiftEconomics = calculateGiftEconomics;
+module.exports.calculateWinner = calculateWinner;
