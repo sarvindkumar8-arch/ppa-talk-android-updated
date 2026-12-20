@@ -9994,7 +9994,7 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
-    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }
+    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }; var showInviteDialog by remember { mutableStateOf(false) }; var inviteUsername by remember { mutableStateOf("") }; var inviting by remember { mutableStateOf(false) }
     val groupAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !uploadingMedia) {
             uploadingMedia = true; error = ""
@@ -10015,7 +10015,10 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text(group["name"].toString(), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) TextButton(onClick = { announcementDraft = announcement; showAnnouncementEditor = true }) { Text("Announcement") }
+            if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) {
+                TextButton(onClick = { inviteUsername = ""; showInviteDialog = true }) { Text("Invite") }
+                TextButton(onClick = { announcementDraft = announcement; showAnnouncementEditor = true }) { Text("Announcement") }
+            }
             if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) TextButton(onClick = { showMembers = true }) { Text("Members") }
             if (group["ownerUid"] != uid) TextButton(onClick = {
                 db.collection("groups").document(groupId)
@@ -10030,6 +10033,49 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(messages, key = { it["id"].toString() }) { m -> Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m["uid"] == uid) Arrangement.End else Arrangement.Start) { Surface(color = if (m["uid"] == uid) RoyalBlue.copy(alpha = .12f) else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) { Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) { val mediaUrl = m["mediaUrl"]?.toString().orEmpty(); val mediaType = m["mediaType"]?.toString().orEmpty(); if (mediaUrl.isNotBlank() && mediaType.startsWith("image/")) AsyncImage(model = mediaUrl, contentDescription = "Group photo", modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) else if (mediaUrl.isNotBlank()) TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { error = "Cannot open this attachment." } }) { Text(if (mediaType.startsWith("video/")) "▶ Play video" else if (mediaType.startsWith("audio/")) "🎧 Play audio" else "📎 Open attachment") }; if (m["pinned"] == true) Text("📌 Pinned message", style = MaterialTheme.typography.labelSmall, color = RoyalBlue); Text(m["text"].toString()); (m["createdAt"] as? com.google.firebase.Timestamp)?.let { timestamp -> Text(java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(timestamp.toDate()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End).padding(top = 3.dp)) }; if (m["text"].toString().isNotBlank()) TextButton(onClick = { val copiedText = m["text"].toString(); val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PPA CONNECT group message", copiedText)); android.widget.Toast.makeText(context, "Message copied", android.widget.Toast.LENGTH_SHORT).show() }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Copy", style = MaterialTheme.typography.labelSmall) }; if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) { TextButton(onClick = { db.collection("groups").document(groupId).collection("messages").document(m["id"].toString()).update("pinned", m["pinned"] != true, "pinnedBy", uid, "pinnedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()).addOnFailureListener { error = it.localizedMessage ?: "Pin update failed" } }) { Text(if (m["pinned"] == true) "Unpin" else "Pin message") } } } } } } }
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(enabled = !uploadingMedia, onClick = { groupAttachmentPicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, contentDescription = "Attach group media") }; OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text("Message group…") }); IconButton(enabled = draft.isNotBlank(), onClick = { val message = draft.trim(); draft = ""; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") } }
+    }
+    if (showInviteDialog) {
+        AlertDialog(onDismissRequest = { if (!inviting) showInviteDialog = false },
+            title = { Text("Invite to group") },
+            text = { OutlinedTextField(inviteUsername, { inviteUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '.' }.take(20) },
+                label = { Text("Member username") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = !inviting && inviteUsername.length >= 4, onClick = {
+                inviting = true
+                val normalized = inviteUsername.trim().removePrefix("@").lowercase(java.util.Locale.ROOT)
+                db.collection("profileDirectory").whereEqualTo("username", normalized).limit(1).get()
+                    .addOnSuccessListener { result ->
+                        val target = result.documents.firstOrNull()
+                        if (target == null) {
+                            error = "Username not found."
+                            inviting = false
+                        } else {
+                            val targetUid = target.id
+                            val members = group["memberIds"] as? List<*> ?: emptyList<Any>()
+                            if (targetUid == uid || targetUid in members) {
+                                error = "This user is already a group member."
+                                inviting = false
+                            } else {
+                                val inviteId = groupId + "_" + targetUid
+                                db.collection("groupInvitations").document(inviteId).set(mapOf(
+                                    "groupId" to groupId, "groupName" to group["name"].toString(),
+                                    "inviterUid" to uid, "invitedUid" to targetUid,
+                                    "status" to "pending",
+                                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                )).addOnSuccessListener {
+                                    inviting = false
+                                    showInviteDialog = false
+                                }.addOnFailureListener {
+                                    error = it.localizedMessage ?: "Invitation failed"
+                                    inviting = false
+                                }
+                            }
+                        }
+                    }.addOnFailureListener {
+                        error = it.localizedMessage ?: "Could not find username"
+                        inviting = false
+                    }
+            }) { Text(if (inviting) "Sending…" else "Send invite") } },
+            dismissButton = { TextButton(enabled = !inviting, onClick = { showInviteDialog = false }) { Text("Cancel") } })
     }
     if (showAnnouncementEditor) {
         AlertDialog(onDismissRequest = { showAnnouncementEditor = false }, title = { Text("Group announcement") },
