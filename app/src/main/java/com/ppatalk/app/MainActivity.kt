@@ -10425,6 +10425,29 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var replyToId by remember { mutableStateOf<String?>(null) }
     var replyToText by remember { mutableStateOf("") }
     var chatSettingsSaving by remember { mutableStateOf(false) }
+    var uploadingAttachment by remember { mutableStateOf(false) }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && !uploadingAttachment) {
+            uploadingAttachment = true
+            error = ""
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val ext = if (mime.startsWith("image/")) "jpg" else if (mime.startsWith("video/")) "mp4" else "bin"
+            val path = "chat_media/" + chatId + "/" + currentUid + "/" + System.currentTimeMillis() + "." + ext
+            val ref = FirebaseStorage.getInstance().reference.child(path)
+            ref.putFile(uri).continueWithTask { task ->
+                if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Upload failed"))
+                ref.downloadUrl
+            }.addOnSuccessListener { download ->
+                val label = if (mime.startsWith("image/")) "📷 Photo" else if (mime.startsWith("video/")) "🎬 Video" else "📎 Attachment"
+                db.collection("chats").document(chatId).collection("messages").add(mapOf(
+                    "uid" to currentUid, "text" to label, "mediaUrl" to download.toString(),
+                    "mediaType" to mime, "storagePath" to path,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )).addOnFailureListener { error = it.localizedMessage ?: "Attachment message failed." }
+                    .addOnCompleteListener { uploadingAttachment = false }
+            }.addOnFailureListener { uploadingAttachment = false; error = it.localizedMessage ?: "Attachment upload failed." }
+        }
+    }
 
     DisposableEffect(friendUid) {
         val profileListener = db.collection("publicProfiles").document(friendUid)
@@ -10571,6 +10594,11 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 messages = snap.documents.map { doc ->
                                     mapOf("id" to doc.id, "uid" to (doc.getString("uid") ?: ""),
                                         "text" to (doc.getString("text") ?: ""),
+                                        "mediaUrl" to (doc.getString("mediaUrl") ?: ""),
+                                        "mediaType" to (doc.getString("mediaType") ?: ""),
+                                        "storagePath" to (doc.getString("storagePath") ?: ""),
+                                        "reactions" to (doc.get("reactions") as? Map<*, *>),
+                                        "replyToText" to doc.getString("replyToText"),
                                         "expireAt" to doc.getTimestamp("expireAt"))
                                 }
                                 // Best-effort read receipt; do not block displaying messages.
@@ -10654,6 +10682,18 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         style = MaterialTheme.typography.labelSmall, maxLines = 2)
                                     Spacer(Modifier.height(4.dp))
                                 }
+                                val mediaUrl = msg["mediaUrl"] as? String ?: ""
+                                val mediaType = msg["mediaType"] as? String ?: ""
+                                if (mediaUrl.isNotBlank() && mediaType.startsWith("image/")) {
+                                    AsyncImage(model = mediaUrl, contentDescription = "Chat photo",
+                                        modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)),
+                                        contentScale = ContentScale.Crop)
+                                } else if (mediaUrl.isNotBlank()) {
+                                    TextButton(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                            .onFailure { error = "Cannot open this attachment." }
+                                    }) { Text(if (mediaType.startsWith("video/")) "▶ Play video" else "📎 Open attachment") }
+                                }
                                 Text(msg["text"] as? String ?: "",
                                     color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
                                 val reactions = msg["reactions"] as? Map<*, *>
@@ -10702,6 +10742,9 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
         }
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("*/*") }) {
+                Icon(Icons.Default.AttachFile, contentDescription = "Attach photo, video or file", tint = RoyalBlue)
+            }
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("Type a message...") }, maxLines = 4)
             Spacer(Modifier.width(8.dp))
