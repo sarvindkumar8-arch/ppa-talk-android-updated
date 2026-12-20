@@ -342,7 +342,12 @@ service cloud.firestore {
           && (!('mediaType' in request.resource.data) || (request.resource.data.mediaType is string && request.resource.data.mediaType.size() <= 100))
           && (!('storagePath' in request.resource.data) || (request.resource.data.storagePath is string && request.resource.data.storagePath.size() <= 300))
           && request.resource.data.createdAt == request.time;
-        allow update: if false;
+        allow update: if isGroupMember()
+          && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.adminIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned', 'pinnedBy', 'pinnedAt'])
+          && request.resource.data.pinned is bool
+          && request.resource.data.pinnedBy == request.auth.uid
+          && request.resource.data.pinnedAt == request.time;
         allow delete: if isGroupMember() && resource.data.uid == request.auth.uid;
       }
     }
