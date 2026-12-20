@@ -338,6 +338,13 @@ service cloud.firestore {
             && resource.data.memberIds.hasAll(request.resource.data.memberIds)
             && request.resource.data.memberIds.size() == resource.data.memberIds.size() - 1
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
+          || (existsAfter(/databases/$(database)/documents/groupInvitations/$(groupId + '_' + request.auth.uid))
+            && getAfter(/databases/$(database)/documents/groupInvitations/$(groupId + '_' + request.auth.uid)).data.status == 'accepted'
+            && getAfter(/databases/$(database)/documents/groupInvitations/$(groupId + '_' + request.auth.uid)).data.invitedUid == request.auth.uid
+            && !(request.auth.uid in resource.data.memberIds)
+            && request.auth.uid in request.resource.data.memberIds
+            && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
         );
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
 
@@ -384,6 +391,37 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/posts/$(postId))
         && get(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // Group invitations are created by current group admins and can only be
+    // accepted or declined by the invited account. Acceptance and membership
+    // addition are committed atomically by the Android client.
+    match /groupInvitations/{invitationId} {
+      allow read: if signedIn()
+        && (resource.data.invitedUid == request.auth.uid
+          || resource.data.inviterUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'groupId', 'groupName', 'inviterUid', 'invitedUid', 'status', 'createdAt'
+        ])
+        && request.resource.data.groupId is string
+        && invitationId == request.resource.data.groupId + '_' + request.resource.data.invitedUid
+        && request.resource.data.inviterUid == request.auth.uid
+        && request.resource.data.invitedUid is string
+        && request.resource.data.invitedUid != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/groups/$(request.resource.data.groupId))
+        && request.auth.uid in get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.memberIds
+        && request.auth.uid in get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.adminIds
+        && !(request.resource.data.invitedUid in get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.memberIds);
+      allow update: if signedIn()
+        && resource.data.invitedUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt'])
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.respondedAt == request.time;
+      allow delete: if false;
     }
 
     match /polls/{pollId} {
