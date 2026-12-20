@@ -57,6 +57,17 @@ async function seedData() {
       updatedAt: new Date()
     });
 
+    await setDoc(doc(db, "businessPages/published-business"), {
+      ownerUid: "public-user", businessName: "Public Shop", category: "Shopping & Retail",
+      description: "A public business page", phone: "", email: "", website: "", address: "",
+      status: "published", createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "businessPages/draft-business"), {
+      ownerUid: "private-user", businessName: "Private Draft", category: "Local Business",
+      description: "", phone: "", email: "", website: "", address: "",
+      status: "draft", createdAt: new Date(), updatedAt: new Date()
+    });
+
     await setDoc(doc(db, "profilePresence/private-user"), {
       uid: "private-user",
       isOnline: true,
@@ -144,6 +155,57 @@ async function run() {
   await seedData();
 
   const tests = [
+    ["Business owner can create a draft page", async () => {
+      const uid = "stranger-user";
+      const db = testEnv.authenticatedContext(uid).firestore();
+      await assertSucceeds(setDoc(doc(db, "businessPages/owner-draft"), {
+        ownerUid: uid, businessName: "My Local Shop", category: "Local Business",
+        description: "A small shop", phone: "", email: "", website: "", address: "",
+        status: "draft", createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      }));
+    }],
+    ["Business owner can publish their own page", async () => {
+      const db = testEnv.authenticatedContext("public-user").firestore();
+      await assertSucceeds(updateDoc(doc(db, "businessPages/published-business"), {
+        status: "draft", updatedAt: serverTimestamp()
+      }));
+    }],
+    ["Signed-in user can read a published business page", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertSucceeds(getDoc(doc(db, "businessPages/published-business")));
+    }],
+    ["Non-owner cannot read a draft business page", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(getDoc(doc(db, "businessPages/draft-business")));
+    }],
+    ["Business owner can read their own draft page", async () => {
+      const db = testEnv.authenticatedContext("private-user").firestore();
+      await assertSucceeds(getDoc(doc(db, "businessPages/draft-business")));
+    }],
+    ["User cannot create a business page for another owner", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(setDoc(doc(db, "businessPages/forged-owner"), {
+        ownerUid: "private-user", businessName: "Forged Shop", category: "Other",
+        description: "", phone: "", email: "", website: "", address: "",
+        status: "draft", createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      }));
+    }],
+    ["Non-owner cannot edit a published business page", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(updateDoc(doc(db, "businessPages/published-business"), { businessName: "Hijacked" }));
+    }],
+    ["Non-owner cannot delete a business page", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(deleteDoc(doc(db, "businessPages/published-business")));
+    }],
+    ["Business page rejects oversized descriptions", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(setDoc(doc(db, "businessPages/oversized-description"), {
+        ownerUid: "stranger-user", businessName: "My Shop", category: "Other",
+        description: "x".repeat(501), phone: "", email: "", website: "", address: "",
+        status: "draft", createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      }));
+    }],
     ["Client cannot read server-side rate-limit records", async () => {
       const db = testEnv.authenticatedContext("stranger-user").firestore();
       await assertFails(getDoc(doc(db, "serverRateLimits/any-key")));
