@@ -571,7 +571,9 @@ fun PPATalkApp(notificationIntent: Intent? = null, onNotificationIntentConsumed:
                     onThemeModeChange = { enabled -> isDarkMode = enabled; preferences.edit().putBoolean("dark_mode", enabled).apply() },
                     onSignOut = { signOutAccount() },
                     onSwitchAccount = switchAccount,
-                    onAddAccount = addAnotherAccount
+                    onAddAccount = addAnotherAccount,
+                    notificationIntent = notificationIntent,
+                    onNotificationIntentConsumed = onNotificationIntentConsumed
                 )
             }
         }
@@ -1369,7 +1371,7 @@ private fun authSendPasswordReset(email: String, onResult: (Boolean, String) -> 
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: Boolean, onThemeModeChange: (Boolean) -> Unit, onSignOut: () -> Unit, onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}) {
+fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: Boolean, onThemeModeChange: (Boolean) -> Unit, onSignOut: () -> Unit, onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}, notificationIntent: Intent? = null, onNotificationIntentConsumed: () -> Unit = {}) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var canonicalProfileName by remember(uid) { mutableStateOf(displayName) }
     DisposableEffect(uid) {
