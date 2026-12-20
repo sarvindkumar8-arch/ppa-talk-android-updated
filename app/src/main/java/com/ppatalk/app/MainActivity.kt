@@ -10004,7 +10004,7 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
-    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }; var showInviteDialog by remember { mutableStateOf(false) }; var inviteUsername by remember { mutableStateOf("") }; var inviting by remember { mutableStateOf(false) }
+    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }; var recordingGroupVoice by remember { mutableStateOf(false) }; var uploadingGroupVoice by remember { mutableStateOf(false) }; var groupVoiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }; var groupVoiceFile by remember { mutableStateOf<java.io.File?>(null) }; var showInviteDialog by remember { mutableStateOf(false) }; var inviteUsername by remember { mutableStateOf("") }; var inviting by remember { mutableStateOf(false) }
     val groupAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !uploadingMedia) {
             uploadingMedia = true; error = ""
@@ -10018,6 +10018,66 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
                     db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to label, "mediaUrl" to download.toString(), "mediaType" to mime, "storagePath" to path, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                         .addOnFailureListener { error = it.localizedMessage ?: "Group attachment message failed" }.addOnCompleteListener { uploadingMedia = false }
                 }.addOnFailureListener { uploadingMedia = false; error = it.localizedMessage ?: "Group media upload failed" }
+        }
+    }
+    fun startGroupVoiceRecording() {
+        if (recordingGroupVoice || uploadingGroupVoice) return
+        runCatching {
+            val file = java.io.File(context.cacheDir, "group_voice_" + System.currentTimeMillis() + ".m4a")
+            val recorder = android.media.MediaRecorder()
+            recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(96000)
+            recorder.setAudioSamplingRate(44100)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            groupVoiceFile = file
+            groupVoiceRecorder = recorder
+            recordingGroupVoice = true
+            error = ""
+        }.onFailure { error = it.localizedMessage ?: "Could not start group voice recording." }
+    }
+    fun finishGroupVoiceRecording(send: Boolean) {
+        val recorder = groupVoiceRecorder
+        val file = groupVoiceFile
+        groupVoiceRecorder = null
+        recordingGroupVoice = false
+        runCatching { recorder?.stop() }.onFailure { error = "Recording was too short. Please record a little longer." }
+        runCatching { recorder?.release() }
+        if (!send || file == null || !file.exists() || file.length() == 0L) { file?.delete(); return }
+        uploadingGroupVoice = true
+        val storagePath = "group_media/$groupId/$uid/voice_" + System.currentTimeMillis() + ".m4a"
+        val storageRef = FirebaseStorage.getInstance().reference.child(storagePath)
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder().setContentType("audio/mp4").build()
+        storageRef.putFile(Uri.fromFile(file), metadata).continueWithTask { task ->
+            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Voice upload failed"))
+            storageRef.downloadUrl
+        }.addOnSuccessListener { download ->
+            db.collection("groups").document(groupId).collection("messages").add(mapOf(
+                "uid" to uid, "text" to "🎤 Voice message", "mediaUrl" to download.toString(),
+                "mediaType" to "audio/mp4", "storagePath" to storagePath,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )).addOnFailureListener { error = it.localizedMessage ?: "Group voice message could not be sent." }
+                .addOnCompleteListener { uploadingGroupVoice = false; file.delete(); groupVoiceFile = null }
+        }.addOnFailureListener {
+            uploadingGroupVoice = false
+            file.delete()
+            groupVoiceFile = null
+            error = it.localizedMessage ?: "Group voice upload failed."
+        }
+    }
+    val groupVoicePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startGroupVoiceRecording() else error = "Microphone permission is required for group voice messages."
+    }
+    DisposableEffect(groupId) {
+        onDispose {
+            runCatching { groupVoiceRecorder?.stop() }
+            runCatching { groupVoiceRecorder?.release() }
+            groupVoiceRecorder = null
+            groupVoiceFile?.delete()
+            groupVoiceFile = null
         }
     }
     DisposableEffect(groupId) { val reg = db.collection("groups").document(groupId).collection("messages").orderBy("createdAt", Query.Direction.ASCENDING).limitToLast(150).addSnapshotListener { snap, ex -> if (ex != null) error = ex.localizedMessage ?: "Group messages load failed" else messages = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "uid" to d.getString("uid").orEmpty(), "text" to d.getString("text").orEmpty(), "mediaUrl" to d.getString("mediaUrl").orEmpty(), "mediaType" to d.getString("mediaType").orEmpty(), "pinned" to (d.getBoolean("pinned") ?: false), "pinnedBy" to d.getString("pinnedBy").orEmpty(), "createdAt" to d.getTimestamp("createdAt")) } }; onDispose { reg.remove() } }
@@ -10042,7 +10102,24 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
         if (announcement.isNotBlank()) Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { Text("📢 $announcement", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSecondaryContainer) }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(messages, key = { it["id"].toString() }) { m -> Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m["uid"] == uid) Arrangement.End else Arrangement.Start) { Surface(color = if (m["uid"] == uid) RoyalBlue.copy(alpha = .12f) else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) { Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) { val mediaUrl = m["mediaUrl"]?.toString().orEmpty(); val mediaType = m["mediaType"]?.toString().orEmpty(); if (mediaUrl.isNotBlank() && mediaType.startsWith("image/")) AsyncImage(model = mediaUrl, contentDescription = "Group photo", modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) else if (mediaUrl.isNotBlank()) TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { error = "Cannot open this attachment." } }) { Text(if (mediaType.startsWith("video/")) "▶ Play video" else if (mediaType.startsWith("audio/")) "🎧 Play audio" else "📎 Open attachment") }; if (m["pinned"] == true) Text("📌 Pinned message", style = MaterialTheme.typography.labelSmall, color = RoyalBlue); Text(m["text"].toString()); (m["createdAt"] as? com.google.firebase.Timestamp)?.let { timestamp -> Text(java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(timestamp.toDate()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End).padding(top = 3.dp)) }; if (m["text"].toString().isNotBlank()) TextButton(onClick = { val copiedText = m["text"].toString(); val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PPA CONNECT group message", copiedText)); android.widget.Toast.makeText(context, "Message copied", android.widget.Toast.LENGTH_SHORT).show() }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Copy", style = MaterialTheme.typography.labelSmall) }; if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) { TextButton(onClick = { db.collection("groups").document(groupId).collection("messages").document(m["id"].toString()).update("pinned", m["pinned"] != true, "pinnedBy", uid, "pinnedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()).addOnFailureListener { error = it.localizedMessage ?: "Pin update failed" } }) { Text(if (m["pinned"] == true) "Unpin" else "Pin message") } } } } } } }
-        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(enabled = !uploadingMedia, onClick = { groupAttachmentPicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, contentDescription = "Attach group media") }; OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text("Message group…") }); IconButton(enabled = draft.isNotBlank(), onClick = { val message = draft.trim(); draft = ""; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") } }
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = !uploadingMedia && !recordingGroupVoice && !uploadingGroupVoice, onClick = { groupAttachmentPicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, contentDescription = "Attach group media") }
+            OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text(if (recordingGroupVoice) "Recording voice message…" else "Message group…") }, enabled = !recordingGroupVoice && !uploadingGroupVoice)
+            IconButton(enabled = !uploadingGroupVoice && !uploadingMedia, onClick = {
+                if (recordingGroupVoice) finishGroupVoiceRecording(true)
+                else groupVoicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            }) {
+                Icon(if (recordingGroupVoice) Icons.Default.Stop else Icons.Default.Mic,
+                    contentDescription = if (recordingGroupVoice) "Stop and send voice message" else "Record group voice message",
+                    tint = if (recordingGroupVoice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            }
+            IconButton(enabled = draft.isNotBlank() && !recordingGroupVoice && !uploadingGroupVoice, onClick = { val message = draft.trim(); draft = ""; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") }
+        }
+        if (recordingGroupVoice || uploadingGroupVoice) {
+            Text(if (recordingGroupVoice) "Recording… tap stop to send" else "Uploading voice message…",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        }
     }
     if (showInviteDialog) {
         AlertDialog(onDismissRequest = { if (!inviting) showInviteDialog = false },
