@@ -55,6 +55,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Reply
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -10466,6 +10468,8 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
 fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }
     val context = LocalContext.current
+    val chatListState = rememberLazyListState()
+    val chatScope = rememberCoroutineScope()
     val activity = context as? Activity
     val chatId = remember(currentUid, friendUid) { listOf(currentUid, friendUid).sorted().joinToString("_") }
     var messages by remember(chatId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
@@ -10860,7 +10864,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
         if (callError.isNotBlank()) Text(callError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+        LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
             contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visibleMessages.isEmpty()) {
                 item {
@@ -11099,7 +11103,15 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                         pinnedMessages.forEach { pinned ->
                             Text(
                                 (pinned["text"] as? String).orEmpty().ifBlank { "Attachment" },
-                                modifier = Modifier.fillMaxWidth().clickable { showPinnedMessages = false },
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    val targetIndex = messages.indexOfFirst { it["id"] == pinned["id"] }
+                                    showPinnedMessages = false
+                                    showMessageSearch = false
+                                    messageSearchQuery = ""
+                                    if (targetIndex >= 0) {
+                                        chatScope.launch { chatListState.animateScrollToItem(targetIndex) }
+                                    }
+                                },
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             HorizontalDivider()
