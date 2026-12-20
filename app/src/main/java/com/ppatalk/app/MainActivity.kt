@@ -9563,7 +9563,7 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
     DisposableEffect(uid) {
         val reg = db.collection("groups").addSnapshotListener { snap, ex ->
             if (ex != null) error = ex.localizedMessage ?: "Groups load nahi ho paaye."
-            else groups = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "name" to (d.getString("name") ?: "Community"), "description" to (d.getString("description") ?: ""), "memberIds" to (d.get("memberIds") as? List<String> ?: emptyList()), "visibility" to (d.getString("visibility") ?: "public")) }
+            else groups = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "name" to (d.getString("name") ?: "Community"), "description" to (d.getString("description") ?: ""), "memberIds" to (d.get("memberIds") as? List<String> ?: emptyList()), "adminIds" to (d.get("adminIds") as? List<String> ?: emptyList()), "ownerUid" to d.getString("ownerUid").orEmpty(), "visibility" to (d.getString("visibility") ?: "public")) }
         }
         onDispose { reg.remove() }
     }
