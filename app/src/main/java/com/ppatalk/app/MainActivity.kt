@@ -9593,12 +9593,13 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val groupId = group["id"].toString()
-    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }
+    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }
     DisposableEffect(groupId) { val reg = db.collection("groups").document(groupId).collection("messages").orderBy("createdAt", Query.Direction.ASCENDING).limitToLast(150).addSnapshotListener { snap, ex -> if (ex != null) error = ex.localizedMessage ?: "Group messages load failed" else messages = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "uid" to d.getString("uid").orEmpty(), "text" to d.getString("text").orEmpty()) } }; onDispose { reg.remove() } }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text(group["name"].toString(), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) TextButton(onClick = { showMembers = true }) { Text("Members") }
             if (group["ownerUid"] != uid) TextButton(onClick = {
                 db.collection("groups").document(groupId)
                     .update("memberIds", com.google.firebase.firestore.FieldValue.arrayRemove(uid),
@@ -9610,6 +9611,39 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(messages, key = { it["id"].toString() }) { m -> Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m["uid"] == uid) Arrangement.End else Arrangement.Start) { Surface(color = if (m["uid"] == uid) RoyalBlue.copy(alpha = .12f) else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) { Text(m["text"].toString(), Modifier.padding(12.dp)) } } } }
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text("Message group…") }); IconButton(enabled = draft.isNotBlank(), onClick = { val message = draft.trim(); draft = ""; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") } }
+    }
+    if (showMembers) {
+        val members = group["memberIds"] as? List<*> ?: emptyList<Any>()
+        val admins = group["adminIds"] as? List<*> ?: emptyList<Any>()
+        AlertDialog(onDismissRequest = { showMembers = false }, title = { Text("Group members") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                members.forEach { memberValue ->
+                    val memberId = memberValue.toString()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (memberId == uid) "You" else memberId.take(14))
+                            Text(if (memberId in admins) "Admin" else "Member", style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (group["ownerUid"] == uid && memberId != uid) {
+                            TextButton(onClick = {
+                                val field = if (memberId in admins) com.google.firebase.firestore.FieldValue.arrayRemove(memberId) else com.google.firebase.firestore.FieldValue.arrayUnion(memberId)
+                                db.collection("groups").document(groupId).update("adminIds", field,
+                                    "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                    .addOnFailureListener { error = it.localizedMessage ?: "Role update failed" }
+                            }) { Text(if (memberId in admins) "Remove admin" else "Make admin") }
+                        }
+                        if (memberId != uid && memberId != group["ownerUid"] && uid in admins) {
+                            TextButton(onClick = {
+                                db.collection("groups").document(groupId).update(
+                                    "memberIds", com.google.firebase.firestore.FieldValue.arrayRemove(memberId),
+                                    "adminIds", com.google.firebase.firestore.FieldValue.arrayRemove(memberId),
+                                    "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                    .addOnFailureListener { error = it.localizedMessage ?: "Remove member failed" }
+                            }) { Text("Remove") }
+                        }
+                    }
+                }
+            } }, confirmButton = { TextButton(onClick = { showMembers = false }) { Text("Done") } })
     }
 }
 
