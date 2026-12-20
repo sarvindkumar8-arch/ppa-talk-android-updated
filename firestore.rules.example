@@ -707,7 +707,13 @@ service cloud.firestore {
             || (request.resource.data.expireAt is timestamp
               && request.resource.data.expireAt > request.time
               && request.resource.data.expireAt <= request.time + duration.value(30, 'd')));
-        allow update: if false;
+        allow update: if isChatParticipant()
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'updatedAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000;
         allow delete: if isChatParticipant() && resource.data.uid == request.auth.uid;
       }
     }
