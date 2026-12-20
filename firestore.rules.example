@@ -353,7 +353,7 @@ service cloud.firestore {
     match /polls/{pollId} {
       allow read: if signedIn();
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['question', 'options', 'creatorUid', 'createdAt', 'status'])
+        && request.resource.data.keys().hasOnly(['question', 'options', 'creatorUid', 'createdAt', 'expiresAt', 'status'])
         && request.resource.data.creatorUid == request.auth.uid
         && request.resource.data.question is string
         && request.resource.data.question.size() > 0
@@ -362,11 +362,16 @@ service cloud.firestore {
         && request.resource.data.options.size() >= 2
         && request.resource.data.options.size() <= 6
         && request.resource.data.status == 'open'
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(7, 'd');
       allow update, delete: if false;
       match /votes/{voterUid} {
         allow read: if signedIn();
         allow create, update: if signedIn()
+          && get(/databases/$(database)/documents/polls/$(pollId)).data.status == 'open'
+          && get(/databases/$(database)/documents/polls/$(pollId)).data.expiresAt > request.time
           && request.auth.uid == voterUid
           && request.resource.data.keys().hasOnly(['uid', 'optionIndex', 'updatedAt'])
           && request.resource.data.uid == request.auth.uid
