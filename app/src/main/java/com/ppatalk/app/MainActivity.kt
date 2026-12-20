@@ -10483,6 +10483,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var autoDeleteSeconds by remember(chatId) { mutableStateOf(0L) }
     var showChatSettings by remember { mutableStateOf(false) }
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
+    var deleteForEveryoneId by remember { mutableStateOf<String?>(null) }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
     var editMessageText by remember { mutableStateOf("") }
     var reactionMessageId by remember { mutableStateOf<String?>(null) }
@@ -10750,6 +10751,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         "storagePath" to (doc.getString("storagePath") ?: ""),
                                         "reactions" to (doc.get("reactions") as? Map<*, *>),
                                         "replyToText" to doc.getString("replyToText"),
+                                        "deletedForEveryone" to (doc.getBoolean("deletedForEveryone") == true),
                                         "expireAt" to doc.getTimestamp("expireAt"))
                                 }
                                 // Best-effort read receipt; do not block displaying messages.
@@ -10829,6 +10831,9 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             modifier = Modifier.clickable { if (mine) selectedMessageId = msg["id"] as String }
                         ) {
                             Column(Modifier.widthIn(max = 280.dp)) {
+                                if (msg["deletedForEveryone"] == true) {
+                                    Text("🚫 This message was deleted", color = if (mine) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                } else {
                                 val quoted = msg["replyToText"] as? String
                                 if (!quoted.isNullOrBlank()) {
                                     Text("↪ $quoted", color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.primary,
@@ -10877,6 +10882,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
                                 }
+                                }
                             }
                         }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
@@ -10894,11 +10900,9 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 editMessageText = msg["text"] as? String ?: ""
                                 selectedMessageId = null
                             })
-                            DropdownMenuItem(text = { Text("Delete message") }, onClick = {
-                                val messageId = msg["id"] as String
+                            if (mine && msg["deletedForEveryone"] != true) DropdownMenuItem(text = { Text("Delete for everyone", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                deleteForEveryoneId = msg["id"] as String
                                 selectedMessageId = null
-                                db.collection("chats").document(chatId).collection("messages").document(messageId)
-                                    .delete().addOnFailureListener { error = it.localizedMessage ?: "Message delete failed." }
                             })
                         }
                     }
@@ -10967,6 +10971,35 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = RoyalBlue) }
         }
+    }
+
+    if (deleteForEveryoneId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteForEveryoneId = null },
+            title = { Text("Delete for everyone?") },
+            text = { Text("This message will be replaced with a deleted-message notice for everyone in this chat. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val messageId = deleteForEveryoneId ?: return@TextButton
+                    deleteForEveryoneId = null
+                    db.collection("chats").document(chatId).collection("messages").document(messageId)
+                        .update(
+                            mapOf(
+                                "text" to "This message was deleted",
+                                "mediaUrl" to com.google.firebase.firestore.FieldValue.delete(),
+                                "mediaType" to com.google.firebase.firestore.FieldValue.delete(),
+                                "storagePath" to com.google.firebase.firestore.FieldValue.delete(),
+                                "replyToId" to com.google.firebase.firestore.FieldValue.delete(),
+                                "replyToText" to com.google.firebase.firestore.FieldValue.delete(),
+                                "deletedForEveryone" to true,
+                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )
+                        )
+                        .addOnFailureListener { error = it.localizedMessage ?: "Could not delete message for everyone." }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteForEveryoneId = null }) { Text("Cancel") } }
+        )
     }
 
     if (reactionMessageId != null) {
