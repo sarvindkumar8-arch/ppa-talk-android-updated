@@ -695,8 +695,15 @@ service cloud.firestore {
           'updatedAt', 'lastMessage', 'lastMessageAt', 'lastSenderUid',
           'autoDeleteSeconds', 'autoDeleteLabel',
           'lastReadAt_' + request.auth.uid,
-          'unreadCount_' + request.auth.uid
+          'unreadCount_' + request.auth.uid,
+          'typing_' + request.auth.uid,
+          'online_' + request.auth.uid,
+          'lastActiveAt_' + request.auth.uid
         ])
+        && (!('typing_' + request.auth.uid in request.resource.data)
+          || request.resource.data['typing_' + request.auth.uid] is bool)
+        && (!('online_' + request.auth.uid in request.resource.data)
+          || request.resource.data['online_' + request.auth.uid] is bool)
         && (!('autoDeleteSeconds' in request.resource.data)
           || request.resource.data.autoDeleteSeconds in [0, 86400, 604800, 1296000, 2592000]);
       match /messages/{messageId} {
