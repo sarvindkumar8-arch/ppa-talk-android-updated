@@ -10004,7 +10004,7 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
-    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var replyTarget by remember { mutableStateOf<Map<String, Any?>?>(null) }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }; var recordingGroupVoice by remember { mutableStateOf(false) }; var uploadingGroupVoice by remember { mutableStateOf(false) }; var groupVoiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }; var groupVoiceFile by remember { mutableStateOf<java.io.File?>(null) }; var groupAudioPlayer by remember(groupId) { mutableStateOf<MediaPlayer?>(null) }; var playingGroupAudioId by remember(groupId) { mutableStateOf<String?>(null) }; var groupAudioDurationMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPositionMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPaused by remember(groupId) { mutableStateOf(false) }; var groupAudioSpeed by remember(groupId) { mutableFloatStateOf(1f) }; var showInviteDialog by remember { mutableStateOf(false) }; var inviteUsername by remember { mutableStateOf("") }; var inviting by remember { mutableStateOf(false) }
+    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var replyTarget by remember { mutableStateOf<Map<String, Any?>?>(null) }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var memberProfiles by remember(groupId) { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }; var recordingGroupVoice by remember { mutableStateOf(false) }; var uploadingGroupVoice by remember { mutableStateOf(false) }; var groupVoiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }; var groupVoiceFile by remember { mutableStateOf<java.io.File?>(null) }; var groupAudioPlayer by remember(groupId) { mutableStateOf<MediaPlayer?>(null) }; var playingGroupAudioId by remember(groupId) { mutableStateOf<String?>(null) }; var groupAudioDurationMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPositionMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPaused by remember(groupId) { mutableStateOf(false) }; var groupAudioSpeed by remember(groupId) { mutableFloatStateOf(1f) }; var showInviteDialog by remember { mutableStateOf(false) }; var inviteUsername by remember { mutableStateOf("") }; var inviting by remember { mutableStateOf(false) }
     val groupAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !uploadingMedia) {
             uploadingMedia = true; error = ""
@@ -10209,14 +10209,31 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
     if (showMembers) {
         val members = group["memberIds"] as? List<*> ?: emptyList<Any>()
         val admins = group["adminIds"] as? List<*> ?: emptyList<Any>()
+        LaunchedEffect(showMembers, groupId, members.size) {
+            members.forEach { memberValue ->
+                val memberId = memberValue.toString()
+                db.collection("profileDirectory").document(memberId).get()
+                    .addOnSuccessListener { profile ->
+                        val details = mapOf("name" to profile.getString("displayName").orEmpty(), "username" to profile.getString("username").orEmpty(), "photoUrl" to profile.getString("photoUrl").orEmpty())
+                        memberProfiles = memberProfiles + (memberId to details)
+                    }
+            }
+        }
         AlertDialog(onDismissRequest = { showMembers = false }, title = { Text("Group members") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 members.forEach { memberValue ->
                     val memberId = memberValue.toString()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(if (memberId == uid) "You" else memberId.take(14))
-                            Text(if (memberId in admins) "Admin" else "Member", style = MaterialTheme.typography.labelSmall)
+                        val profile = memberProfiles[memberId].orEmpty()
+                        val displayName = profile["name"].orEmpty().ifBlank { if (memberId == uid) "You" else "PPA CONNECT user" }
+                        Surface(Modifier.size(40.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                            if (profile["photoUrl"].orEmpty().isNotBlank()) AsyncImage(model = profile["photoUrl"], contentDescription = displayName, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                            else Icon(Icons.Default.AccountCircle, contentDescription = null, tint = RoyalBlue, modifier = Modifier.padding(4.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(if (memberId == uid) "You" else displayName, fontWeight = FontWeight.SemiBold)
+                            Text(profile["username"].orEmpty().let { if (it.isNotBlank()) "@$it" else if (memberId in admins) "Admin" else "Member" }, style = MaterialTheme.typography.labelSmall)
+                            if (memberId in admins && profile["username"].orEmpty().isNotBlank()) Text("Admin", style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
                         }
                         if (group["ownerUid"] == uid && memberId != uid) {
                             TextButton(onClick = {
