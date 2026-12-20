@@ -166,8 +166,8 @@ async function run() {
     }],
     ["Business owner can publish their own page", async () => {
       const db = testEnv.authenticatedContext("public-user").firestore();
-      await assertSucceeds(updateDoc(doc(db, "businessPages/published-business"), {
-        status: "draft", updatedAt: serverTimestamp()
+      await assertSucceeds(updateDoc(doc(db, "businessPages/draft-business"), {
+        status: "published", updatedAt: serverTimestamp()
       }));
     }],
     ["Signed-in user can read a published business page", async () => {
