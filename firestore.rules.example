@@ -298,7 +298,8 @@ service cloud.firestore {
         && request.resource.data.visibility == 'public';
       allow update: if signedIn()
         && resource.data.memberIds is list
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'name', 'description', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'adminIds', 'name', 'description', 'updatedAt'])
+        && (!('adminIds' in request.resource.data.diff(resource.data).affectedKeys()) || resource.data.ownerUid == request.auth.uid)
         && (
           (request.auth.uid in resource.data.memberIds
             && request.auth.uid in resource.data.adminIds
