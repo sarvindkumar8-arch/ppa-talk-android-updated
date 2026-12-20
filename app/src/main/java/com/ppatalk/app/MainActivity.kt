@@ -3125,12 +3125,9 @@ fun HomeFeed(
     var selectedPost by remember { mutableStateOf<FeedPost?>(null) }
     var selectedFeedReel by remember { mutableStateOf<FeedPost?>(null) }
     var hiddenPostIds by remember { mutableStateOf(setOf<String>()) }
-    var selectedFeedTab by remember(currentUid) { mutableStateOf("For You") }
-    var followingUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var blockedUserUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
-    var refreshKey by remember(currentUid) { mutableIntStateOf(0) }
     var visiblePostLimit by remember(currentUid) { mutableIntStateOf(10) }
-    DisposableEffect(currentUid, refreshKey) {
+    DisposableEffect(currentUid) {
         val db = FirebaseFirestore.getInstance()
         val ownerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
         val ownerAccessModes = mutableMapOf<String, String>()
@@ -3270,41 +3267,12 @@ fun HomeFeed(
                 }
             }
         }
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("News Feed", style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold, color = RoyalBlue, modifier = Modifier.weight(1f))
-                IconButton(onClick = {
-                    loading = true
-                    error = ""
-                    visiblePostLimit = 10
-                    refreshKey += 1
-                }) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh feed", tint = RoyalBlue)
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("For You", "Following").forEach { tab ->
-                    FilterChip(
-                        selected = selectedFeedTab == tab,
-                        onClick = { selectedFeedTab = tab; visiblePostLimit = 10 },
-                        label = { Text(tab) },
-                        leadingIcon = if (selectedFeedTab == tab) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null
-                    )
-                }
-            }
-        }
         if (loading) item { CircularProgressIndicator() }
         if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
         if (!loading && posts.isEmpty() && error.isBlank()) item { Text("No posts yet. Be the first to share something!") }
         val filteredPosts = posts
             .filterNot { it.id in hiddenPostIds }
             .filterNot { it.uid in blockedUserUids }
-            .filter { selectedFeedTab == "For You" || it.uid == currentUid || it.uid in followingUids }
             .sortedByDescending { it.createdAt?.time ?: 0L }
         items(filteredPosts.take(visiblePostLimit), key = { it.id }) { post ->
             FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
@@ -3319,16 +3287,6 @@ fun HomeFeed(
                 ) {
                     Text("Load more posts")
                 }
-            }
-        }
-        if (!loading && selectedFeedTab == "Following" && filteredPosts.isEmpty() && error.isBlank()) {
-            item {
-                Text(
-                    "Posts from your friends will appear here. Add friends to build your Following feed.",
-                    modifier = Modifier.fillMaxWidth().padding(20.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }
