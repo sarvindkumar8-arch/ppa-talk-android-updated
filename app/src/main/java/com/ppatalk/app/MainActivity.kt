@@ -9660,12 +9660,13 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
-    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }
+    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }
     DisposableEffect(groupId) { val reg = db.collection("groups").document(groupId).collection("messages").orderBy("createdAt", Query.Direction.ASCENDING).limitToLast(150).addSnapshotListener { snap, ex -> if (ex != null) error = ex.localizedMessage ?: "Group messages load failed" else messages = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "uid" to d.getString("uid").orEmpty(), "text" to d.getString("text").orEmpty()) } }; onDispose { reg.remove() } }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text(group["name"].toString(), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) TextButton(onClick = { announcementDraft = announcement; showAnnouncementEditor = true }) { Text("Announcement") }
             if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) TextButton(onClick = { showMembers = true }) { Text("Members") }
             if (group["ownerUid"] != uid) TextButton(onClick = {
                 db.collection("groups").document(groupId)
@@ -9676,9 +9677,22 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
             }) { Text("Leave") }
             else TextButton(onClick = { confirmDeleteGroup = true }) { Text("Delete group", color = MaterialTheme.colorScheme.error) }
         }
+        if (announcement.isNotBlank()) Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { Text("📢 $announcement", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSecondaryContainer) }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(messages, key = { it["id"].toString() }) { m -> Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m["uid"] == uid) Arrangement.End else Arrangement.Start) { Surface(color = if (m["uid"] == uid) RoyalBlue.copy(alpha = .12f) else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) { Text(m["text"].toString(), Modifier.padding(12.dp)) } } } }
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text("Message group…") }); IconButton(enabled = draft.isNotBlank(), onClick = { val message = draft.trim(); draft = ""; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") } }
+    }
+    if (showAnnouncementEditor) {
+        AlertDialog(onDismissRequest = { showAnnouncementEditor = false }, title = { Text("Group announcement") },
+            text = { OutlinedTextField(announcementDraft, { announcementDraft = it.take(500) }, label = { Text("Announcement (max 500 characters)") }, minLines = 2, maxLines = 5) },
+            confirmButton = { TextButton(onClick = {
+                val value = announcementDraft.trim()
+                db.collection("groups").document(groupId).update("announcement", value,
+                    "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                    .addOnSuccessListener { announcement = value; showAnnouncementEditor = false }
+                    .addOnFailureListener { error = it.localizedMessage ?: "Announcement update failed"; showAnnouncementEditor = false }
+            }) { Text("Publish") } },
+            dismissButton = { TextButton(onClick = { showAnnouncementEditor = false }) { Text("Cancel") } })
     }
     if (confirmDeleteGroup) {
         AlertDialog(onDismissRequest = { confirmDeleteGroup = false },
