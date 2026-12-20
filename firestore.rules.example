@@ -641,6 +641,10 @@ service cloud.firestore {
           && request.resource.data.toUid == resource.data.toUid
           && request.resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        // Either participant can mark the request notification as read.
+        || ((resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && request.resource.data.readAt == request.time)
       );
       allow delete: if signedIn()
         && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
