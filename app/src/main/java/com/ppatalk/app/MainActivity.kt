@@ -10933,6 +10933,15 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 }
                                 Text(msg["text"] as? String ?: "",
                                     color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                                val messageTimestamp = msg["createdAt"] as? com.google.firebase.Timestamp
+                                if (messageTimestamp != null) {
+                                    Text(
+                                        java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
+                                        modifier = Modifier.align(Alignment.End).padding(top = 3.dp, end = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 val reactions = msg["reactions"] as? Map<*, *>
                                 if (!reactions.isNullOrEmpty()) {
                                     Spacer(Modifier.height(5.dp))
