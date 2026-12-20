@@ -693,6 +693,79 @@ exports.notifyNewChatMessage = onDocumentCreated({
   });
 });
 
+
+
+// Notify group members about new messages and write a private inbox item.
+exports.notifyNewGroupMessage = onDocumentCreated({
+  document: "groups/{groupId}/messages/{messageId}",
+  region: REGION,
+  maxInstances: 30,
+  retry: true
+}, async (event) => {
+  const message = event.data?.data();
+  if (!message || typeof message.uid !== "string" ||
+      typeof message.text !== "string" || !message.text.trim()) return;
+
+  const groupRef = db.collection("groups").doc(event.params.groupId);
+  const groupSnapshot = await groupRef.get();
+  if (!groupSnapshot.exists) return;
+  const memberIds = groupSnapshot.get("memberIds");
+  if (!Array.isArray(memberIds) || !memberIds.includes(message.uid)) return;
+  const recipientUids = [...new Set(memberIds.filter((uid) =>
+    typeof uid === "string" && uid !== message.uid
+  ))];
+  if (!recipientUids.length) return;
+
+  const senderProfile = await db.collection("publicProfiles").doc(message.uid).get();
+  const senderName = senderProfile.get("displayName") || "PPA CONNECT member";
+  const groupName = groupSnapshot.get("name") || "Group";
+  const preview = message.text.trim().replace(/\\s+/g, " ").slice(0, 140);
+  const delivery = await Promise.all(recipientUids.map(async (recipientUid) => {
+    const notificationRef = db.collection("users").doc(recipientUid)
+      .collection("notifications").doc("group_" + event.params.groupId + "_" + event.params.messageId);
+    await notificationRef.set({
+      type: "group_message",
+      title: groupName + " · " + senderName,
+      body: preview,
+      groupId: event.params.groupId,
+      messageId: event.params.messageId,
+      senderUid: message.uid,
+      read: false,
+      createdAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    const tokensSnapshot = await db.collection("users").doc(recipientUid)
+      .collection("fcmTokens").get();
+    const tokens = tokensSnapshot.docs.map((doc) => doc.id).filter(Boolean);
+    if (!tokens.length) return { recipientUid, successCount: 0, failureCount: 0 };
+    const result = await getMessaging().sendEachForMulticast({
+      tokens,
+      data: {
+        type: "group_message",
+        title: groupName + " · " + senderName,
+        body: preview,
+        groupId: event.params.groupId,
+        messageId: event.params.messageId
+      },
+      android: { priority: "high", ttl: 24 * 60 * 60 * 1000 }
+    });
+    const stale = [];
+    result.responses.forEach((response, index) => {
+      if (!response.success && [
+        "messaging/registration-token-not-registered",
+        "messaging/invalid-registration-token"
+      ].includes(response.error?.code)) stale.push(tokensSnapshot.docs[index].ref.delete());
+    });
+    await Promise.all(stale);
+    return { recipientUid, successCount: result.successCount, failureCount: result.failureCount };
+  }));
+  console.info("Group message push result", {
+    groupId: event.params.groupId,
+    messageId: event.params.messageId,
+    recipients: delivery.length,
+    successful: delivery.reduce((sum, item) => sum + item.successCount, 0)
+  });
+});
+
 // Mint short-lived LiveKit room tokens only for authenticated participants in an active PPA Talk call.
 const { defineSecret } = require("firebase-functions/params");
 const { AccessToken } = require("livekit-server-sdk");
