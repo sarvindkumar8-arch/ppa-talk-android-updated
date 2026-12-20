@@ -80,6 +80,17 @@ async function seedData() {
       updatedAt: new Date()
     });
 
+    await setDoc(doc(db, "groups/security-read-group"), {
+      name: "Security Read Group",
+      description: "Group read receipt security test",
+      ownerUid: "public-user",
+      adminIds: ["public-user"],
+      memberIds: ["public-user", "friend-user"],
+      visibility: "private",
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+
     await setDoc(doc(db, "profilePresence/private-user"), {
       uid: "private-user",
       isOnline: true,
@@ -261,6 +272,36 @@ async function run() {
         memberIds: ["public-user", "stranger-user", "friend-user"],
         updatedAt: serverTimestamp()
       }));
+    }],
+    ["Group member can create their own read receipt", async () => {
+      const db = testEnv.authenticatedContext("public-user").firestore();
+      await assertSucceeds(setDoc(doc(db, "groups/security-read-group/readReceipts/public-user"), {
+        uid: "public-user", lastReadAt: serverTimestamp()
+      }));
+    }],
+    ["Group member cannot create another member's read receipt", async () => {
+      const db = testEnv.authenticatedContext("public-user").firestore();
+      await assertFails(setDoc(doc(db, "groups/security-read-group/readReceipts/friend-user"), {
+        uid: "friend-user", lastReadAt: serverTimestamp()
+      }));
+    }],
+    ["Non-member cannot create a group read receipt", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(setDoc(doc(db, "groups/security-read-group/readReceipts/stranger-user"), {
+        uid: "stranger-user", lastReadAt: serverTimestamp()
+      }));
+    }],
+    ["Member cannot spoof another UID in their own receipt", async () => {
+      const db = testEnv.authenticatedContext("public-user").firestore();
+      await assertFails(setDoc(doc(db, "groups/security-read-group/readReceipts/public-user"), {
+        uid: "friend-user", lastReadAt: serverTimestamp()
+      }));
+    }],
+    ["Group member can update their own read receipt", async () => {
+      const db = testEnv.authenticatedContext("public-user").firestore();
+      const receiptRef = doc(db, "groups/security-read-group/readReceipts/public-user");
+      await setDoc(receiptRef, { uid: "public-user", lastReadAt: serverTimestamp() });
+      await assertSucceeds(updateDoc(receiptRef, { lastReadAt: serverTimestamp() }));
     }],
     ["Client cannot read server-side rate-limit records", async () => {
       const db = testEnv.authenticatedContext("stranger-user").firestore();
