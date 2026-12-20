@@ -1731,8 +1731,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "Menu" -> Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Menu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
-                listOf("Profile", "Settings", "Search", "Explore", "Groups", "Polls", "Story Archive", "Story Highlights", "Creator Dashboard").forEach { item ->
-                    OutlinedButton(onClick = { navigateTo(when (item) { "Story Archive" -> "StoryArchive"; "Story Highlights" -> "StoryHighlights"; "Creator Dashboard" -> "CreatorDashboard"; else -> item }) }, modifier = Modifier.fillMaxWidth()) { Text(item) }
+                listOf("Profile", "Settings", "Search", "Explore", "Groups", "Business Pages", "Polls", "Story Archive", "Story Highlights", "Creator Dashboard").forEach { item ->
+                    OutlinedButton(onClick = { navigateTo(when (item) { "Story Archive" -> "StoryArchive"; "Story Highlights" -> "StoryHighlights"; "Creator Dashboard" -> "CreatorDashboard"; "Business Pages" -> "BusinessPages"; else -> item }) }, modifier = Modifier.fillMaxWidth()) { Text(item) }
                 }
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
             }
@@ -1754,6 +1754,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 navigateTo("Profile")
             }, onBack = { handleBack() }, screenTitle = "Search Friends")
             "Messenger" -> MessengerScreen(uid, onOpenChat = { friendUid, friendName -> activeChatUid = friendUid; activeChatName = friendName }, modifier = Modifier.padding(padding))
+            "BusinessPages" -> BusinessPagesScreen(uid = uid, modifier = Modifier.padding(padding))
             "Groups" -> GroupsScreen(
                 uid = uid,
                 modifier = Modifier.padding(padding),
@@ -9811,6 +9812,140 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier, initialGroupId: Str
         Text("Discover public groups", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search groups") }, singleLine = true)
         discover.forEach { group -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); Text(group["description"].toString()) }; TextButton(onClick = { db.collection("groups").document(group["id"].toString()).update("memberIds", com.google.firebase.firestore.FieldValue.arrayUnion(uid), "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()).addOnFailureListener { error = it.localizedMessage ?: "Could not join group" } }) { Text("Join") } } } }
+    }
+}
+
+
+@Composable
+private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var businessName by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Local Business") }
+    var description by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var website by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var myPages by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var publicPages by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var search by remember { mutableStateOf("") }
+    var loading by remember(uid) { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+
+    fun loadPages() {
+        loading = true
+        db.collection("businessPages").whereEqualTo("ownerUid", uid).get()
+            .addOnSuccessListener { snapshot ->
+                myPages = snapshot.documents.map { doc ->
+                    mapOf("id" to doc.id, "businessName" to (doc.getString("businessName") ?: ""),
+                        "category" to (doc.getString("category") ?: ""), "description" to (doc.getString("description") ?: ""),
+                        "phone" to (doc.getString("phone") ?: ""), "email" to (doc.getString("email") ?: ""),
+                        "website" to (doc.getString("website") ?: ""), "address" to (doc.getString("address") ?: ""),
+                        "status" to (doc.getString("status") ?: "draft"))
+                }
+                db.collection("businessPages").whereEqualTo("status", "published").get()
+                    .addOnSuccessListener { published ->
+                        publicPages = published.documents.filter { it.getString("ownerUid") != uid }.map { doc ->
+                            mapOf("id" to doc.id, "businessName" to (doc.getString("businessName") ?: ""),
+                                "category" to (doc.getString("category") ?: ""), "description" to (doc.getString("description") ?: ""),
+                                "phone" to (doc.getString("phone") ?: ""), "email" to (doc.getString("email") ?: ""),
+                                "website" to (doc.getString("website") ?: ""), "address" to (doc.getString("address") ?: ""),
+                                "status" to "published")
+                        }
+                        loading = false
+                    }.addOnFailureListener { e -> loading = false; error = e.localizedMessage ?: "Public pages could not load." }
+            }.addOnFailureListener { e -> loading = false; error = e.localizedMessage ?: "Your business pages could not load." }
+    }
+    LaunchedEffect(uid) { loadPages() }
+
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Business Pages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
+        Text("Create a public page for your shop, service or business. You control when it becomes visible.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Create a page", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = businessName, onValueChange = { businessName = it.take(80) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Business name *") }, singleLine = true)
+        var categoryExpanded by remember { mutableStateOf(false) }
+        ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = !categoryExpanded }) {
+            OutlinedTextField(value = category, onValueChange = {}, readOnly = true, modifier = Modifier.menuAnchor().fillMaxWidth(),
+                label = { Text("Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) })
+            ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                listOf("Local Business", "Shopping & Retail", "Food & Drink", "Professional Service", "Education", "Health & Beauty", "Other").forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { category = option; categoryExpanded = false })
+                }
+            }
+        }
+        OutlinedTextField(value = description, onValueChange = { description = it.take(500) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("About the business") }, minLines = 3)
+        OutlinedTextField(value = phone, onValueChange = { phone = it.take(24) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Phone") }, singleLine = true)
+        OutlinedTextField(value = email, onValueChange = { email = it.take(120) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Business email") }, singleLine = true)
+        OutlinedTextField(value = website, onValueChange = { website = it.take(180) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Website (https://...)") }, singleLine = true)
+        OutlinedTextField(value = address, onValueChange = { address = it.take(200) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Business address / service area") }, minLines = 2)
+        Button(enabled = businessName.trim().length >= 2 && !saving, modifier = Modifier.fillMaxWidth(), onClick = {
+            saving = true; error = ""; message = ""
+            val ref = db.collection("businessPages").document()
+            ref.set(mapOf("ownerUid" to uid, "businessName" to businessName.trim(), "category" to category,
+                "description" to description.trim(), "phone" to phone.trim(), "email" to email.trim(),
+                "website" to website.trim(), "address" to address.trim(), "status" to "draft",
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                .addOnSuccessListener {
+                    businessName = ""; description = ""; phone = ""; email = ""; website = ""; address = ""
+                    message = "Business page saved as draft. Review it and publish when ready."
+                    saving = false; loadPages()
+                }.addOnFailureListener { e -> error = e.localizedMessage ?: "Could not create business page."; saving = false }
+        }) { Text(if (saving) "Saving…" else "Create Business Page") }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (message.isNotBlank()) Text(message, color = Color(0xFF16834A))
+        Divider()
+        Text("Your pages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (!loading && myPages.isEmpty()) Text("You haven't created a business page yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        myPages.forEach { page ->
+            val pageId = page["id"].toString()
+            val published = page["status"] == "published"
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(page["businessName"].toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(page["category"].toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (published) "Published" else "Draft", color = if (published) Color(0xFF16834A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = {
+                        error = ""; message = ""
+                        db.collection("businessPages").document(pageId).update(
+                            mapOf("status" to if (published) "draft" else "published",
+                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                            .addOnSuccessListener { message = if (published) "Page moved to drafts." else "Business page published."; loadPages() }
+                            .addOnFailureListener { error = it.localizedMessage ?: "Could not update page status." }
+                    }) { Text(if (published) "Unpublish" else "Publish page") }
+                }
+            }
+        }
+        Divider()
+        Text("Discover businesses", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Search business pages") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) })
+        val visible = publicPages.filter { (it["businessName"].toString() + " " + it["category"].toString() + " " + it["description"].toString()).contains(search, true) }
+        if (visible.isEmpty()) Text("No published business pages found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        visible.forEach { page ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(page["businessName"].toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(page["category"].toString(), color = MaterialTheme.colorScheme.primary)
+                    if (page["description"].toString().isNotBlank()) Text(page["description"].toString())
+                    if (page["address"].toString().isNotBlank()) Text(page["address"].toString(), style = MaterialTheme.typography.bodySmall)
+                    if (page["phone"].toString().isNotBlank()) Text("Phone: " + page["phone"].toString(), style = MaterialTheme.typography.bodySmall)
+                    if (page["email"].toString().isNotBlank()) Text("Email: " + page["email"].toString(), style = MaterialTheme.typography.bodySmall)
+                    if (page["website"].toString().isNotBlank()) Text(page["website"].toString(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
 
