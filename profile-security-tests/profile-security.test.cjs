@@ -178,6 +178,54 @@ async function run() {
   await seedData();
 
   const tests = [
+    ["Owner can save a Reel draft with edit and music settings", async () => {
+      const uid = "private-user";
+      const db = testEnv.authenticatedContext(uid).firestore();
+      await assertSucceeds(setDoc(doc(db, "users/" + uid + "/reelDrafts/editor-draft"), {
+        uid,
+        mediaUri: "file:///data/user/0/com.ppatalk.app/files/reel_drafts/draft_video_1.mp4",
+        mediaType: "video",
+        text: "Draft caption",
+        audience: "Public",
+        location: "",
+        tags: "",
+        affiliateLink: "",
+        playlist: "",
+        overlayText: "Hello",
+        sticker: "🔥",
+        effect: "Original",
+        trimStart: 0.1,
+        trimEnd: 0.9,
+        reelSpeed: 1.5,
+        musicUri: "content://media/external/audio/1",
+        musicName: "Track",
+        updatedAt: serverTimestamp()
+      }));
+    }],
+    ["User cannot save a Reel draft under another account", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(setDoc(doc(db, "users/private-user/reelDrafts/forged-draft"), {
+        uid: "private-user",
+        mediaUri: "file:///draft.mp4",
+        mediaType: "video",
+        updatedAt: serverTimestamp()
+      }));
+    }],
+    ["Owner can add a story to a highlight album using the source story ID", async () => {
+      const uid = "private-user";
+      const db = testEnv.authenticatedContext(uid).firestore();
+      await assertSucceeds(setDoc(doc(db, "users/" + uid + "/storyHighlights/highlight-entry-1"), {
+        uid,
+        storyId: "private-story",
+        albumName: "My Highlights",
+        mediaUrl: "https://example.test/story.jpg",
+        storagePath: "stories/private-user/private-story.jpg",
+        mediaType: "image",
+        createdAt: new Date(),
+        addedAt: serverTimestamp()
+      }));
+    }],
+
     ["Business owner can create a draft page", async () => {
       const uid = "stranger-user";
       const db = testEnv.authenticatedContext(uid).firestore();
