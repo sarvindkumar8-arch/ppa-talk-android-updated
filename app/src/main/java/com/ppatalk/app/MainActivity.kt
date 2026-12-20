@@ -10940,11 +10940,12 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             }
                         }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
-                            if (msg["mediaUrl"] == null && msg["deletedForEveryone"] != true && (msg["text"] as? String).orEmpty().isNotBlank()) {
+                            if (msg["deletedForEveryone"] != true && (msg["text"] as? String).orEmpty().isNotBlank()) {
                                 DropdownMenuItem(text = { Text("Copy message") }, onClick = {
                                     val textToCopy = (msg["text"] as? String).orEmpty()
                                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PPA CONNECT message", textToCopy))
+                                    android.widget.Toast.makeText(context, "Message copied", android.widget.Toast.LENGTH_SHORT).show()
                                     selectedMessageId = null
                                 })
                             }
