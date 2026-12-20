@@ -9812,6 +9812,23 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier, initialGroupId: Str
         onDispose { reg.remove(); inviteReg.remove() }
     }
     val joined = groups.filter { uid in (it["memberIds"] as? List<*> ?: emptyList<Any>()) }
+    var groupPreviews by remember(uid) { mutableStateOf<Map<String, Pair<String, Long>>>(emptyMap()) }
+    val joinedGroupIds = joined.map { it["id"].toString() }.sorted()
+    DisposableEffect(uid, joinedGroupIds) {
+        val registrations = joinedGroupIds.map { groupId ->
+            db.collection("groups").document(groupId).collection("messages")
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(1).addSnapshotListener { snapshot, _ ->
+                    val latest = snapshot?.documents?.firstOrNull()
+                    val preview = latest?.getString("text").orEmpty()
+                    val createdAt = latest?.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    groupPreviews = if (latest == null) groupPreviews - groupId
+                        else groupPreviews + (groupId to (preview.take(100) to createdAt))
+                }
+        }
+        onDispose { registrations.forEach { it.remove() } }
+    }
+    val recentJoined = joined.sortedByDescending { groupPreviews[it["id"].toString()]?.second ?: 0L }
     val discover = groups.filter { it["visibility"] == "public" && uid !in (it["memberIds"] as? List<*> ?: emptyList<Any>()) && (it["name"].toString().contains(search, true) || it["description"].toString().contains(search, true)) }
     if (selected != null) { GroupChatScreen(uid, selected!!, modifier) { selected = null }; return }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -9859,7 +9876,26 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier, initialGroupId: Str
         }
         Text("Your groups", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         if (joined.isEmpty()) Text("You have not joined any groups yet.")
-        joined.forEach { group -> Card(Modifier.fillMaxWidth().clickable { selected = group }) { Column(Modifier.padding(14.dp)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); Text(group["description"].toString()); Text((group["memberIds"] as? List<*>)?.size.toString() + " members") } } }
+        recentJoined.forEach { group ->
+            val groupId = group["id"].toString()
+            val latest = groupPreviews[groupId]
+            Card(Modifier.fillMaxWidth().clickable { selected = group }) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(group["name"].toString(), modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        if ((latest?.second ?: 0L) > 0L) Text(
+                            android.text.format.DateFormat.format("h:mm a", java.util.Date(latest!!.second)).toString(),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(latest?.first?.takeIf { it.isNotBlank() } ?: group["description"].toString(),
+                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text((group["memberIds"] as? List<*>)?.size.toString() + " members",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         Text("Discover public groups", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search groups") }, singleLine = true)
         discover.forEach { group -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); Text(group["description"].toString()) }; TextButton(onClick = { db.collection("groups").document(group["id"].toString()).update("memberIds", com.google.firebase.firestore.FieldValue.arrayUnion(uid), "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()).addOnFailureListener { error = it.localizedMessage ?: "Could not join group" } }) { Text("Join") } } } }
