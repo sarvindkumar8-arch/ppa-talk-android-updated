@@ -3202,15 +3202,6 @@ fun HomeFeed(
         }
     }
     DisposableEffect(currentUid) {
-        val registration = FirebaseFirestore.getInstance()
-            .collection("friends").document(currentUid).collection("list")
-            .addSnapshotListener { snapshot, _ ->
-                followingUids = snapshot?.documents.orEmpty().map { it.id }.toSet()
-                visiblePostLimit = 10
-            }
-        onDispose { registration.remove() }
-    }
-    DisposableEffect(currentUid) {
         val registration = FirebaseFirestore.getInstance().collection("users").document(currentUid)
             .collection("blockedUsers").addSnapshotListener { snapshot, _ ->
                 blockedUserUids = snapshot?.documents.orEmpty().map { it.id }.toSet()
