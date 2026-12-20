@@ -6547,6 +6547,13 @@ fun CreatePostScreen(
                             Spacer(Modifier.width(10.dp))
                             Text(label, modifier = Modifier.weight(1f), maxLines = 2)
                             TextButton(onClick = {
+                                val draft = savedReelDrafts.firstOrNull { it["id"] == id }
+                                val localUri = runCatching { Uri.parse(draft?.get("mediaUri") as? String ?: "") }.getOrNull()
+                                val localFile = localUri?.takeIf { it.scheme == "file" }?.path?.let { java.io.File(it) }
+                                val draftDirectory = java.io.File(context.filesDir, "reel_drafts").canonicalFile
+                                if (localFile != null && runCatching { localFile.canonicalFile.parentFile == draftDirectory }.getOrDefault(false)) {
+                                    runCatching { localFile.delete() }
+                                }
                                 FirebaseFirestore.getInstance().collection("users").document(uid)
                                     .collection("reelDrafts").document(id).delete()
                                 savedReelDrafts = savedReelDrafts.filterNot { it["id"] == id }
@@ -7030,9 +7037,14 @@ fun CreatePostScreen(
                                     "reelSpeed" to reelSpeed.toDouble(), "musicUri" to (selectedMusicUri?.toString() ?: ""),
                                     "musicName" to selectedMusicName, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                                 )
-                                FirebaseFirestore.getInstance().collection("users").document(uid).collection("reelDrafts")
-                                    .add(draftData)
-                                    .addOnSuccessListener { message = "Reel draft saved with edit settings." }
+                                val drafts = FirebaseFirestore.getInstance().collection("users").document(uid).collection("reelDrafts")
+                                val existingDraftId = restoringDraft?.get("id") as? String
+                                val saveTask = if (!existingDraftId.isNullOrBlank()) {
+                                    drafts.document(existingDraftId).set(draftData, com.google.firebase.firestore.SetOptions.merge())
+                                } else {
+                                    drafts.add(draftData)
+                                }
+                                saveTask.addOnSuccessListener { message = "Reel draft saved with edit settings." }
                                     .addOnFailureListener { reelExportError = "Draft save failed: " + (it.localizedMessage ?: "Try again.") }
                             }
                         }) { Icon(Icons.Default.Save, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Save draft") }
