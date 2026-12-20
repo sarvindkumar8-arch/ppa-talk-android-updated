@@ -766,6 +766,73 @@ exports.notifyNewGroupMessage = onDocumentCreated({
   });
 });
 
+// Deliver a private inbox item and FCM push when a group admin invites a member.
+exports.notifyGroupInvitation = onDocumentCreated({
+  document: "groupInvitations/{invitationId}",
+  region: REGION,
+  maxInstances: 20,
+  retry: true
+}, async (event) => {
+  const invitation = event.data?.data();
+  if (!invitation || invitation.status !== "pending" ||
+      typeof invitation.invitedUid !== "string" ||
+      typeof invitation.inviterUid !== "string" ||
+      typeof invitation.groupId !== "string") return;
+
+  const groupSnapshot = await db.collection("groups").doc(invitation.groupId).get();
+  if (!groupSnapshot.exists) return;
+  const adminIds = groupSnapshot.get("adminIds");
+  if (!Array.isArray(adminIds) || !adminIds.includes(invitation.inviterUid)) return;
+
+  const recipientUid = invitation.invitedUid;
+  const senderSnapshot = await db.collection("publicProfiles").doc(invitation.inviterUid).get();
+  const senderName = senderSnapshot.get("displayName") || "A group admin";
+  const groupName = groupSnapshot.get("name") || invitation.groupName || "a group";
+  const title = "Group invitation";
+  const body = senderName + " invited you to join " + groupName + ".";
+  const notificationId = "group_invite_" + event.params.invitationId;
+
+  await db.collection("users").doc(recipientUid).collection("notifications")
+    .doc(notificationId).set({
+      type: "group_invitation",
+      title,
+      body,
+      groupId: invitation.groupId,
+      invitationId: event.params.invitationId,
+      senderUid: invitation.inviterUid,
+      read: false,
+      createdAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+
+  const tokenSnapshot = await db.collection("users").doc(recipientUid).collection("fcmTokens").get();
+  const tokens = tokenSnapshot.docs.map((doc) => doc.id).filter(Boolean);
+  if (!tokens.length) return;
+  const result = await getMessaging().sendEachForMulticast({
+    tokens,
+    data: {
+      type: "group_invitation",
+      title,
+      body,
+      groupId: invitation.groupId,
+      invitationId: event.params.invitationId
+    },
+    android: { priority: "high", ttl: 24 * 60 * 60 * 1000 }
+  });
+  const stale = [];
+  result.responses.forEach((response, index) => {
+    if (!response.success && [
+      "messaging/registration-token-not-registered",
+      "messaging/invalid-registration-token"
+    ].includes(response.error?.code)) stale.push(tokenSnapshot.docs[index].ref.delete());
+  });
+  await Promise.all(stale);
+  console.info("Group invitation push result", {
+    invitationId: event.params.invitationId,
+    successCount: result.successCount,
+    failureCount: result.failureCount
+  });
+});
+
 // Mint short-lived LiveKit room tokens only for authenticated participants in an active PPA Talk call.
 const { defineSecret } = require("firebase-functions/params");
 const { AccessToken } = require("livekit-server-sdk");
