@@ -10051,26 +10051,123 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
 @Composable
 fun PollsScreen(uid: String, modifier: Modifier = Modifier) {
     val db = remember { FirebaseFirestore.getInstance() }
-    var polls by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var question by remember { mutableStateOf("") }; var optionsText by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    DisposableEffect(uid) { val reg = db.collection("polls").orderBy("createdAt", Query.Direction.DESCENDING).limit(100).addSnapshotListener { snap, ex -> if (ex != null) error = ex.localizedMessage ?: "Polls load failed" else polls = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "question" to d.getString("question").orEmpty(), "options" to (d.get("options") as? List<String> ?: emptyList()), "expiresAt" to d.getTimestamp("expiresAt")?.toDate(), "creatorUid" to d.getString("creatorUid").orEmpty(), "status" to d.getString("status").orEmpty()) } }; onDispose { reg.remove() } }
+    var polls by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var question by remember { mutableStateOf("") }
+    var optionsText by remember { mutableStateOf("") }
+    var expiryHours by remember { mutableIntStateOf(24) }
+    var expiryExpanded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    DisposableEffect(uid) {
+        val reg = db.collection("polls").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
+            .addSnapshotListener { snap, ex ->
+                if (ex != null) error = ex.localizedMessage ?: "Polls load failed"
+                else polls = snap?.documents.orEmpty().map { d ->
+                    mapOf(
+                        "id" to d.id,
+                        "question" to d.getString("question").orEmpty(),
+                        "options" to (d.get("options") as? List<String> ?: emptyList()),
+                        "expiresAt" to d.getTimestamp("expiresAt")?.toDate(),
+                        "creatorUid" to d.getString("creatorUid").orEmpty(),
+                        "status" to d.getString("status").orEmpty()
+                    )
+                }
+            }
+        onDispose { reg.remove() }
+    }
+
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Community Polls", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
         OutlinedTextField(question, { question = it.take(180) }, Modifier.fillMaxWidth(), label = { Text("Ask a question") })
         OutlinedTextField(optionsText, { optionsText = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Options (one per line, 2–6)") }, minLines = 3)
-        Button(enabled = !busy && question.trim().isNotEmpty(), onClick = { val options = optionsText.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(); if (options.size !in 2..6) { error = "Enter 2 to 6 unique options."; return@Button }; busy = true; error = ""; db.collection("polls").add(mapOf("question" to question.trim(), "options" to options, "creatorUid" to uid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L)), "status" to "open")).addOnSuccessListener { question = ""; optionsText = ""; busy = false }.addOnFailureListener { error = it.localizedMessage ?: "Poll create failed"; busy = false } }) { Text(if (busy) "Publishing…" else "Create Poll") }
+        Text("Poll duration", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            OutlinedButton(onClick = { expiryExpanded = true }, enabled = !busy) {
+                Text(when (expiryHours) { 1 -> "1 hour"; 24 -> "24 hours"; 72 -> "3 days"; else -> "7 days" })
+            }
+            DropdownMenu(expanded = expiryExpanded, onDismissRequest = { expiryExpanded = false }) {
+                listOf(1 to "1 hour", 24 to "24 hours", 72 to "3 days", 168 to "7 days").forEach { (hours, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { expiryHours = hours; expiryExpanded = false })
+                }
+            }
+        }
+        Button(enabled = !busy && question.trim().isNotEmpty(), onClick = {
+            val options = optionsText.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (options.size !in 2..6) { error = "Enter 2 to 6 unique options."; return@Button }
+            busy = true
+            error = ""
+            val expiryDate = Date(System.currentTimeMillis() + expiryHours.toLong() * 60L * 60L * 1000L)
+            db.collection("polls").add(mapOf(
+                "question" to question.trim(),
+                "options" to options,
+                "creatorUid" to uid,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "expiresAt" to com.google.firebase.Timestamp(expiryDate),
+                "status" to "open"
+            )).addOnSuccessListener {
+                question = ""
+                optionsText = ""
+                busy = false
+            }.addOnFailureListener {
+                error = it.localizedMessage ?: "Poll create failed"
+                busy = false
+            }
+        }) { Text(if (busy) "Publishing…" else "Create Poll") }
+
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         polls.forEach { poll ->
-            var selected by remember(poll["id"]) { mutableIntStateOf(-1) }; var counts by remember(poll["id"]) { mutableStateOf<List<Int>>(emptyList()) }; val options = poll["options"] as? List<String> ?: emptyList()
-            DisposableEffect(poll["id"]) { val reg = db.collection("polls").document(poll["id"].toString()).collection("votes").addSnapshotListener { snap, _ -> val tally = MutableList(options.size) { 0 }; snap?.documents?.forEach { doc -> val idx = (doc.getLong("optionIndex") ?: -1L).toInt(); if (idx in tally.indices) tally[idx]++; if (doc.id == uid) selected = idx }; counts = tally }; onDispose { reg.remove() } }
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(poll["question"].toString(), fontWeight = FontWeight.Bold); options.forEachIndexed { index, option -> val total = counts.sum(); val percent = if (total == 0) 0 else counts.getOrElse(index) { 0 } * 100 / total; OutlinedButton(enabled = (poll["expiresAt"] as? Date)?.after(Date()) != false, onClick = { db.collection("polls").document(poll["id"].toString()).collection("votes").document(uid).set(mapOf("uid" to uid, "optionIndex" to index, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Vote failed" } }, modifier = Modifier.fillMaxWidth()) { Text((if (selected == index) "✓ " else "") + option + " · " + percent + "% (" + counts.getOrElse(index) { 0 } + ")") } }; Text(counts.sum().toString() + " votes · " + if (poll["status"] == "closed" || (poll["expiresAt"] as? Date)?.after(Date()) == false) "Closed" else "Closes after 24 hours", style = MaterialTheme.typography.labelSmall)
-                if (poll["creatorUid"] == uid && poll["status"] != "closed" && (poll["expiresAt"] as? Date)?.after(Date()) != false) {
-                    TextButton(onClick = {
-                        db.collection("polls").document(poll["id"].toString())
-                            .update("status", "closed")
-                            .addOnFailureListener { error = it.localizedMessage ?: "Could not close poll" }
-                    }) { Text("Close poll") }
+            var selected by remember(poll["id"]) { mutableIntStateOf(-1) }
+            var counts by remember(poll["id"]) { mutableStateOf<List<Int>>(emptyList()) }
+            val options = poll["options"] as? List<String> ?: emptyList()
+            val expiryDate = poll["expiresAt"] as? Date
+            val isExpired = expiryDate?.after(Date()) == false
+            val isClosed = poll["status"] == "closed" || isExpired
+
+            DisposableEffect(poll["id"]) {
+                val reg = db.collection("polls").document(poll["id"].toString()).collection("votes")
+                    .addSnapshotListener { snap, _ ->
+                        val tally = MutableList(options.size) { 0 }
+                        snap?.documents?.forEach { doc ->
+                            val idx = (doc.getLong("optionIndex") ?: -1L).toInt()
+                            if (idx in tally.indices) tally[idx]++
+                            if (doc.id == uid) selected = idx
+                        }
+                        counts = tally
+                    }
+                onDispose { reg.remove() }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(poll["question"].toString(), fontWeight = FontWeight.Bold)
+                    options.forEachIndexed { index, option ->
+                        val total = counts.sum()
+                        val percent = if (total == 0) 0 else counts.getOrElse(index) { 0 } * 100 / total
+                        OutlinedButton(
+                            enabled = !isClosed,
+                            onClick = {
+                                db.collection("polls").document(poll["id"].toString()).collection("votes").document(uid)
+                                    .set(mapOf("uid" to uid, "optionIndex" to index, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                    .addOnFailureListener { error = it.localizedMessage ?: "Vote failed" }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text((if (selected == index) "✓ " else "") + option + " · " + percent + "% (" + counts.getOrElse(index) { 0 } + ")")
+                        }
+                    }
+                    val expiryLabel = expiryDate?.let {
+                        "Ends " + java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault()).format(it)
+                    } ?: "Expiry unavailable"
+                    Text(counts.sum().toString() + " votes · " + if (isClosed) "Closed" else expiryLabel,
+                        style = MaterialTheme.typography.labelSmall)
+                    if (poll["creatorUid"] == uid && !isClosed) {
+                        TextButton(onClick = {
+                            db.collection("polls").document(poll["id"].toString()).update("status", "closed")
+                                .addOnFailureListener { error = it.localizedMessage ?: "Could not close poll" }
+                        }) { Text("Close poll") }
+                    }
                 }
-            } }
+            }
         }
         if (polls.isEmpty()) Text("No polls yet. Create the first community poll.")
     }
