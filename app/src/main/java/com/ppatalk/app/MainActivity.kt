@@ -11324,6 +11324,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var friendOnline by remember(friendUid) { mutableStateOf(false) }
     var autoDeleteSeconds by remember(chatId) { mutableStateOf(0L) }
     var showChatSettings by remember { mutableStateOf(false) }
+    var showAddPeopleDialog by remember { mutableStateOf(false) }
+    var addPeopleGroupName by remember(friendName) { mutableStateOf("$friendName group") }
+    var addPeopleUsername by remember { mutableStateOf("") }
+    var creatingAddedPeopleGroup by remember { mutableStateOf(false) }
     var showPinnedMessages by remember { mutableStateOf(false) }
     var showMessageSearch by remember { mutableStateOf(false) }
     var messageSearchQuery by remember(chatId) { mutableStateOf("") }
@@ -11655,6 +11659,13 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 DropdownMenu(expanded = showChatSettings, onDismissRequest = { showChatSettings = false }) {
                     DropdownMenuItem(text = { Text("Auto-delete messages") }, onClick = { showChatSettings = false; selectedMessageId = "__timer__" })
                     DropdownMenuItem(text = { Text("View pinned messages") }, onClick = { showChatSettings = false; showPinnedMessages = true })
+                    DropdownMenuItem(text = { Text("Add people · Start group chat") }, onClick = {
+                        showChatSettings = false
+                        addPeopleGroupName = "$friendName group"
+                        addPeopleUsername = ""
+                        error = ""
+                        showAddPeopleDialog = true
+                    })
                 }
             }
             IconButton(onClick = {
@@ -12166,6 +12177,101 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             },
             confirmButton = { TextButton(onClick = { selectedMessageId = null }) { Text("Close") } }
+        )
+    }
+
+
+    if (showAddPeopleDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!creatingAddedPeopleGroup) showAddPeopleDialog = false },
+            title = { Text("Add people to a group chat") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Your existing private chat will stay unchanged. A separate group chat will be created and invitations will be sent to $friendName and the person you add.")
+                    OutlinedTextField(
+                        value = addPeopleGroupName,
+                        onValueChange = { addPeopleGroupName = it.take(60) },
+                        label = { Text("Group name") },
+                        singleLine = true,
+                        enabled = !creatingAddedPeopleGroup
+                    )
+                    OutlinedTextField(
+                        value = addPeopleUsername,
+                        onValueChange = { addPeopleUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '.' }.take(20) },
+                        label = { Text("New member username") },
+                        singleLine = true,
+                        enabled = !creatingAddedPeopleGroup
+                    )
+                    Text("Both invited members must accept the invitation before they can join.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !creatingAddedPeopleGroup && addPeopleGroupName.trim().length >= 3 && addPeopleUsername.trim().length >= 4,
+                    onClick = {
+                        val groupName = addPeopleGroupName.trim()
+                        val normalized = addPeopleUsername.trim().removePrefix("@").lowercase(java.util.Locale.ROOT)
+                        if (normalized.isBlank()) return@TextButton
+                        creatingAddedPeopleGroup = true
+                        error = ""
+                        db.collection("profileDirectory").whereEqualTo("username", normalized).limit(1).get()
+                            .addOnSuccessListener { result ->
+                                val targetUid = result.documents.firstOrNull()?.id
+                                if (targetUid.isNullOrBlank()) {
+                                    error = "Username not found."
+                                    creatingAddedPeopleGroup = false
+                                } else if (targetUid == currentUid || targetUid == friendUid) {
+                                    error = "Choose a different user who is not already in this private chat."
+                                    creatingAddedPeopleGroup = false
+                                } else {
+                                    val groupRef = db.collection("groups").document()
+                                    val groupId = groupRef.id
+                                    groupRef.set(mapOf(
+                                        "name" to groupName,
+                                        "description" to "Group chat started from a private conversation.",
+                                        "ownerUid" to currentUid,
+                                        "adminIds" to listOf(currentUid),
+                                        "memberIds" to listOf(currentUid),
+                                        "visibility" to "public",
+                                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                    )).addOnSuccessListener {
+                                        val batch = db.batch()
+                                        listOf(friendUid, targetUid).distinct().forEach { invitedUid ->
+                                            val inviteRef = db.collection("groupInvitations").document(groupId + "_" + invitedUid)
+                                            batch.set(inviteRef, mapOf(
+                                                "groupId" to groupId,
+                                                "groupName" to groupName,
+                                                "inviterUid" to currentUid,
+                                                "invitedUid" to invitedUid,
+                                                "status" to "pending",
+                                                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                            ))
+                                        }
+                                        batch.commit().addOnSuccessListener {
+                                            creatingAddedPeopleGroup = false
+                                            showAddPeopleDialog = false
+                                            error = "Group created. Invitations sent to $friendName and @$normalized. Open Communities to start chatting."
+                                            android.widget.Toast.makeText(context, "Group created; invitations sent.", android.widget.Toast.LENGTH_LONG).show()
+                                        }.addOnFailureListener { exception ->
+                                            creatingAddedPeopleGroup = false
+                                            error = "Group was created, but invitations could not be sent: " + (exception.localizedMessage ?: "Please try again.")
+                                        }
+                                    }.addOnFailureListener { exception ->
+                                        creatingAddedPeopleGroup = false
+                                        error = exception.localizedMessage ?: "Could not create group."
+                                    }
+                                }
+                            }.addOnFailureListener { exception ->
+                                creatingAddedPeopleGroup = false
+                                error = exception.localizedMessage ?: "Could not find username."
+                            }
+                    }
+                ) { Text(if (creatingAddedPeopleGroup) "Creating…" else "Create group") }
+            },
+            dismissButton = {
+                TextButton(enabled = !creatingAddedPeopleGroup, onClick = { showAddPeopleDialog = false }) { Text("Cancel") }
+            }
         )
     }
 
