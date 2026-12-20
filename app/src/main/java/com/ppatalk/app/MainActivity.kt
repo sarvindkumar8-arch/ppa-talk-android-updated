@@ -10482,6 +10482,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var friendOnline by remember(friendUid) { mutableStateOf(false) }
     var autoDeleteSeconds by remember(chatId) { mutableStateOf(0L) }
     var showChatSettings by remember { mutableStateOf(false) }
+    var showPinnedMessages by remember { mutableStateOf(false) }
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
     var deleteForEveryoneId by remember { mutableStateOf<String?>(null) }
     var forwardingText by remember { mutableStateOf<String?>(null) }
@@ -10809,6 +10810,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
                 DropdownMenu(expanded = showChatSettings, onDismissRequest = { showChatSettings = false }) {
                     DropdownMenuItem(text = { Text("Auto-delete messages") }, onClick = { showChatSettings = false; selectedMessageId = "__timer__" })
+                    DropdownMenuItem(text = { Text("View pinned messages") }, onClick = { showChatSettings = false; showPinnedMessages = true })
                 }
             }
             IconButton(enabled = callController == null, onClick = { requestCall("audio") }) {
@@ -11028,6 +11030,31 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = RoyalBlue) }
         }
+    }
+
+    if (showPinnedMessages) {
+        val pinnedMessages = messages.filter { it["pinned"] == true && it["deletedForEveryone"] != true }
+        AlertDialog(
+            onDismissRequest = { showPinnedMessages = false },
+            title = { Text("Pinned messages") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pinnedMessages.isEmpty()) {
+                        Text("No pinned messages in this chat.")
+                    } else {
+                        pinnedMessages.forEach { pinned ->
+                            Text(
+                                (pinned["text"] as? String).orEmpty().ifBlank { "Attachment" },
+                                modifier = Modifier.fillMaxWidth().clickable { showPinnedMessages = false },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPinnedMessages = false }) { Text("Close") } }
+        )
     }
 
     if (forwardingText != null) {
