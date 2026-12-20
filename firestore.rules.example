@@ -873,6 +873,46 @@ service cloud.firestore {
  
     // User reports are private moderation submissions. Clients may submit a
     // bounded report for another account but cannot read, edit or delete reports.
+    // Business pages are public only after their owner publishes them.
+    match /businessPages/{pageId} {
+      function validBusinessPage() {
+        return request.resource.data.keys().hasOnly([
+          'ownerUid', 'businessName', 'category', 'description', 'phone',
+          'email', 'website', 'address', 'status', 'createdAt', 'updatedAt'
+        ])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.businessName is string
+          && request.resource.data.businessName.size() >= 2
+          && request.resource.data.businessName.size() <= 80
+          && request.resource.data.category is string
+          && request.resource.data.category.size() <= 60
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 500
+          && request.resource.data.phone is string
+          && request.resource.data.phone.size() <= 24
+          && request.resource.data.email is string
+          && request.resource.data.email.size() <= 120
+          && request.resource.data.website is string
+          && request.resource.data.website.size() <= 180
+          && request.resource.data.address is string
+          && request.resource.data.address.size() <= 200
+          && request.resource.data.status in ['draft', 'published'];
+      }
+      allow read: if signedIn()
+        && (resource.data.status == 'published' || resource.data.ownerUid == request.auth.uid);
+      allow create: if signedIn()
+        && validBusinessPage()
+        && request.resource.data.status == 'draft'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && validBusinessPage()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
     match /userReports/{reportId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
