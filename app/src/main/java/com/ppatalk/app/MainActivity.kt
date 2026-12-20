@@ -9193,6 +9193,7 @@ private fun BlockUserAction(currentUid: String, targetUid: String, targetName: S
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReportUserAction(currentUid: String, targetUid: String, targetName: String, onSubmitted: (String) -> Unit) {
     if (currentUid == targetUid) return
