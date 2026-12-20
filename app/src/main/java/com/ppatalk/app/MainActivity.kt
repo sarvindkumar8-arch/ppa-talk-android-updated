@@ -11026,6 +11026,14 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }
         }
+        if (visibleMessages.isNotEmpty() &&
+            (chatListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) < chatListState.layoutInfo.totalItemsCount - 1
+        ) {
+            TextButton(
+                onClick = { chatScope.launch { chatListState.animateScrollToItem(visibleMessages.lastIndex) } },
+                modifier = Modifier.align(Alignment.End).padding(end = 12.dp)
+            ) { Text("↓ Jump to latest") }
+        }
         if (replyToId != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
