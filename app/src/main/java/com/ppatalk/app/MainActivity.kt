@@ -1462,6 +1462,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var reelUploadProgress by remember { mutableIntStateOf(0) }
     var activeChatUid by remember { mutableStateOf<String?>(null) }
     var activeChatName by remember { mutableStateOf("") }
+    var pendingGroupNotificationId by remember { mutableStateOf<String?>(null) }
     var viewedProfileUid by remember { mutableStateOf(uid) }
     var returnToProfileAfterChat by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1476,7 +1477,14 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
         val callerUid = tappedIntent.getStringExtra("ppa_caller_uid").orEmpty()
         val callId = tappedIntent.getStringExtra("ppa_call_id").orEmpty()
         val requestId = tappedIntent.getStringExtra("ppa_friend_request_id").orEmpty()
+        val groupId = tappedIntent.getStringExtra("ppa_group_id").orEmpty()
         when {
+            groupId.isNotBlank() -> {
+                pendingGroupNotificationId = groupId
+                selected = "Groups"
+                activeChatUid = null
+                backStack.clear()
+            }
             chatSenderUid.isNotBlank() -> {
                 activeChatUid = chatSenderUid
                 selected = "Messenger"
@@ -1746,7 +1754,12 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 navigateTo("Profile")
             }, onBack = { handleBack() }, screenTitle = "Search Friends")
             "Messenger" -> MessengerScreen(uid, onOpenChat = { friendUid, friendName -> activeChatUid = friendUid; activeChatName = friendName }, modifier = Modifier.padding(padding))
-            "Groups" -> GroupsScreen(uid, Modifier.padding(padding))
+            "Groups" -> GroupsScreen(
+                uid = uid,
+                modifier = Modifier.padding(padding),
+                initialGroupId = pendingGroupNotificationId,
+                onInitialGroupOpened = { pendingGroupNotificationId = null }
+            )
             "Polls" -> PollsScreen(uid, Modifier.padding(padding))
             "Create" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding),
                 onPublished = { backStack.clear(); selected = "Home" },
@@ -9671,7 +9684,7 @@ fun PublicProfileScreen(
 }
 
 @Composable
-fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
+fun GroupsScreen(uid: String, modifier: Modifier = Modifier, initialGroupId: String? = null, onInitialGroupOpened: () -> Unit = {}) {
     val db = remember { FirebaseFirestore.getInstance() }
     var groups by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
     var name by remember { mutableStateOf("") }
@@ -9680,10 +9693,19 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
     var selected by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    DisposableEffect(uid) {
+    DisposableEffect(uid, initialGroupId) {
         val reg = db.collection("groups").addSnapshotListener { snap, ex ->
             if (ex != null) error = ex.localizedMessage ?: "Groups load nahi ho paaye."
-            else groups = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "name" to (d.getString("name") ?: "Community"), "description" to (d.getString("description") ?: ""), "memberIds" to (d.get("memberIds") as? List<String> ?: emptyList()), "adminIds" to (d.get("adminIds") as? List<String> ?: emptyList()), "ownerUid" to d.getString("ownerUid").orEmpty(), "visibility" to (d.getString("visibility") ?: "public")) }
+            else {
+                val loadedGroups = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "name" to (d.getString("name") ?: "Community"), "description" to (d.getString("description") ?: ""), "memberIds" to (d.get("memberIds") as? List<String> ?: emptyList()), "adminIds" to (d.get("adminIds") as? List<String> ?: emptyList()), "ownerUid" to d.getString("ownerUid").orEmpty(), "visibility" to (d.getString("visibility") ?: "public")) }
+                groups = loadedGroups
+                if (!initialGroupId.isNullOrBlank()) {
+                    loadedGroups.firstOrNull { it["id"] == initialGroupId }?.let { target ->
+                        selected = target
+                        onInitialGroupOpened()
+                    }
+                }
+            }
         }
         onDispose { reg.remove() }
     }
