@@ -7175,6 +7175,7 @@ fun CreatePostScreen(
                                 val stableSource = runCatching { persistReelDraftVideo(context, source) }
                                     .getOrElse { reelExportError = "Could not keep this video for drafts: " + (it.localizedMessage ?: "Try again."); return@OutlinedButton }
                                 val draftData = hashMapOf<String, Any>(
+                                    "uid" to uid,
                                     "mediaUri" to stableSource.toString(), "mediaType" to "video",
                                     "text" to postText, "audience" to reelAudience, "location" to reelLocation,
                                     "tags" to reelTags, "affiliateLink" to reelAffiliateLink, "playlist" to reelPlaylist,
