@@ -10821,6 +10821,27 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     AsyncImage(model = mediaUrl, contentDescription = "Chat photo",
                                         modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)),
                                         contentScale = ContentScale.Crop)
+                                } else if (mediaUrl.isNotBlank() && mediaType.startsWith("audio/")) {
+                                    TextButton(onClick = {
+                                        val id = msg["id"] as String
+                                        if (playingAudioId == id) {
+                                            runCatching { audioPlayer?.pause() }
+                                            playingAudioId = null
+                                        } else {
+                                            runCatching { audioPlayer?.release() }
+                                            audioPlayer = MediaPlayer().apply {
+                                                setDataSource(mediaUrl)
+                                                setOnPreparedListener { it.start(); playingAudioId = id }
+                                                setOnCompletionListener { it.release(); audioPlayer = null; playingAudioId = null }
+                                                setOnErrorListener { player, _, _ ->
+                                                    player.release(); audioPlayer = null; playingAudioId = null
+                                                    error = "Could not play this voice message."
+                                                    true
+                                                }
+                                                prepareAsync()
+                                            }
+                                        }
+                                    }) { Text(if (playingAudioId == (msg["id"] as String)) "Pause voice message" else "Play voice message") }
                                 } else if (mediaUrl.isNotBlank()) {
                                     TextButton(onClick = {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -10879,7 +10900,21 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 Icon(Icons.Default.AttachFile, contentDescription = "Attach photo, video or file", tint = RoyalBlue)
             }
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Type a message...") }, maxLines = 4)
+                placeholder = { Text(if (isRecordingVoice) "Recording voice..." else "Type a message...") }, maxLines = 4)
+            if (isRecordingVoice) {
+                IconButton(onClick = { finishVoiceRecording(false) }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel voice recording", tint = MaterialTheme.colorScheme.error)
+                }
+                IconButton(onClick = { finishVoiceRecording(true) }) {
+                    Icon(Icons.Default.Send, contentDescription = "Send voice message", tint = RoyalBlue)
+                }
+            } else {
+                IconButton(enabled = !uploadingVoice, onClick = {
+                    voicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }) {
+                    Icon(Icons.Default.Mic, contentDescription = "Record voice message", tint = RoyalBlue)
+                }
+            }
             Spacer(Modifier.width(8.dp))
             IconButton(enabled = draft.isNotBlank() && !sending, onClick = {
                 val messageText = draft.trim()
