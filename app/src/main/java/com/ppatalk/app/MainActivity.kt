@@ -10469,6 +10469,12 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var replyToText by remember { mutableStateOf("") }
     var chatSettingsSaving by remember { mutableStateOf(false) }
     var uploadingAttachment by remember { mutableStateOf(false) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var uploadingVoice by remember { mutableStateOf(false) }
+    var voiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
+    var voiceFile by remember { mutableStateOf<java.io.File?>(null) }
+    var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playingAudioId by remember { mutableStateOf<String?>(null) }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !uploadingAttachment) {
             uploadingAttachment = true
@@ -10492,6 +10498,60 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         }
     }
 
+    fun beginVoiceRecording() {
+        if (isRecordingVoice || uploadingVoice) return
+        runCatching {
+            val file = java.io.File(context.cacheDir, "voice_" + System.currentTimeMillis() + ".m4a")
+            val recorder = android.media.MediaRecorder()
+            recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(96000)
+            recorder.setAudioSamplingRate(44100)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            voiceFile = file
+            voiceRecorder = recorder
+            isRecordingVoice = true
+            error = ""
+        }.onFailure { error = it.localizedMessage ?: "Could not start voice recording." }
+    }
+    fun finishVoiceRecording(send: Boolean) {
+        val recorder = voiceRecorder
+        val file = voiceFile
+        voiceRecorder = null
+        isRecordingVoice = false
+        runCatching { recorder?.stop() }.onFailure { error = "Recording was too short. Please try again." }
+        runCatching { recorder?.release() }
+        if (!send || file == null || !file.exists() || file.length() == 0L) { file?.delete(); return }
+        uploadingVoice = true
+        val path = "chat_media/" + chatId + "/" + currentUid + "/voice_" + System.currentTimeMillis() + ".m4a"
+        val storageRef = FirebaseStorage.getInstance().reference.child(path)
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder().setContentType("audio/mp4").build()
+        storageRef.putFile(Uri.fromFile(file), metadata).continueWithTask { task ->
+            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Voice upload failed"))
+            storageRef.downloadUrl
+        }.addOnSuccessListener { download ->
+            db.collection("chats").document(chatId).collection("messages").add(mapOf(
+                "uid" to currentUid, "text" to "Voice message", "mediaUrl" to download.toString(),
+                "mediaType" to "audio/mp4", "storagePath" to path,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )).addOnFailureListener { error = it.localizedMessage ?: "Voice message could not be sent." }
+                .addOnCompleteListener { uploadingVoice = false; file.delete() }
+        }.addOnFailureListener { uploadingVoice = false; file.delete(); error = it.localizedMessage ?: "Voice upload failed." }
+    }
+    val voicePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginVoiceRecording() else error = "Microphone permission is required to record a voice message."
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { voiceRecorder?.stop() }
+            runCatching { voiceRecorder?.release() }
+            voiceFile?.delete()
+            runCatching { audioPlayer?.release() }
+        }
+    }
     DisposableEffect(friendUid) {
         val profileListener = db.collection("publicProfiles").document(friendUid)
             .addSnapshotListener { snapshot, _ ->
