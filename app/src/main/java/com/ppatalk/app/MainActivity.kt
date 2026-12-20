@@ -9193,6 +9193,85 @@ private fun BlockUserAction(currentUid: String, targetUid: String, targetName: S
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
+@Composable
+private fun ReportUserAction(currentUid: String, targetUid: String, targetName: String, onSubmitted: (String) -> Unit) {
+    if (currentUid == targetUid) return
+    val db = remember { FirebaseFirestore.getInstance() }
+    val reasons = listOf("Spam", "Harassment or bullying", "Hate speech", "Inappropriate content", "Fake account", "Other")
+    var expanded by remember { mutableStateOf(false) }
+    var selectedReason by remember { mutableStateOf(reasons.first()) }
+    var details by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var showDialog by remember { mutableStateOf(false) }
+    OutlinedButton(
+        enabled = !busy,
+        onClick = { showDialog = true },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Default.Flag, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text("Report profile")
+    }
+    if (showDialog) AlertDialog(
+        onDismissRequest = { if (!busy) showDialog = false },
+        title = { Text("Report $targetName") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Choose the reason. Reports are private and reviewed by the PPA CONNECT team.")
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                    OutlinedTextField(
+                        value = selectedReason,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Reason") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        reasons.forEach { reason ->
+                            DropdownMenuItem(text = { Text(reason) }, onClick = {
+                                selectedReason = reason
+                                expanded = false
+                            })
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { if (it.length <= 500) details = it },
+                    label = { Text("Additional details (optional)") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                val reportId = db.collection("userReports").document().id
+                db.collection("userReports").document(reportId).set(mapOf(
+                    "reporterUid" to currentUid,
+                    "targetUid" to targetUid,
+                    "reason" to selectedReason,
+                    "details" to details.trim(),
+                    "status" to "open",
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )).addOnSuccessListener {
+                    busy = false
+                    showDialog = false
+                    details = ""
+                    onSubmitted("Report submitted. Thank you for helping keep PPA CONNECT safe.")
+                }.addOnFailureListener { exception ->
+                    busy = false
+                    onSubmitted(exception.localizedMessage ?: "Report submit nahi ho payi. Please try again.")
+                }
+            }) { Text(if (busy) "Submitting..." else "Submit report") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = { showDialog = false }) { Text("Cancel") } }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PublicProfileScreen(
@@ -9380,6 +9459,7 @@ fun PublicProfileScreen(
                     }
                 }
                 BlockUserAction(currentUid, uid, displayName) { blocked -> actionMessage = if (blocked) "User blocked. Their posts will be hidden from your feed." else "User unblocked." }
+                ReportUserAction(currentUid, uid, displayName) { actionMessage = it }
                 if (actionMessage.isNotBlank()) Text(actionMessage, color = RoyalBlue, style = MaterialTheme.typography.bodySmall)
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -9496,6 +9576,7 @@ fun PublicProfileScreen(
                     }
                 }
                 BlockUserAction(currentUid, uid, displayName) { blocked -> actionMessage = if (blocked) "User blocked. Their posts will be hidden from your feed." else "User unblocked." }
+                ReportUserAction(currentUid, uid, displayName) { actionMessage = it }
                 if (actionMessage.isNotBlank()) Text(actionMessage, color = RoyalBlue, style = MaterialTheme.typography.bodySmall)
             }
             if (showFriendOptions && friendStatus == "Friends" && friendOptionsPage == "menu") {
