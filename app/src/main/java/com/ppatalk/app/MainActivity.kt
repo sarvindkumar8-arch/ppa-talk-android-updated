@@ -9557,6 +9557,8 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf("") }
+    var inviteStatus by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -9581,6 +9583,36 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
                 .addOnFailureListener { error = it.localizedMessage ?: "Group create failed"; busy = false }
         }) { Text(if (busy) "Creating…" else "Create Group") }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        Text("Join with invite code", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(inviteCode, { inviteCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(8) },
+                Modifier.weight(1f), label = { Text("8-character code") }, singleLine = true)
+            Button(enabled = inviteCode.length == 8, onClick = {
+                inviteStatus = "Checking invite…"
+                db.collection("groupInviteCodes").document(inviteCode).get()
+                    .addOnSuccessListener { invite ->
+                        val groupId = invite.getString("groupId").orEmpty()
+                        val expiresAt = invite.getTimestamp("expiresAt")?.toDate()
+                        if (!invite.exists() || groupId.isBlank() || (expiresAt != null && !expiresAt.after(Date()))) {
+                            inviteStatus = "Invite code is invalid or expired."
+                        } else {
+                            db.collection("groups").document(groupId).get()
+                                .addOnSuccessListener { target ->
+                                    if (!target.exists() || target.getString("visibility") != "public") {
+                                        inviteStatus = "This group is not available."
+                                    } else {
+                                        db.collection("groups").document(groupId)
+                                            .update("memberIds", com.google.firebase.firestore.FieldValue.arrayUnion(uid),
+                                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                            .addOnSuccessListener { inviteStatus = "Joined " + (target.getString("name") ?: "group") + "."; inviteCode = "" }
+                                            .addOnFailureListener { inviteStatus = it.localizedMessage ?: "Could not join group." }
+                                    }
+                                }.addOnFailureListener { inviteStatus = it.localizedMessage ?: "Invite lookup failed." }
+                        }
+                    }.addOnFailureListener { inviteStatus = it.localizedMessage ?: "Invite lookup failed." }
+            }) { Text("Join") }
+        }
+        if (inviteStatus.isNotBlank()) Text(inviteStatus, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Your groups", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         if (joined.isEmpty()) Text("You have not joined any groups yet.")
         joined.forEach { group -> Card(Modifier.fillMaxWidth().clickable { selected = group }) { Column(Modifier.padding(14.dp)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); Text(group["description"].toString()); Text((group["memberIds"] as? List<*>)?.size.toString() + " members") } } }
@@ -9599,7 +9631,21 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text(group["name"].toString(), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) TextButton(onClick = { showMembers = true }) { Text("Members") }
+            if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) {
+                TextButton(onClick = {
+                    val code = java.util.UUID.randomUUID().toString().replace("-", "").take(8).uppercase()
+                    db.collection("groupInviteCodes").document(code).set(mapOf(
+                        "groupId" to groupId, "createdBy" to uid,
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                        "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L))
+                    )).addOnSuccessListener {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PPA CONNECT group invite", code))
+                        error = "Invite code copied: " + code
+                    }.addOnFailureListener { error = it.localizedMessage ?: "Invite creation failed" }
+                }) { Text("Invite") }
+                TextButton(onClick = { showMembers = true }) { Text("Members") }
+            }
             if (group["ownerUid"] != uid) TextButton(onClick = {
                 db.collection("groups").document(groupId)
                     .update("memberIds", com.google.firebase.firestore.FieldValue.arrayRemove(uid),
