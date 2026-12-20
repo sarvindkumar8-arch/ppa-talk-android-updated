@@ -165,7 +165,7 @@ async function run() {
       }));
     }],
     ["Business owner can publish their own page", async () => {
-      const db = testEnv.authenticatedContext("public-user").firestore();
+      const db = testEnv.authenticatedContext("private-user").firestore();
       await assertSucceeds(updateDoc(doc(db, "businessPages/draft-business"), {
         status: "published", updatedAt: serverTimestamp()
       }));
