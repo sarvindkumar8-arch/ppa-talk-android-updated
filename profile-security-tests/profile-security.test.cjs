@@ -12,7 +12,8 @@ const {
   updateDoc,
   deleteDoc,
   serverTimestamp,
-  deleteField
+  deleteField,
+  runTransaction
 } = require("firebase/firestore");
 
 const PROJECT_ID = "ppa-talk-profile-security-test";
@@ -66,6 +67,17 @@ async function seedData() {
       ownerUid: "private-user", businessName: "Private Draft", category: "Local Business",
       description: "", phone: "", email: "", website: "", address: "",
       status: "draft", createdAt: new Date(), updatedAt: new Date()
+    });
+
+    await setDoc(doc(db, "groups/security-invite-group"), {
+      name: "Security Invite Group",
+      description: "Group invitation security test",
+      ownerUid: "public-user",
+      adminIds: ["public-user"],
+      memberIds: ["public-user"],
+      visibility: "private",
+      createdAt: new Date(),
+      updatedAt: new Date()
     });
 
     await setDoc(doc(db, "profilePresence/private-user"), {
@@ -204,6 +216,50 @@ async function run() {
         ownerUid: "stranger-user", businessName: "My Shop", category: "Other",
         description: "x".repeat(501), phone: "", email: "", website: "", address: "",
         status: "draft", createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      }));
+    }],
+    ["Group admin can invite a non-member by UID", async () => {
+      const db = testEnv.authenticatedContext("public-user").firestore();
+      await assertSucceeds(setDoc(doc(db, "groupInvitations/security-invite-group_stranger-user"), {
+        groupId: "security-invite-group",
+        groupName: "Security Invite Group",
+        inviterUid: "public-user",
+        invitedUid: "stranger-user",
+        status: "pending",
+        createdAt: serverTimestamp()
+      }));
+    }],
+    ["Non-admin cannot create a group invitation", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(setDoc(doc(db, "groupInvitations/security-invite-group_friend-user"), {
+        groupId: "security-invite-group",
+        groupName: "Security Invite Group",
+        inviterUid: "stranger-user",
+        invitedUid: "friend-user",
+        status: "pending",
+        createdAt: serverTimestamp()
+      }));
+    }],
+    ["Invited user can atomically accept and join a private group", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      const inviteRef = doc(db, "groupInvitations/security-invite-group_stranger-user");
+      const groupRef = doc(db, "groups/security-invite-group");
+      await assertSucceeds(runTransaction(db, async (tx) => {
+        tx.update(groupRef, {
+          memberIds: ["public-user", "stranger-user"],
+          updatedAt: serverTimestamp()
+        });
+        tx.update(inviteRef, {
+          status: "accepted",
+          respondedAt: serverTimestamp()
+        });
+      }));
+    }],
+    ["Uninvited user cannot join a private group", async () => {
+      const db = testEnv.authenticatedContext("friend-user").firestore();
+      await assertFails(updateDoc(doc(db, "groups/security-invite-group"), {
+        memberIds: ["public-user", "stranger-user", "friend-user"],
+        updatedAt: serverTimestamp()
       }));
     }],
     ["Client cannot read server-side rate-limit records", async () => {
