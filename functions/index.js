@@ -621,6 +621,19 @@ exports.notifyNewChatMessage = onDocumentCreated({
       transaction.set(chatRef, {
         ["unreadCount_" + recipientUid]: FieldValue.increment(1)
       }, { merge: true });
+      transaction.set(
+        db.collection("users").doc(recipientUid).collection("notifications").doc(event.params.messageId),
+        {
+          type: "chat_message",
+          title: "New message",
+          body: message.text.trim().replace(/\\s+/g, " ").slice(0, 140),
+          chatId: event.params.chatId,
+          senderUid: message.uid,
+          read: false,
+          createdAt: FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
     }
     transaction.create(processedRef, {
       messageId: event.params.messageId,
