@@ -10829,6 +10829,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
         }
         HorizontalDivider()
+        val visibleMessages = if (messageSearchQuery.isBlank()) messages else messages.filter { message ->
+            (message["text"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true) ||
+                (message["replyToText"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true)
+        }
         if (showMessageSearch) {
             OutlinedTextField(
                 value = messageSearchQuery,
@@ -10845,10 +10849,14 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     }
                 }
             )
-        }
-        val visibleMessages = if (messageSearchQuery.isBlank()) messages else messages.filter { message ->
-            (message["text"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true) ||
-                (message["replyToText"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true)
+            if (messageSearchQuery.isNotBlank()) {
+                Text(
+                    "${visibleMessages.size} matching message${if (visibleMessages.size == 1) "" else "s"}",
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
         if (callError.isNotBlank()) Text(callError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
