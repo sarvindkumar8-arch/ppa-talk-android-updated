@@ -1670,7 +1670,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "Menu" -> Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Menu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
-                listOf("Profile", "Settings", "Search", "Explore", "Story Archive", "Story Highlights", "Creator Dashboard").forEach { item ->
+                listOf("Profile", "Settings", "Search", "Explore", "Groups", "Polls", "Story Archive", "Story Highlights", "Creator Dashboard").forEach { item ->
                     OutlinedButton(onClick = { navigateTo(when (item) { "Story Archive" -> "StoryArchive"; "Story Highlights" -> "StoryHighlights"; "Creator Dashboard" -> "CreatorDashboard"; else -> item }) }, modifier = Modifier.fillMaxWidth()) { Text(item) }
                 }
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
@@ -1693,6 +1693,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 navigateTo("Profile")
             }, onBack = { handleBack() }, screenTitle = "Search Friends")
             "Messenger" -> MessengerScreen(uid, onOpenChat = { friendUid, friendName -> activeChatUid = friendUid; activeChatName = friendName }, modifier = Modifier.padding(padding))
+            "Groups" -> GroupsScreen(uid, Modifier.padding(padding))
+            "Polls" -> PollsScreen(uid, Modifier.padding(padding))
             "Create" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding),
                 onPublished = { backStack.clear(); selected = "Home" },
                 onClose = { backStack.clear(); selected = "Home" })
@@ -9548,6 +9550,78 @@ fun PublicProfileScreen(
     }
 }
 
+@Composable
+fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var groups by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    DisposableEffect(uid) {
+        val reg = db.collection("groups").addSnapshotListener { snap, ex ->
+            if (ex != null) error = ex.localizedMessage ?: "Groups load nahi ho paaye."
+            else groups = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "name" to (d.getString("name") ?: "Community"), "description" to (d.getString("description") ?: ""), "memberIds" to (d.get("memberIds") as? List<String> ?: emptyList()), "visibility" to (d.getString("visibility") ?: "public")) }
+        }
+        onDispose { reg.remove() }
+    }
+    val joined = groups.filter { uid in (it["memberIds"] as? List<*> ?: emptyList<Any>()) }
+    val discover = groups.filter { it["visibility"] == "public" && uid !in (it["memberIds"] as? List<*> ?: emptyList<Any>()) && (it["name"].toString().contains(search, true) || it["description"].toString().contains(search, true)) }
+    if (selected != null) { GroupChatScreen(uid, selected!!, modifier) { selected = null }; return }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Groups & Communities", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
+        OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("New group name") }, singleLine = true)
+        OutlinedTextField(description, { description = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
+        Button(enabled = name.trim().length >= 3 && !busy, onClick = {
+            busy = true; error = ""; val ref = db.collection("groups").document()
+            ref.set(mapOf("name" to name.trim(), "description" to description.trim(), "ownerUid" to uid, "adminIds" to listOf(uid), "memberIds" to listOf(uid), "visibility" to "public", "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                .addOnSuccessListener { name = ""; description = ""; busy = false }
+                .addOnFailureListener { error = it.localizedMessage ?: "Group create failed"; busy = false }
+        }) { Text(if (busy) "Creating…" else "Create Group") }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        Text("Your groups", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (joined.isEmpty()) Text("You have not joined any groups yet.")
+        joined.forEach { group -> Card(Modifier.fillMaxWidth().clickable { selected = group }) { Column(Modifier.padding(14.dp)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); Text(group["description"].toString()); Text((group["memberIds"] as? List<*>)?.size.toString() + " members") } } }
+        Text("Discover public groups", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search groups") }, singleLine = true)
+        discover.forEach { group -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); Text(group["description"].toString()) }; TextButton(onClick = { db.collection("groups").document(group["id"].toString()).update("memberIds", com.google.firebase.firestore.FieldValue.arrayUnion(uid), "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()).addOnFailureListener { error = it.localizedMessage ?: "Could not join group" } }) { Text("Join") } } } }
+    }
+}
+
+@Composable
+private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
+    val db = remember { FirebaseFirestore.getInstance() }; val groupId = group["id"].toString()
+    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }
+    DisposableEffect(groupId) { val reg = db.collection("groups").document(groupId).collection("messages").orderBy("createdAt", Query.Direction.ASCENDING).limitToLast(150).addSnapshotListener { snap, ex -> if (ex != null) error = ex.localizedMessage ?: "Group messages load failed" else messages = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "uid" to d.getString("uid").orEmpty(), "text" to d.getString("text").orEmpty()) } }; onDispose { reg.remove() } }
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }; Text(group["name"].toString(), fontWeight = FontWeight.Bold) }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(messages, key = { it["id"].toString() }) { m -> Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m["uid"] == uid) Arrangement.End else Arrangement.Start) { Surface(color = if (m["uid"] == uid) RoyalBlue.copy(alpha = .12f) else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) { Text(m["text"].toString(), Modifier.padding(12.dp)) } } } }
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text("Message group…") }); IconButton(enabled = draft.isNotBlank(), onClick = { val message = draft.trim(); draft = ""; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") } }
+    }
+}
+
+@Composable
+fun PollsScreen(uid: String, modifier: Modifier = Modifier) {
+    val db = remember { FirebaseFirestore.getInstance() }
+    var polls by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var question by remember { mutableStateOf("") }; var optionsText by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+    DisposableEffect(uid) { val reg = db.collection("polls").orderBy("createdAt", Query.Direction.DESCENDING).limit(100).addSnapshotListener { snap, ex -> if (ex != null) error = ex.localizedMessage ?: "Polls load failed" else polls = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "question" to d.getString("question").orEmpty(), "options" to (d.get("options") as? List<String> ?: emptyList())) } }; onDispose { reg.remove() } }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Community Polls", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
+        OutlinedTextField(question, { question = it.take(180) }, Modifier.fillMaxWidth(), label = { Text("Ask a question") })
+        OutlinedTextField(optionsText, { optionsText = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Options (one per line, 2–6)") }, minLines = 3)
+        Button(enabled = !busy && question.trim().isNotEmpty(), onClick = { val options = optionsText.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(); if (options.size !in 2..6) { error = "Enter 2 to 6 unique options."; return@Button }; busy = true; error = ""; db.collection("polls").add(mapOf("question" to question.trim(), "options" to options, "creatorUid" to uid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "status" to "open")).addOnSuccessListener { question = ""; optionsText = ""; busy = false }.addOnFailureListener { error = it.localizedMessage ?: "Poll create failed"; busy = false } }) { Text(if (busy) "Publishing…" else "Create Poll") }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        polls.forEach { poll ->
+            var selected by remember(poll["id"]) { mutableIntStateOf(-1) }; var counts by remember(poll["id"]) { mutableStateOf<List<Int>>(emptyList()) }; val options = poll["options"] as? List<String> ?: emptyList()
+            DisposableEffect(poll["id"]) { val reg = db.collection("polls").document(poll["id"].toString()).collection("votes").addSnapshotListener { snap, _ -> val tally = MutableList(options.size) { 0 }; snap?.documents?.forEach { doc -> val idx = (doc.getLong("optionIndex") ?: -1L).toInt(); if (idx in tally.indices) tally[idx]++; if (doc.id == uid) selected = idx }; counts = tally }; onDispose { reg.remove() } }
+            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(poll["question"].toString(), fontWeight = FontWeight.Bold); options.forEachIndexed { index, option -> val total = counts.sum(); val percent = if (total == 0) 0 else counts.getOrElse(index) { 0 } * 100 / total; OutlinedButton(onClick = { db.collection("polls").document(poll["id"].toString()).collection("votes").document(uid).set(mapOf("uid" to uid, "optionIndex" to index, "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Vote failed" } }, modifier = Modifier.fillMaxWidth()) { Text((if (selected == index) "✓ " else "") + option + " · " + percent + "% (" + counts.getOrElse(index) { 0 } + ")") } }; Text(counts.sum().toString() + " votes", style = MaterialTheme.typography.labelSmall) } }
+        }
+        if (polls.isEmpty()) Text("No polls yet. Create the first community poll.")
+    }
+}
 @Composable
 fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriends: () -> Unit = {}) {
     val db = remember { FirebaseFirestore.getInstance() }
