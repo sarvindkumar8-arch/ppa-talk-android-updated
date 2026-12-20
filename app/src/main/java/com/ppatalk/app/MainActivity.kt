@@ -10484,6 +10484,9 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var showChatSettings by remember { mutableStateOf(false) }
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
     var deleteForEveryoneId by remember { mutableStateOf<String?>(null) }
+    var forwardingText by remember { mutableStateOf<String?>(null) }
+    var forwardFriends by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var loadingForwardFriends by remember { mutableStateOf(false) }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
     var editMessageText by remember { mutableStateOf("") }
     var reactionMessageId by remember { mutableStateOf<String?>(null) }
@@ -10895,6 +10898,43 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 reactionMessageId = msg["id"] as String
                                 selectedMessageId = null
                             })
+                            if (msg["mediaUrl"] == null && msg["deletedForEveryone"] != true) {
+                                DropdownMenuItem(text = { Text("Forward") }, onClick = {
+                                    forwardingText = (msg["text"] as? String).orEmpty()
+                                    forwardFriends = emptyList()
+                                    loadingForwardFriends = true
+                                    selectedMessageId = null
+                                    db.collection("friends").document(currentUid).collection("list").get()
+                                        .addOnSuccessListener { friendSnapshot ->
+                                            val friendIds = friendSnapshot.documents.map { it.id }.filter { it != currentUid }
+                                            if (friendIds.isEmpty()) {
+                                                loadingForwardFriends = false
+                                            } else {
+                                                val loaded = mutableListOf<Pair<String, String>>()
+                                                var completed = 0
+                                                friendIds.forEach { targetUid ->
+                                                    db.collection("publicProfiles").document(targetUid).get()
+                                                        .addOnSuccessListener { profile ->
+                                                            val name = profile.getString("displayName")
+                                                                ?.takeIf { it.isNotBlank() } ?: targetUid.take(10)
+                                                            loaded.add(targetUid to name)
+                                                        }
+                                                        .addOnCompleteListener {
+                                                            completed++
+                                                            if (completed == friendIds.size) {
+                                                                forwardFriends = loaded.sortedBy { it.second.lowercase() }
+                                                                loadingForwardFriends = false
+                                                            }
+                                                        }
+                                                }
+                                            }
+                                        }
+                                        .addOnFailureListener {
+                                            loadingForwardFriends = false
+                                            error = it.localizedMessage ?: "Could not load friends for forwarding."
+                                        }
+                                })
+                            }
                             if (mine) DropdownMenuItem(text = { Text("Edit message") }, onClick = {
                                 editingMessageId = msg["id"] as String
                                 editMessageText = msg["text"] as? String ?: ""
@@ -10971,6 +11011,61 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = RoyalBlue) }
         }
+    }
+
+    if (forwardingText != null) {
+        AlertDialog(
+            onDismissRequest = { forwardingText = null },
+            title = { Text("Forward message") },
+            text = {
+                Column {
+                    Text("Choose a friend to forward this text message to.")
+                    Spacer(Modifier.height(8.dp))
+                    if (loadingForwardFriends) {
+                        CircularProgressIndicator()
+                    } else if (forwardFriends.isEmpty()) {
+                        Text("No friends found. Add a friend before forwarding.")
+                    } else {
+                        forwardFriends.forEach { (targetUid, targetName) ->
+                            TextButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    val forwardedText = "↪ Forwarded message\\n" + forwardingText.orEmpty()
+                                    val targetChatId = listOf(currentUid, targetUid).sorted().joinToString("_")
+                                    forwardingText = null
+                                    db.collection("chats").document(targetChatId).collection("messages")
+                                        .add(mapOf(
+                                            "uid" to currentUid,
+                                            "text" to forwardedText,
+                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                        ))
+                                        .addOnSuccessListener {
+                                            db.collection("chats").document(targetChatId).set(
+                                                mapOf(
+                                                    "participants" to listOf(currentUid, targetUid),
+                                                    "lastMessage" to forwardedText,
+                                                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                                    "lastSenderUid" to currentUid,
+                                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                ),
+                                                com.google.firebase.firestore.SetOptions.merge()
+                                            )
+                                        }
+                                        .addOnFailureListener {
+                                            error = it.localizedMessage ?: "Message forwarding failed."
+                                        }
+                                }
+                            ) {
+                                Text(targetName, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { forwardingText = null }) { Text("Close") }
+            }
+        )
     }
 
     if (deleteForEveryoneId != null) {
