@@ -9790,12 +9790,22 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
     var notifications by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
     var loading by remember(uid) { mutableStateOf(true) }
     var error by remember(uid) { mutableStateOf("") }
+    fun markNotificationRead(item: Map<String, Any?>) {
+        val isChat = item["type"] == "chat_message"
+        val collection = if (isChat) db.collection("users").document(uid).collection("notifications")
+            else db.collection("friendRequests")
+        collection.document(item["id"].toString()).update(
+            if (isChat) mapOf("read" to true, "readAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+            else mapOf("readAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+        ).addOnFailureListener { error = it.localizedMessage ?: "Could not mark notification read" }
+    }
 
     DisposableEffect(uid) {
         var incoming = emptyList<Map<String, Any?>>()
         var outgoing = emptyList<Map<String, Any?>>()
+        var chatItems = emptyList<Map<String, Any?>>()
         fun publish() {
-            notifications = (incoming + outgoing).sortedByDescending {
+            notifications = (incoming + outgoing + chatItems).sortedByDescending {
                 (it["createdAt"] as? Date)?.time ?: 0L
             }
             loading = false
@@ -9816,6 +9826,28 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
                             "status" to doc.getString("status").orEmpty(),
                             "direction" to "incoming",
                             "read" to (doc.getTimestamp("readAt") != null),
+                            "createdAt" to doc.getTimestamp("createdAt")?.toDate()
+                        )
+                    }
+                    publish()
+                }
+            }
+        val chatRegistration = db.collection("users").document(uid).collection("notifications")
+            .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+            .addSnapshotListener { snapshot, exception ->
+                if (exception != null) {
+                    error = exception.localizedMessage ?: "Chat notifications load nahi ho payi."
+                    loading = false
+                } else if (snapshot != null) {
+                    chatItems = snapshot.documents.map { doc ->
+                        mapOf(
+                            "id" to doc.id,
+                            "type" to doc.getString("type").orEmpty(),
+                            "title" to doc.getString("title").orEmpty(),
+                            "body" to doc.getString("body").orEmpty(),
+                            "senderUid" to doc.getString("senderUid").orEmpty(),
+                            "chatId" to doc.getString("chatId").orEmpty(),
+                            "read" to (doc.getBoolean("read") ?: false),
                             "createdAt" to doc.getTimestamp("createdAt")?.toDate()
                         )
                     }
@@ -9845,6 +9877,7 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
             }
         onDispose {
             incomingRegistration.remove()
+            chatRegistration.remove()
             outgoingRegistration.remove()
         }
     }
@@ -9856,9 +9889,7 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
             Text("Friend requests and account activity", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             if (notifications.any { it["read"] != true }) TextButton(onClick = {
                 notifications.filter { it["read"] != true }.forEach { item ->
-                    db.collection("friendRequests").document(item["id"].toString())
-                        .update("readAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                        .addOnFailureListener { error = it.localizedMessage ?: "Could not mark notifications read" }
+                    markNotificationRead(item)
                 }
             }) { Text("Mark all read") }
         }
@@ -9868,11 +9899,15 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
             Text("Abhi koi notification nahi hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         notifications.forEach { item ->
+            val isChatMessage = item["type"] == "chat_message"
             val incoming = item["direction"] == "incoming"
             val otherName = if (incoming) item["fromName"] as? String ?: "PPA Talk user"
                 else item["toName"] as? String ?: "PPA Talk user"
             val status = item["status"] as? String ?: ""
-            val label = when {
+            val label = if (isChatMessage) {
+                (item["title"] as? String).orEmpty().ifBlank { "New message" } +
+                    ": " + (item["body"] as? String).orEmpty()
+            } else when {
                 incoming && status == "pending" -> "$otherName sent you a friend request"
                 incoming && status == "accepted" -> "You accepted $otherName's friend request"
                 incoming -> "You declined $otherName's friend request"
@@ -9901,8 +9936,7 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
                             onOpenFriends()
                         }) { Text("View") }
                     } else if (item["read"] != true) TextButton(onClick = {
-                        db.collection("friendRequests").document(item["id"].toString()).update("readAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                            .addOnFailureListener { error = it.localizedMessage ?: "Could not mark as read" }
+                        markNotificationRead(item)
                     }) { Text("Mark read") }
                 }
             }
