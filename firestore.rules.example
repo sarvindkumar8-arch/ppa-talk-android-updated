@@ -333,11 +333,14 @@ service cloud.firestore {
         }
         allow read: if isGroupMember();
         allow create: if isGroupMember()
-          && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt', 'mediaUrl', 'mediaType', 'storagePath'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 4000
+          && (!('mediaUrl' in request.resource.data) || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2048))
+          && (!('mediaType' in request.resource.data) || (request.resource.data.mediaType is string && request.resource.data.mediaType.size() <= 100))
+          && (!('storagePath' in request.resource.data) || (request.resource.data.storagePath is string && request.resource.data.storagePath.size() <= 300))
           && request.resource.data.createdAt == request.time;
         allow update: if false;
         allow delete: if isGroupMember() && resource.data.uid == request.auth.uid;
