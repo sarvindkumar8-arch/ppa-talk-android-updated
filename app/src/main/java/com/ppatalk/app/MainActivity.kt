@@ -10266,7 +10266,7 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
     var loading by remember(uid) { mutableStateOf(true) }
     var error by remember(uid) { mutableStateOf("") }
     fun markNotificationRead(item: Map<String, Any?>) {
-        val isChat = item["type"] == "chat_message" || item["type"] == "group_message"
+        val isChat = item["type"] == "chat_message" || item["type"] == "group_message" || item["type"] == "group_invitation"
         val collection = if (isChat) db.collection("users").document(uid).collection("notifications")
             else db.collection("friendRequests")
         collection.document(item["id"].toString()).update(
@@ -10375,7 +10375,7 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
             Text("Abhi koi notification nahi hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         notifications.forEach { item ->
-            val isChatMessage = item["type"] == "chat_message" || item["type"] == "group_message"
+            val isChatMessage = item["type"] == "chat_message" || item["type"] == "group_message" || item["type"] == "group_invitation"
             val incoming = item["direction"] == "incoming"
             val otherName = if (incoming) item["fromName"] as? String ?: "PPA Talk user"
                 else item["toName"] as? String ?: "PPA Talk user"
