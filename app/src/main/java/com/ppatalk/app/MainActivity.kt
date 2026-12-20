@@ -10876,6 +10876,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                             .onFailure { error = "Cannot open this attachment." }
                                     }) { Text(if (mediaType.startsWith("video/")) "▶ Play video" else "📎 Open attachment") }
                                 }
+                                if (msg["pinned"] == true) {
+                                    Text("📌 Pinned message", style = MaterialTheme.typography.labelSmall,
+                                        color = if (mine) Color.White.copy(alpha = 0.85f) else RoyalBlue)
+                                }
                                 Text(msg["text"] as? String ?: "",
                                     color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
                                 val reactions = msg["reactions"] as? Map<*, *>
@@ -10898,6 +10902,19 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 reactionMessageId = msg["id"] as String
                                 selectedMessageId = null
                             })
+                            if (msg["deletedForEveryone"] != true) {
+                                DropdownMenuItem(text = { Text(if (msg["pinned"] == true) "Unpin message" else "Pin message") }, onClick = {
+                                    val messageId = msg["id"] as String
+                                    val shouldPin = msg["pinned"] != true
+                                    selectedMessageId = null
+                                    db.collection("chats").document(chatId).collection("messages").document(messageId)
+                                        .update(
+                                            "pinned", shouldPin,
+                                            "pinnedBy", currentUid,
+                                            "pinnedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                        ).addOnFailureListener { error = it.localizedMessage ?: "Could not update pinned message." }
+                                })
+                            }
                             if (msg["mediaUrl"] == null && msg["deletedForEveryone"] != true) {
                                 DropdownMenuItem(text = { Text("Forward") }, onClick = {
                                     forwardingText = (msg["text"] as? String).orEmpty()
