@@ -75,6 +75,15 @@ class PpaMessagingService : FirebaseMessagingService() {
             )
             return
         }
+        if (type == "group_message") {
+            showGroupMessageNotification(
+                title,
+                body,
+                message.data["groupId"].orEmpty(),
+                message.data["messageId"].orEmpty()
+            )
+            return
+        }
         val callId = message.data["callId"].orEmpty()
         if (type == "call_cancel") {
             cancelCallNotification(callId)
@@ -145,6 +154,40 @@ class PpaMessagingService : FirebaseMessagingService() {
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle(title.ifBlank { "PPA Talk" })
             .setContentText(body.ifBlank { "You received a new message" })
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        manager.notify(notificationId, notification)
+    }
+
+
+    private fun showGroupMessageNotification(title: String, body: String, groupId: String, messageId: String) {
+        if (groupId.isBlank()) return
+        val channelId = "ppa_group_messages"
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(
+                channelId, "Group messages", NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "New messages in your PPA CONNECT groups"
+                enableVibration(true)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+            })
+        }
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("ppa_group_id", groupId)
+        }
+        val notificationId = (groupId + ":" + messageId).hashCode()
+        val pending = PendingIntent.getActivity(this, notificationId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentTitle(title.ifBlank { "PPA CONNECT group" })
+            .setContentText(body.ifBlank { "New group message" })
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
