@@ -164,6 +164,10 @@ async function run() {
         status: "draft", createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       }));
     }],
+    ["Non-owner cannot read a draft business page", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(getDoc(doc(db, "businessPages/draft-business")));
+    }],
     ["Business owner can publish their own page", async () => {
       const db = testEnv.authenticatedContext("private-user").firestore();
       await assertSucceeds(updateDoc(doc(db, "businessPages/draft-business"), {
@@ -173,10 +177,6 @@ async function run() {
     ["Signed-in user can read a published business page", async () => {
       const db = testEnv.authenticatedContext("stranger-user").firestore();
       await assertSucceeds(getDoc(doc(db, "businessPages/published-business")));
-    }],
-    ["Non-owner cannot read a draft business page", async () => {
-      const db = testEnv.authenticatedContext("stranger-user").firestore();
-      await assertFails(getDoc(doc(db, "businessPages/draft-business")));
     }],
     ["Business owner can read their own draft page", async () => {
       const db = testEnv.authenticatedContext("private-user").firestore();
