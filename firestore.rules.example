@@ -116,13 +116,29 @@ service cloud.firestore {
         allow create, update: if owns(userId)
           && request.resource.data.uid == userId
           && request.resource.data.mediaUri is string
+          && request.resource.data.mediaUri.size() > 0
           && request.resource.data.mediaUri.size() <= 2048
+          && request.resource.data.mediaType in ['video', 'image']
           && request.resource.data.keys().hasOnly([
             'uid', 'mediaUri', 'mediaType', 'text', 'audience', 'location',
             'tags', 'affiliateLink', 'playlist', 'overlayText', 'sticker',
-            'effect', 'savedAt'
+            'effect', 'trimStart', 'trimEnd', 'reelSpeed', 'musicUri',
+            'musicName', 'updatedAt', 'savedAt'
           ])
-          && request.resource.data.mediaType in ['video', 'image'];
+          && (!('trimStart' in request.resource.data) ||
+              (request.resource.data.trimStart is number
+                && request.resource.data.trimStart >= 0
+                && request.resource.data.trimStart <= 0.95))
+          && (!('trimEnd' in request.resource.data) ||
+              (request.resource.data.trimEnd is number
+                && request.resource.data.trimEnd >= 0.05
+                && request.resource.data.trimEnd <= 1))
+          && (!('reelSpeed' in request.resource.data) ||
+              (request.resource.data.reelSpeed is number
+                && request.resource.data.reelSpeed >= 0.5
+                && request.resource.data.reelSpeed <= 2))
+          && (!('musicUri' in request.resource.data) || request.resource.data.musicUri is string)
+          && (!('musicName' in request.resource.data) || request.resource.data.musicName is string);
       }
 
       // Story highlights are private to the profile owner.
@@ -130,8 +146,9 @@ service cloud.firestore {
         allow read: if owns(userId);
         allow create, update: if owns(userId)
           && request.resource.data.uid == userId
-          && request.resource.data.storyId == storyId
-          && request.resource.data.keys().hasOnly(['uid', 'storyId', 'mediaUrl', 'storagePath', 'mediaType', 'createdAt', 'addedAt']);
+          && request.resource.data.storyId is string
+          && request.resource.data.storyId.size() > 0
+          && request.resource.data.keys().hasOnly(['uid', 'storyId', 'albumName', 'mediaUrl', 'storagePath', 'mediaType', 'createdAt', 'addedAt']);
         allow delete: if owns(userId);
       }
 
