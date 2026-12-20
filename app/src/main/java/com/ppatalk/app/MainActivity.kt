@@ -3130,21 +3130,6 @@ fun HomeFeed(
     var blockedUserUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var refreshKey by remember(currentUid) { mutableIntStateOf(0) }
     var visiblePostLimit by remember(currentUid) { mutableIntStateOf(10) }
-    var publicGroups by remember(currentUid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
-    var groupSearch by remember(currentUid) { mutableStateOf("") }
-    var groupActionStatus by remember(currentUid) { mutableStateOf("") }
-    DisposableEffect(currentUid) {
-        val reg = FirebaseFirestore.getInstance().collection("groups")
-            .whereEqualTo("visibility", "public").limit(50)
-            .addSnapshotListener { snapshot, _ ->
-                publicGroups = snapshot?.documents.orEmpty().map { doc ->
-                    mapOf("id" to doc.id, "name" to doc.getString("name").orEmpty(),
-                        "description" to doc.getString("description").orEmpty(),
-                        "memberIds" to (doc.get("memberIds") as? List<*> ?: emptyList<Any>()))
-                }
-            }
-        onDispose { reg.remove() }
-    }
     DisposableEffect(currentUid, refreshKey) {
         val db = FirebaseFirestore.getInstance()
         val ownerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
@@ -3248,58 +3233,6 @@ fun HomeFeed(
         }
         item {
             StoriesStrip(uid = currentUid, displayName = displayName)
-        }
-        item {
-            val matches = publicGroups.filter { group ->
-                group["name"].toString().contains(groupSearch.trim(), ignoreCase = true) ||
-                    group["description"].toString().contains(groupSearch.trim(), ignoreCase = true)
-            }.take(8)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Discover Groups", style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold, color = RoyalBlue)
-                OutlinedTextField(groupSearch, { groupSearch = it.take(60) },
-                    Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text("Search group name or community") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) })
-                if (groupActionStatus.isNotBlank()) {
-                    Text(groupActionStatus, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (matches.isEmpty()) {
-                    Text(if (groupSearch.isBlank()) "No public groups available yet." else "No matching groups found.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                matches.forEach { group ->
-                    val memberIds = group["memberIds"] as? List<*> ?: emptyList<Any>()
-                    val joined = currentUid in memberIds
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(group["name"].toString(), fontWeight = FontWeight.Bold)
-                                if (group["description"].toString().isNotBlank()) {
-                                    Text(group["description"].toString(), style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                                }
-                                Text("${memberIds.size} members", style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (joined) {
-                                Text("Joined", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
-                            } else {
-                                Button(onClick = {
-                                    groupActionStatus = "Joining group…"
-                                    FirebaseFirestore.getInstance().collection("groups")
-                                        .document(group["id"].toString())
-                                        .update("memberIds", com.google.firebase.firestore.FieldValue.arrayUnion(currentUid),
-                                            "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                        .addOnSuccessListener { groupActionStatus = "You joined " + group["name"].toString() }
-                                        .addOnFailureListener { groupActionStatus = it.localizedMessage ?: "Could not join group." }
-                                }) { Text("Join") }
-                            }
-                        }
-                    }
-                }
-            }
         }
         if (reelUploadStatus.isNotBlank()) {
             item {
