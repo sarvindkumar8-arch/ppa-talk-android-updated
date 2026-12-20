@@ -10457,6 +10457,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var incomingCallId by remember { mutableStateOf<String?>(null) }
     var incomingCallType by remember { mutableStateOf("audio") }
     var friendPhotoUrl by remember(friendUid) { mutableStateOf("") }
+    var friendTyping by remember(friendUid) { mutableStateOf(false) }
+    var friendOnline by remember(friendUid) { mutableStateOf(false) }
     var autoDeleteSeconds by remember(chatId) { mutableStateOf(0L) }
     var showChatSettings by remember { mutableStateOf(false) }
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
@@ -10566,6 +10568,29 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         permissionLauncher.launch(permissions)
     }
 
+    // Presence is scoped to the active private-chat screen. Typing expires after idle.
+    DisposableEffect(chatId, currentUid) {
+        val chatRef = db.collection("chats").document(chatId)
+        chatRef.update("online_$currentUid", true,
+            "lastActiveAt_$currentUid", com.google.firebase.firestore.FieldValue.serverTimestamp())
+            .addOnFailureListener { /* best effort */ }
+        onDispose {
+            chatRef.update("online_$currentUid", false, "typing_$currentUid", false,
+                "lastActiveAt_$currentUid", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                .addOnFailureListener { /* best effort */ }
+        }
+    }
+    LaunchedEffect(draft, chatId, currentUid) {
+        val chatRef = db.collection("chats").document(chatId)
+        if (draft.isNotBlank()) {
+            chatRef.update("typing_$currentUid", true)
+                .addOnFailureListener { /* best effort */ }
+            kotlinx.coroutines.delay(1800)
+        }
+        chatRef.update("typing_$currentUid", false)
+            .addOnFailureListener { /* best effort */ }
+    }
+
     DisposableEffect(currentUid, friendUid) {
         val incomingRegistration = db.collection("callSessions")
             .whereEqualTo("calleeUid", currentUid)
@@ -10625,7 +10650,11 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 initTask?.addOnSuccessListener {
                     settingsRegistration = chatRef.addSnapshotListener { chatSnapshot, settingsError ->
                         if (settingsError != null) error = "Chat settings couldn't be loaded."
-                        else autoDeleteSeconds = chatSnapshot?.getLong("autoDeleteSeconds") ?: 0L
+                        else {
+                            autoDeleteSeconds = chatSnapshot?.getLong("autoDeleteSeconds") ?: 0L
+                            friendTyping = chatSnapshot?.getBoolean("typing_$friendUid") == true
+                            friendOnline = chatSnapshot?.getBoolean("online_$friendUid") == true
+                        }
                     }
                     registration = chatRef.collection("messages")
                         .orderBy("createdAt", Query.Direction.ASCENDING)
@@ -10681,11 +10710,14 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                friendName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f).clickable { onOpenProfile() }
-            )
+                Column(Modifier.weight(1f).clickable { onOpenProfile() }) {
+                    Text(friendName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (friendTyping) "typing..." else if (friendOnline) "Online" else "Offline",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (friendTyping || friendOnline) Color(0xFF269B62) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             Box {
                 IconButton(onClick = { showChatSettings = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Chat settings")
