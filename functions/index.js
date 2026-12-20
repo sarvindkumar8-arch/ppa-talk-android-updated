@@ -626,7 +626,7 @@ exports.notifyNewChatMessage = onDocumentCreated({
         {
           type: "chat_message",
           title: "New message",
-          body: message.text.trim().replace(/\\s+/g, " ").slice(0, 140),
+          body: message.text.trim().replace(/\s+/g, " ").slice(0, 140),
           chatId: event.params.chatId,
           senderUid: message.uid,
           read: false,
