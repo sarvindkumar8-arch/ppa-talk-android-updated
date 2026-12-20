@@ -765,6 +765,10 @@ service cloud.firestore {
               && request.resource.data.reactions.diff(('reactions' in resource.data) ? resource.data.reactions : {}).affectedKeys().hasOnly([request.auth.uid])
               && (!(request.auth.uid in request.resource.data.reactions)
                 || request.resource.data.reactions[request.auth.uid] in ['👍', '❤️', '😂', '😮', '😢', '🙏']))
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned', 'pinnedBy', 'pinnedAt'])
+              && request.resource.data.pinned is bool
+              && request.resource.data.pinnedBy == request.auth.uid
+              && request.resource.data.pinnedAt == request.time)
           );
         allow delete: if isChatParticipant() && resource.data.uid == request.auth.uid;
       }
