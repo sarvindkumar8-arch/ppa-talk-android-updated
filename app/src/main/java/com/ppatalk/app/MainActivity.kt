@@ -1478,9 +1478,19 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
         val callId = tappedIntent.getStringExtra("ppa_call_id").orEmpty()
         val requestId = tappedIntent.getStringExtra("ppa_friend_request_id").orEmpty()
         val groupId = tappedIntent.getStringExtra("ppa_group_id").orEmpty()
+        val notificationType = tappedIntent.getStringExtra("ppa_notification_type").orEmpty()
+        val groupInvitationId = tappedIntent.getStringExtra("ppa_group_invitation_id").orEmpty()
         when {
             groupId.isNotBlank() -> {
                 pendingGroupNotificationId = groupId
+                selected = "Groups"
+                activeChatUid = null
+                backStack.clear()
+            }
+            groupInvitationId.isNotBlank() || notificationType == "group_invitation" -> {
+                // The invitee is not a group member yet, so open the Groups
+                // inbox rather than attempting to enter the protected group chat.
+                pendingGroupNotificationId = null
                 selected = "Groups"
                 activeChatUid = null
                 backStack.clear()
