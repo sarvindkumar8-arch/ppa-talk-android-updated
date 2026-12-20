@@ -337,6 +337,13 @@ private fun rememberSecureMediaUrl(
 
 @UnstableApi
 class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
+    private var notificationIntentState by androidx.compose.runtime.mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        notificationIntentState = intent
+    }
     override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData) {
         val data = paymentData.data
         val orderId = data.optString("razorpay_order_id")
@@ -431,13 +438,19 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4102)
         }
-        setContent { PPATalkApp() }
+        notificationIntentState = intent
+        setContent {
+            PPATalkApp(
+                notificationIntent = notificationIntentState,
+                onNotificationIntentConsumed = { notificationIntentState = null }
+            )
+        }
     }
 }
 
 @UnstableApi
 @Composable
-fun PPATalkApp() {
+fun PPATalkApp(notificationIntent: Intent? = null, onNotificationIntentConsumed: () -> Unit = {}) {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE) }
     var isDarkMode by remember { mutableStateOf(preferences.getBoolean("dark_mode", false)) }
@@ -1452,6 +1465,42 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var menuExpanded by remember { mutableStateOf(false) }
     var showAppMenuDrawer by remember { mutableStateOf(false) }
     val backStack = remember { mutableStateListOf<String>() }
+
+    // Route notification taps after authentication and Compose state are ready.
+    // This handles both a cold launch and onNewIntent when the app is already alive.
+    androidx.compose.runtime.LaunchedEffect(notificationIntent, uid) {
+        val tappedIntent = notificationIntent ?: return@LaunchedEffect
+        val chatSenderUid = tappedIntent.getStringExtra("ppa_chat_sender_uid").orEmpty()
+        val callerUid = tappedIntent.getStringExtra("ppa_caller_uid").orEmpty()
+        val callId = tappedIntent.getStringExtra("ppa_call_id").orEmpty()
+        val requestId = tappedIntent.getStringExtra("ppa_friend_request_id").orEmpty()
+        when {
+            chatSenderUid.isNotBlank() -> {
+                activeChatUid = chatSenderUid
+                selected = "Messenger"
+                backStack.clear()
+                FirebaseFirestore.getInstance().collection("publicProfiles").document(chatSenderUid).get()
+                    .addOnSuccessListener { profile ->
+                        activeChatName = profile.getString("displayName") ?: "PPA Talk user"
+                    }
+            }
+            callerUid.isNotBlank() && callId.isNotBlank() -> {
+                activeChatUid = callerUid
+                selected = "Messenger"
+                backStack.clear()
+                FirebaseFirestore.getInstance().collection("publicProfiles").document(callerUid).get()
+                    .addOnSuccessListener { profile ->
+                        activeChatName = profile.getString("displayName") ?: "PPA Talk user"
+                    }
+            }
+            requestId.isNotBlank() || tappedIntent.getStringExtra("ppa_notification_type") == "friend_request" -> {
+                selected = "Friends"
+                activeChatUid = null
+                backStack.clear()
+            }
+        }
+        onNotificationIntentConsumed()
+    }
 
     fun navigateTo(destination: String) {
         if (destination == "Menu") {
