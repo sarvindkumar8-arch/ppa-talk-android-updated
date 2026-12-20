@@ -9808,10 +9808,12 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
                         it.getString("status") == "pending"
                     }.map { doc ->
                         mapOf(
+                            "id" to doc.id,
                             "fromName" to doc.getString("fromName").orEmpty().ifBlank { "PPA Talk user" },
                             "toName" to doc.getString("toName").orEmpty(),
                             "status" to doc.getString("status").orEmpty(),
                             "direction" to "incoming",
+                            "read" to (doc.getTimestamp("readAt") != null),
                             "createdAt" to doc.getTimestamp("createdAt")?.toDate()
                         )
                     }
@@ -9828,9 +9830,11 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
                         it.getString("status") in listOf("pending", "accepted", "rejected")
                     }.map { doc ->
                         mapOf(
+                            "id" to doc.id,
                             "toName" to doc.getString("toName").orEmpty().ifBlank { "PPA Talk user" },
                             "status" to doc.getString("status").orEmpty(),
                             "direction" to "outgoing",
+                            "read" to (doc.getTimestamp("readAt") != null),
                             "createdAt" to doc.getTimestamp("createdAt")?.toDate()
                         )
                     }
@@ -9846,7 +9850,16 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Notifications", style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold, color = RoyalBlue)
-        Text("Friend requests and account activity", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Friend requests and account activity", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            if (notifications.any { it["read"] != true }) TextButton(onClick = {
+                notifications.filter { it["read"] != true }.forEach { item ->
+                    db.collection("friendRequests").document(item["id"].toString())
+                        .update("readAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                        .addOnFailureListener { error = it.localizedMessage ?: "Could not mark notifications read" }
+                }
+            }) { Text("Mark all read") }
+        }
         if (loading) CircularProgressIndicator()
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         if (!loading && notifications.isEmpty() && error.isBlank()) {
@@ -9865,7 +9878,7 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
                 status == "accepted" -> "$otherName accepted your friend request"
                 else -> "$otherName declined your friend request"
             }
-            Card(Modifier.fillMaxWidth()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (item["read"] == true) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Notifications, contentDescription = null, tint = RoyalBlue,
                         modifier = Modifier.size(30.dp))
@@ -9878,9 +9891,17 @@ fun NotificationsScreen(uid: String, modifier: Modifier = Modifier, onOpenFriend
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    if (item["read"] != true) Text("NEW", color = RoyalBlue, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     if (incoming && status == "pending") {
-                        TextButton(onClick = onOpenFriends) { Text("View") }
-                    }
+                        TextButton(onClick = {
+                            db.collection("friendRequests").document(item["id"].toString()).update("readAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                .addOnFailureListener { error = it.localizedMessage ?: "Could not mark as read" }
+                            onOpenFriends()
+                        }) { Text("View") }
+                    } else if (item["read"] != true) TextButton(onClick = {
+                        db.collection("friendRequests").document(item["id"].toString()).update("readAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                            .addOnFailureListener { error = it.localizedMessage ?: "Could not mark as read" }
+                    }) { Text("Mark read") }
                 }
             }
         }
