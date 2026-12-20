@@ -703,9 +703,13 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 4000
-          && (!('mediaUrl' in request.resource.data) || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2048))
-          && (!('mediaType' in request.resource.data) || (request.resource.data.mediaType is string && request.resource.data.mediaType.size() <= 100))
-          && (!('storagePath' in request.resource.data) || (request.resource.data.storagePath is string && request.resource.data.storagePath.matches('^chat_media/' + chatId + '/' + request.auth.uid + '/.*
+          && (!('mediaUrl' in request.resource.data)
+            || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2048))
+          && (!('mediaType' in request.resource.data)
+            || (request.resource.data.mediaType is string && request.resource.data.mediaType.size() <= 100))
+          && (!('storagePath' in request.resource.data)
+            || (request.resource.data.storagePath is string && request.resource.data.storagePath.size() <= 300))
+          && (!('expireAt' in request.resource.data)
             || (request.resource.data.expireAt is timestamp
               && request.resource.data.expireAt > request.time
               && request.resource.data.expireAt <= request.time + duration.value(30, 'd')));
