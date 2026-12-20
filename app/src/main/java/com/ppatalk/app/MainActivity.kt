@@ -9660,7 +9660,7 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
-    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }
+    var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var confirmDeleteGroup by remember { mutableStateOf(false) }
     DisposableEffect(groupId) { val reg = db.collection("groups").document(groupId).collection("messages").orderBy("createdAt", Query.Direction.ASCENDING).limitToLast(150).addSnapshotListener { snap, ex -> if (ex != null) error = ex.localizedMessage ?: "Group messages load failed" else messages = snap?.documents.orEmpty().map { d -> mapOf("id" to d.id, "uid" to d.getString("uid").orEmpty(), "text" to d.getString("text").orEmpty()) } }; onDispose { reg.remove() } }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -9674,10 +9674,22 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
                     .addOnSuccessListener { onBack() }
                     .addOnFailureListener { error = it.localizedMessage ?: "Could not leave group" }
             }) { Text("Leave") }
+            else TextButton(onClick = { confirmDeleteGroup = true }) { Text("Delete group", color = MaterialTheme.colorScheme.error) }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(messages, key = { it["id"].toString() }) { m -> Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m["uid"] == uid) Arrangement.End else Arrangement.Start) { Surface(color = if (m["uid"] == uid) RoyalBlue.copy(alpha = .12f) else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) { Text(m["text"].toString(), Modifier.padding(12.dp)) } } } }
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text("Message group…") }); IconButton(enabled = draft.isNotBlank(), onClick = { val message = draft.trim(); draft = ""; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") } }
+    }
+    if (confirmDeleteGroup) {
+        AlertDialog(onDismissRequest = { confirmDeleteGroup = false },
+            title = { Text("Delete community?") },
+            text = { Text("This removes the group from discovery and members' group lists. This action cannot be undone.") },
+            confirmButton = { TextButton(onClick = {
+                db.collection("groups").document(groupId).delete()
+                    .addOnSuccessListener { confirmDeleteGroup = false; onBack() }
+                    .addOnFailureListener { error = it.localizedMessage ?: "Could not delete group"; confirmDeleteGroup = false }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDeleteGroup = false }) { Text("Cancel") } })
     }
     if (showMembers) {
         val members = group["memberIds"] as? List<*> ?: emptyList<Any>()
