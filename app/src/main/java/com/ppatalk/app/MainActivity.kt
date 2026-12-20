@@ -10870,7 +10870,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                         Surface(
                             color = if (mine) RoyalBlue else MaterialTheme.colorScheme.surfaceVariant,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.clickable { if (mine) selectedMessageId = msg["id"] as String }
+                            modifier = Modifier.clickable { selectedMessageId = msg["id"] as String }
                         ) {
                             Column(Modifier.widthIn(max = 280.dp)) {
                                 if (msg["deletedForEveryone"] == true) {
