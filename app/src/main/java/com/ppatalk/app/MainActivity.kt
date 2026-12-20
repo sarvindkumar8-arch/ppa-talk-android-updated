@@ -9770,6 +9770,7 @@ fun PublicProfileScreen(
 fun GroupsScreen(uid: String, modifier: Modifier = Modifier, initialGroupId: String? = null, onInitialGroupOpened: () -> Unit = {}) {
     val db = remember { FirebaseFirestore.getInstance() }
     var groups by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var invitations by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
@@ -9790,7 +9791,15 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier, initialGroupId: Str
                 }
             }
         }
-        onDispose { reg.remove() }
+        val inviteReg = db.collection("groupInvitations").whereEqualTo("invitedUid", uid).whereEqualTo("status", "pending")
+            .addSnapshotListener { snap, ex ->
+                if (ex != null) error = ex.localizedMessage ?: "Invitations load failed"
+                else invitations = snap?.documents.orEmpty().map { d ->
+                    mapOf("id" to d.id, "groupId" to d.getString("groupId").orEmpty(),
+                        "groupName" to d.getString("groupName").orEmpty(), "inviterUid" to d.getString("inviterUid").orEmpty())
+                }
+            }
+        onDispose { reg.remove(); inviteReg.remove() }
     }
     val joined = groups.filter { uid in (it["memberIds"] as? List<*> ?: emptyList<Any>()) }
     val discover = groups.filter { it["visibility"] == "public" && uid !in (it["memberIds"] as? List<*> ?: emptyList<Any>()) && (it["name"].toString().contains(search, true) || it["description"].toString().contains(search, true)) }
@@ -9806,6 +9815,38 @@ fun GroupsScreen(uid: String, modifier: Modifier = Modifier, initialGroupId: Str
                 .addOnFailureListener { error = it.localizedMessage ?: "Group create failed"; busy = false }
         }) { Text(if (busy) "Creating…" else "Create Group") }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (invitations.isNotEmpty()) {
+            Text("Group invitations", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            invitations.forEach { invite ->
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(invite["groupName"].toString(), fontWeight = FontWeight.Bold)
+                            Text("Invited by " + invite["inviterUid"].toString().take(14), style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = {
+                            val inviteRef = db.collection("groupInvitations").document(invite["id"].toString())
+                            val groupRef = db.collection("groups").document(invite["groupId"].toString())
+                            db.runTransaction { tx ->
+                                val currentInvite = tx.get(inviteRef)
+                                val currentGroup = tx.get(groupRef)
+                                if (currentInvite.getString("status") != "pending") throw IllegalStateException("Invitation is no longer available.")
+                                val members = currentGroup.get("memberIds") as? List<String> ?: emptyList()
+                                if (uid !in members) tx.update(groupRef, "memberIds", com.google.firebase.firestore.FieldValue.arrayUnion(uid),
+                                    "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                tx.update(inviteRef, "status", "accepted", "respondedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                null
+                            }.addOnFailureListener { error = it.localizedMessage ?: "Could not accept invitation" }
+                        }) { Text("Accept") }
+                        TextButton(onClick = {
+                            db.collection("groupInvitations").document(invite["id"].toString())
+                                .update("status", "declined", "respondedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                .addOnFailureListener { error = it.localizedMessage ?: "Could not decline invitation" }
+                        }) { Text("Decline") }
+                    }
+                }
+            }
+        }
         Text("Your groups", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         if (joined.isEmpty()) Text("You have not joined any groups yet.")
         joined.forEach { group -> Card(Modifier.fillMaxWidth().clickable { selected = group }) { Column(Modifier.padding(14.dp)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); Text(group["description"].toString()); Text((group["memberIds"] as? List<*>)?.size.toString() + " members") } } }
