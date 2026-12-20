@@ -10483,6 +10483,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var autoDeleteSeconds by remember(chatId) { mutableStateOf(0L) }
     var showChatSettings by remember { mutableStateOf(false) }
     var showPinnedMessages by remember { mutableStateOf(false) }
+    var showMessageSearch by remember { mutableStateOf(false) }
+    var messageSearchQuery by remember(chatId) { mutableStateOf("") }
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
     var deleteForEveryoneId by remember { mutableStateOf<String?>(null) }
     var forwardingText by remember { mutableStateOf<String?>(null) }
@@ -10813,6 +10815,12 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     DropdownMenuItem(text = { Text("View pinned messages") }, onClick = { showChatSettings = false; showPinnedMessages = true })
                 }
             }
+            IconButton(onClick = {
+                showMessageSearch = !showMessageSearch
+                if (!showMessageSearch) messageSearchQuery = ""
+            }) {
+                Icon(Icons.Default.Search, contentDescription = "Search messages", tint = RoyalBlue)
+            }
             IconButton(enabled = callController == null, onClick = { requestCall("audio") }) {
                 Icon(Icons.Default.Call, contentDescription = "Voice call", tint = RoyalBlue)
             }
@@ -10821,12 +10829,41 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
         }
         HorizontalDivider()
+        if (showMessageSearch) {
+            OutlinedTextField(
+                value = messageSearchQuery,
+                onValueChange = { messageSearchQuery = it.take(120) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                singleLine = true,
+                placeholder = { Text("Search messages in this chat…") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (messageSearchQuery.isNotBlank()) {
+                        IconButton(onClick = { messageSearchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                }
+            )
+        }
+        val visibleMessages = if (messageSearchQuery.isBlank()) messages else messages.filter { message ->
+            (message["text"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true) ||
+                (message["replyToText"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true)
+        }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
         if (callError.isNotBlank()) Text(callError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
             contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (messages.isEmpty()) item { Text("Say hello to ${friendName} 👋", modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(messages, key = { it["id"] as String }) { msg ->
+            if (visibleMessages.isEmpty()) {
+                item {
+                    Text(
+                        if (messageSearchQuery.isNotBlank()) "No messages match your search." else "Say hello to ${friendName} 👋",
+                        modifier = Modifier.padding(24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(visibleMessages, key = { it["id"] as String }) { msg ->
                 val mine = msg["uid"] == currentUid
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Box {
