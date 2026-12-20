@@ -84,6 +84,10 @@ class PpaMessagingService : FirebaseMessagingService() {
             )
             return
         }
+        if (type == "group_invitation") {
+            showGroupInvitationNotification(title, body, message.data["invitationId"].orEmpty())
+            return
+        }
         val callId = message.data["callId"].orEmpty()
         if (type == "call_cancel") {
             cancelCallNotification(callId)
@@ -195,6 +199,37 @@ class PpaMessagingService : FirebaseMessagingService() {
             .setContentIntent(pending)
             .build()
         manager.notify(notificationId, notification)
+    }
+
+    private fun showGroupInvitationNotification(title: String, body: String, invitationId: String) {
+        val channelId = "ppa_general_notifications"
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(
+                channelId, "PPA Talk notifications", NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Group invitations and social activity"
+                enableVibration(true)
+            })
+        }
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("ppa_notification_type", "group_invitation")
+            putExtra("ppa_group_invitation_id", invitationId)
+        }
+        val requestCode = if (invitationId.isBlank()) System.currentTimeMillis().toInt() else invitationId.hashCode()
+        val pending = PendingIntent.getActivity(this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title.ifBlank { "PPA CONNECT group invitation" })
+            .setContentText(body.ifBlank { "You have been invited to join a group." })
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pending)
+            .build()
+        manager.notify(requestCode, notification)
     }
 
     private fun showFriendRequestNotification(title: String, body: String, requestId: String) {
