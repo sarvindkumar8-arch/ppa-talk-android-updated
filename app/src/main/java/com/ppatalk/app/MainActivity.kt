@@ -9740,7 +9740,7 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
                                     .addOnFailureListener { error = it.localizedMessage ?: "Role update failed" }
                             }) { Text(if (memberId in admins) "Remove admin" else "Make admin") }
                         }
-                        if (memberId != uid && memberId != group["ownerUid"] && group["ownerUid"] == uid) {
+                        if (memberId != uid && memberId != group["ownerUid"] && (group["ownerUid"] == uid || (uid in admins && memberId !in admins))) {
                             TextButton(onClick = {
                                 db.collection("groups").document(groupId).update(
                                     "memberIds", com.google.firebase.firestore.FieldValue.arrayRemove(memberId),
