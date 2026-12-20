@@ -10283,6 +10283,8 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
                     }
                 }
             }
+        } else if (selectedTab == "Communities") {
+            GroupsScreen(uid, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("$selectedTab coming soon", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
