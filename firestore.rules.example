@@ -298,16 +298,18 @@ service cloud.firestore {
         && request.resource.data.visibility == 'public';
       allow update: if signedIn()
         && resource.data.memberIds is list
-        && request.auth.uid in resource.data.memberIds
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'name', 'description', 'updatedAt'])
         && (
-          (request.auth.uid in resource.data.adminIds
+          (request.auth.uid in resource.data.memberIds
+            && request.auth.uid in resource.data.adminIds
             && request.resource.data.name is string && request.resource.data.name.size() >= 3 && request.resource.data.name.size() <= 60
             && request.resource.data.description is string && request.resource.data.description.size() <= 300)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+          || (resource.data.visibility == 'public'
+            && request.auth.uid in request.resource.data.memberIds
+            && request.auth.uid !in resource.data.memberIds
             && request.resource.data.memberIds.hasAll(resource.data.memberIds)
             && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
-            && request.auth.uid in request.resource.data.memberIds)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
         );
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
 
