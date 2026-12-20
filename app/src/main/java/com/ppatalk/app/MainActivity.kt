@@ -10419,6 +10419,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var autoDeleteSeconds by remember(chatId) { mutableStateOf(0L) }
     var showChatSettings by remember { mutableStateOf(false) }
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var editMessageText by remember { mutableStateOf("") }
     var chatSettingsSaving by remember { mutableStateOf(false) }
 
     DisposableEffect(friendUid) {
@@ -10646,6 +10648,11 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
                         }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
+                            DropdownMenuItem(text = { Text("Edit message") }, onClick = {
+                                editingMessageId = msg["id"] as String
+                                editMessageText = msg["text"] as? String ?: ""
+                                selectedMessageId = null
+                            })
                             DropdownMenuItem(text = { Text("Delete message") }, onClick = {
                                 val messageId = msg["id"] as String
                                 selectedMessageId = null
@@ -10690,6 +10697,41 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = RoyalBlue) }
         }
+    }
+
+    if (editingMessageId != null) {
+        AlertDialog(
+            onDismissRequest = { editingMessageId = null },
+            title = { Text("Edit message") },
+            text = {
+                OutlinedTextField(
+                    value = editMessageText,
+                    onValueChange = { editMessageText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 5,
+                    label = { Text("Message") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editMessageText.trim().isNotBlank() && editMessageText.trim().length <= 4000,
+                    onClick = {
+                        val messageId = editingMessageId ?: return@TextButton
+                        val updatedText = editMessageText.trim()
+                        db.collection("chats").document(chatId).collection("messages").document(messageId)
+                            .update(
+                                "text", updatedText,
+                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )
+                            .addOnSuccessListener { editingMessageId = null }
+                            .addOnFailureListener { error = it.localizedMessage ?: "Message edit failed." }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMessageId = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if (selectedMessageId == "__timer__") {
