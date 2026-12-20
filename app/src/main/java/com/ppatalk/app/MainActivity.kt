@@ -10421,6 +10421,9 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
     var editMessageText by remember { mutableStateOf("") }
+    var reactionMessageId by remember { mutableStateOf<String?>(null) }
+    var replyToId by remember { mutableStateOf<String?>(null) }
+    var replyToText by remember { mutableStateOf("") }
     var chatSettingsSaving by remember { mutableStateOf(false) }
 
     DisposableEffect(friendUid) {
@@ -10644,11 +10647,35 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             shape = MaterialTheme.shapes.large,
                             modifier = Modifier.clickable { if (mine) selectedMessageId = msg["id"] as String }
                         ) {
-                            Text(msg["text"] as? String ?: "", modifier = Modifier.widthIn(max = 280.dp).padding(12.dp),
-                                color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                            Column(Modifier.widthIn(max = 280.dp)) {
+                                val quoted = msg["replyToText"] as? String
+                                if (!quoted.isNullOrBlank()) {
+                                    Text("↪ $quoted", color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                                    Spacer(Modifier.height(4.dp))
+                                }
+                                Text(msg["text"] as? String ?: "",
+                                    color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                                val reactions = msg["reactions"] as? Map<*, *>
+                                if (!reactions.isNullOrEmpty()) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(reactions.values.joinToString(" ") { it.toString() },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
                         }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
-                            DropdownMenuItem(text = { Text("Edit message") }, onClick = {
+                            DropdownMenuItem(text = { Text("Reply") }, onClick = {
+                                replyToId = msg["id"] as String
+                                replyToText = (msg["text"] as? String).orEmpty().take(120)
+                                selectedMessageId = null
+                            })
+                            DropdownMenuItem(text = { Text("React") }, onClick = {
+                                reactionMessageId = msg["id"] as String
+                                selectedMessageId = null
+                            })
+                            if (mine) DropdownMenuItem(text = { Text("Edit message") }, onClick = {
                                 editingMessageId = msg["id"] as String
                                 editMessageText = msg["text"] as? String ?: ""
                                 selectedMessageId = null
@@ -10661,6 +10688,16 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             })
                         }
                     }
+                }
+            }
+        }
+        if (replyToId != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Replying to: $replyToText", modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                IconButton(onClick = { replyToId = null; replyToText = "" }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel reply")
                 }
             }
         }
@@ -10677,6 +10714,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                         "uid" to currentUid, "text" to messageText,
                         "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                     )
+                    replyToId?.let { messageData["replyToId"] = it; messageData["replyToText"] = replyToText }
                     if (autoDeleteSeconds > 0L) {
                         messageData["expireAt"] = com.google.firebase.Timestamp(
                             java.util.Date(System.currentTimeMillis() + autoDeleteSeconds * 1000L)
@@ -10686,6 +10724,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     chatRef.collection("messages").add(messageData)
                         .addOnSuccessListener {
                             draft = ""; sending = false
+                            replyToId = null; replyToText = ""
                             chatRef.update(
                                 "lastMessage", messageText,
                                 "lastMessageAt", com.google.firebase.firestore.FieldValue.serverTimestamp(),
@@ -10697,6 +10736,37 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = RoyalBlue) }
         }
+    }
+
+    if (reactionMessageId != null) {
+        AlertDialog(
+            onDismissRequest = { reactionMessageId = null },
+            title = { Text("React to message") },
+            text = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf("👍", "❤️", "😂", "😮", "😢", "🙏").forEach { emoji ->
+                        TextButton(onClick = {
+                            val messageId = reactionMessageId ?: return@TextButton
+                            db.collection("chats").document(chatId).collection("messages").document(messageId)
+                                .update("reactions.$currentUid", emoji)
+                                .addOnFailureListener { error = it.localizedMessage ?: "Reaction failed." }
+                            reactionMessageId = null
+                        }) { Text(emoji, fontSize = 23.sp) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val messageId = reactionMessageId
+                    if (messageId != null) {
+                        db.collection("chats").document(chatId).collection("messages").document(messageId)
+                            .update("reactions.$currentUid", com.google.firebase.firestore.FieldValue.delete())
+                            .addOnFailureListener { error = it.localizedMessage ?: "Reaction removal failed." }
+                    }
+                    reactionMessageId = null
+                }) { Text("Remove reaction") }
+            }
+        )
     }
 
     if (editingMessageId != null) {
