@@ -10102,7 +10102,7 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Text(group["name"].toString(), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) { Text(group["name"].toString(), fontWeight = FontWeight.Bold); val memberCount = (group["memberIds"] as? List<*>)?.size ?: 0; Text("$memberCount ${if (memberCount == 1) "member" else "members"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (uid in (group["adminIds"] as? List<*> ?: emptyList<Any>())) {
                 TextButton(onClick = { inviteUsername = ""; showInviteDialog = true }) { Text("Invite") }
                 TextButton(onClick = { announcementDraft = announcement; showAnnouncementEditor = true }) { Text("Announcement") }
