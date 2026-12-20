@@ -871,6 +871,27 @@ service cloud.firestore {
     }
 
  
+    // User reports are private moderation submissions. Clients may submit a
+    // bounded report for another account but cannot read, edit or delete reports.
+    match /userReports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'reporterUid', 'targetUid', 'reason', 'details', 'status', 'createdAt'
+        ])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.targetUid != request.auth.uid
+        && request.resource.data.reason in [
+          'Spam', 'Harassment or bullying', 'Hate speech',
+          'Inappropriate content', 'Fake account', 'Other'
+        ]
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+
     // Live Arena financial records are server-managed only. Clients may read
     // their own wallet and public gift catalog; all balance/ledger mutations
     // must go through authenticated callable Functions.
