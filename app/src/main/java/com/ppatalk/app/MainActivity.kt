@@ -10769,15 +10769,14 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Text(
-                Column(Modifier.weight(1f).clickable { onOpenProfile() }) {
-                    Text(friendName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (friendTyping) "typing..." else if (friendOnline) "Online" else "Offline",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (friendTyping || friendOnline) Color(0xFF269B62) else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(Modifier.weight(1f).clickable { onOpenProfile() }) {
+                Text(friendName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    if (friendTyping) "typing..." else if (friendOnline) "Online" else "Offline",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (friendTyping || friendOnline) Color(0xFF269B62) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Box {
                 IconButton(onClick = { showChatSettings = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Chat settings")
