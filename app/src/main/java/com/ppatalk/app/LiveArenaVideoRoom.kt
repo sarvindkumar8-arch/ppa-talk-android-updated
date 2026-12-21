@@ -160,6 +160,34 @@ internal fun LiveArenaVideoRoom(
                             }
                     }
                 }
+                LaunchedEffect(roomId, isHost) {
+                    if (isHost) {
+                        while (true) {
+                            functions.getHttpsCallable("listLiveArenaModeration")
+                                .call(hashMapOf("roomId" to roomId))
+                                .addOnSuccessListener { result ->
+                                    val data = result.data as? Map<*, *>
+                                    val members = data?.get("members") as? List<*>
+                                    val muted = mutableSetOf<String>()
+                                    val blocked = mutableSetOf<String>()
+                                    members.orEmpty().forEach { item ->
+                                        val member = item as? Map<*, *> ?: return@forEach
+                                        val memberUid = member["uid"] as? String ?: return@forEach
+                                        when (member["status"] as? String) {
+                                            "muted" -> muted.add(memberUid)
+                                            "blocked" -> blocked.add(memberUid)
+                                        }
+                                    }
+                                    mutedViewerIds = muted
+                                    blockedViewerIds = blocked
+                                }
+                                .addOnFailureListener { error ->
+                                    chatError = error.localizedMessage ?: "Moderation status could not be refreshed."
+                                }
+                            delay(5000)
+                        }
+                    }
+                }
                 LaunchedEffect(roomId) {
                     while (true) {
                         functions.getHttpsCallable("listLiveArenaChatMessages")
