@@ -132,6 +132,55 @@ internal fun LiveArenaVideoRoom(
             ) {
                 val tracks by rememberTracks()
                 LaunchedEffect(roomId, isHost) {
+                    if (isHost) {
+                        Column(
+                            Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Live access settings", color = Color.White, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = roomVisibility == "public",
+                                    onClick = { roomVisibility = "public"; roomEntryFee = "0" },
+                                    label = { Text("Public") }
+                                )
+                                androidx.compose.material3.FilterChip(
+                                    selected = roomVisibility == "private",
+                                    onClick = { roomVisibility = "private"; if (roomEntryFee.toIntOrNull() ?: 0 < 1) roomEntryFee = "49" },
+                                    label = { Text("Private") }
+                                )
+                                if (roomVisibility == "private") {
+                                    OutlinedTextField(
+                                        value = roomEntryFee,
+                                        onValueChange = { roomEntryFee = it.filter(Char::isDigit).take(6) },
+                                        label = { Text("Coins") },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                }
+                            }
+                            Button(
+                                enabled = !settingsBusy && (roomVisibility == "public" || (roomEntryFee.toIntOrNull() ?: 0) in 1..100000),
+                                onClick = {
+                                    settingsBusy = true
+                                    settingsMessage = ""
+                                    val amount = if (roomVisibility == "public") 0 else roomEntryFee.toIntOrNull() ?: 0
+                                    functions.getHttpsCallable("updateLiveArenaRoomSettings")
+                                        .call(hashMapOf("roomId" to roomId, "visibility" to roomVisibility, "entryCoins" to amount))
+                                        .addOnSuccessListener {
+                                            settingsBusy = false
+                                            settingsMessage = "Settings updated. New entry fee applies to future viewers only."
+                                        }
+                                        .addOnFailureListener { error ->
+                                            settingsBusy = false
+                                            settingsMessage = error.localizedMessage ?: "Could not update Live settings."
+                                        }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (settingsBusy) "Updating…" else "Update Live access") }
+                            if (settingsMessage.isNotBlank()) Text(settingsMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (!isHost) {
                         functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
                             .addOnSuccessListener { result ->
@@ -158,6 +207,11 @@ internal fun LiveArenaVideoRoom(
                     }
                 }
                 Column(Modifier.fillMaxSize()) {
+                var roomVisibility by remember(roomId) { mutableStateOf("public") }
+                var roomEntryFee by remember(roomId) { mutableStateOf("49") }
+                var settingsBusy by remember(roomId) { mutableStateOf(false) }
+                var settingsMessage by remember(roomId) { mutableStateOf("") }
+
                     if (tracks.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
