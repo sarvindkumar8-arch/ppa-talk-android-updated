@@ -93,6 +93,8 @@ dependencies {
     implementation("com.google.firebase:firebase-functions")
     // 21.1.1 restores public HttpsCallableResult.data visibility (21.1.0 regression).
     implementation("com.google.firebase:firebase-functions:21.1.1")
+    // LiveKit realtime audio/video SDK for Live Arena streaming.
+    implementation("io.livekit:livekit-android:2.32.0")
     // Razorpay Standard Checkout; payment amounts/orders are always created and verified server-side.
     implementation("com.razorpay:checkout:1.6.41")
     implementation("com.google.firebase:firebase-messaging")
