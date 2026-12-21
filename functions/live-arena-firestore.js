@@ -433,13 +433,31 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (visibility === "public" && entryCoins !== 0) fail("invalid-argument", "Public Live rooms must be free.");
     if (visibility === "private" && entryCoins < 1) fail("invalid-argument", "Private Live rooms require at least 1 coin.");
     const ref = roomRef(roomId);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists || snap.get("status") !== "live") fail("not-found", "Live room is no longer active.");
-      if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the creator can change Live settings.");
-      tx.update(ref, { visibility, entryCoins, settingsUpdatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-    });
-    return { success: true, roomId, visibility, entryCoins };
+    const roomSnapshot = await ref.get();
+    if (!roomSnapshot.exists || roomSnapshot.get("status") !== "live") fail("not-found", "Live room is no longer active.");
+    if (roomSnapshot.get("hostUid") !== uid) fail("permission-denied", "Only the creator can change Live settings.");
+    await ref.update({ visibility, entryCoins, settingsUpdatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    let revokedFreeSessions = 0;
+    if (visibility === "private" && roomSnapshot.get("visibility") !== "private") {
+      const access = await db.collection("liveArenaRoomAccess").where("roomId", "==", roomId).get();
+      const freeActive = access.docs.filter((doc) => {
+        const d = doc.data();
+        return d.activeInRoom !== false && !(Number.isSafeInteger(d.paidCoins) && d.paidCoins > 0);
+      });
+      for (let offset = 0; offset < freeActive.length; offset += 400) {
+        const batch = db.batch();
+        freeActive.slice(offset, offset + 400).forEach((doc) => batch.update(doc.ref, {
+          activeInRoom: false, revokedReason: "room_became_private", leftAt: FieldValue.serverTimestamp()
+        }));
+        await batch.commit();
+      }
+      revokedFreeSessions = freeActive.length;
+      if (revokedFreeSessions) {
+        await ref.update({ viewerCount: FieldValue.increment(-Math.min(revokedFreeSessions, Number(roomSnapshot.get("viewerCount") || 0))),
+          updatedAt: FieldValue.serverTimestamp() });
+      }
+    }
+    return { success: true, roomId, visibility, entryCoins, revokedFreeSessions };
   });
 
   const getLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
@@ -576,14 +594,21 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const ref = roomRef(roomId);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists) fail("not-found", "Live room not found.");
-      if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the host can end this Live.");
-      if (snap.get("status") !== "live") fail("failed-precondition", "Live room is already ended.");
-      tx.update(ref, { status: "ended", endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-    });
-    return { roomId, status: "ended" };
+    const roomSnapshot = await ref.get();
+    if (!roomSnapshot.exists) fail("not-found", "Live room not found.");
+    if (roomSnapshot.get("hostUid") !== uid) fail("permission-denied", "Only the host can end this Live.");
+    if (roomSnapshot.get("status") !== "live") fail("failed-precondition", "Live room is already ended.");
+    await ref.update({ status: "ended", viewerCount: 0, endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    const access = await db.collection("liveArenaRoomAccess").where("roomId", "==", roomId).get();
+    const activeSessions = access.docs.filter((doc) => doc.get("activeInRoom") !== false);
+    for (let offset = 0; offset < activeSessions.length; offset += 400) {
+      const batch = db.batch();
+      activeSessions.slice(offset, offset + 400).forEach((doc) => batch.update(doc.ref, {
+        activeInRoom: false, revokedReason: "room_ended", leftAt: FieldValue.serverTimestamp()
+      }));
+      await batch.commit();
+    }
+    return { roomId, status: "ended", closedViewerSessions: activeSessions.length };
   });
 
 
