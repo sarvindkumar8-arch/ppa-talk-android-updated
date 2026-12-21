@@ -945,6 +945,69 @@ exports.createLiveKitToken = onCall({
 });
 
 
+// Mint a short-lived LiveKit token for an authorized PPA CONNECT Live Arena room.
+exports.createLiveArenaLiveKitToken = onCall({
+  region: REGION,
+  enforceAppCheck: true,
+  maxInstances: 20,
+  secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL]
+}, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in before joining Live Arena.");
+  await consumeRateLimit("live-arena-livekit-token", uid, 12, 60 * 1000);
+
+  const roomId = typeof request.data?.roomId === "string" ? request.data.roomId.trim() : "";
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) {
+    throw new HttpsError("invalid-argument", "A valid Live Arena room ID is required.");
+  }
+
+  const [profileSnapshot, roomSnapshot] = await Promise.all([
+    db.collection("liveArenaUsers").doc(uid).get(),
+    db.collection("liveArenaRooms").doc(roomId).get()
+  ]);
+  if (!profileSnapshot.exists || profileSnapshot.get("status") !== "active") {
+    throw new HttpsError("permission-denied", "An active Live ID is required.");
+  }
+  if (!roomSnapshot.exists || roomSnapshot.get("status") !== "live") {
+    throw new HttpsError("not-found", "This Live Arena room is no longer active.");
+  }
+
+  const roomData = roomSnapshot.data();
+  const isHost = roomData.hostUid === uid;
+  if (!isHost && roomData.visibility === "private") {
+    const access = await db.collection("liveArenaRoomAccess")
+      .where("roomId", "==", roomId)
+      .where("uid", "==", uid)
+      .limit(1).get();
+    if (access.empty) {
+      throw new HttpsError("permission-denied", "Pay the private Live entry fee before joining.");
+    }
+  }
+
+  const apiKey = LIVEKIT_API_KEY.value();
+  const apiSecret = LIVEKIT_API_SECRET.value();
+  const serverUrl = LIVEKIT_URL.value();
+  if (!apiKey || !apiSecret || !serverUrl || !/^wss:\/\//.test(serverUrl)) {
+    throw new HttpsError("failed-precondition", "LiveKit server configuration is incomplete.");
+  }
+
+  const liveKitRoomName = "live_arena_" + roomId;
+  const token = new AccessToken(apiKey, apiSecret, {
+    identity: uid,
+    ttl: "10m",
+    name: isHost ? String(roomData.hostName || "Live Creator").slice(0, 80) : "Live Viewer"
+  });
+  token.addGrant({
+    roomJoin: true,
+    room: liveKitRoomName,
+    canPublish: isHost,
+    canSubscribe: true,
+    canPublishData: isHost
+  });
+  const jwt = await token.toJwt();
+  return { serverUrl, token: jwt, roomName: liveKitRoomName, identity: uid, role: isHost ? "host" : "viewer" };
+});
+
 // Authorize and mint a short-lived URL for media attached to a Firestore post or story.
 // This endpoint intentionally accepts a Firestore document ID and verifies the stored
 // object path; clients cannot request arbitrary objects from another user's folder.
