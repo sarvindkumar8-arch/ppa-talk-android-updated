@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
+const { isLiveArenaViewerSessionActive, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
 
 test("Live Arena profile accepts self-declared ages without an 18+ onboarding gate", () => {
   assert.equal(isValidLiveArenaProfileAge(1), true);
@@ -57,4 +57,11 @@ test("Live Arena chat filter includes additional language coverage", () => {
   assert.equal(isLiveChatTextAllowed("mierda"), false);
   assert.equal(isLiveChatTextAllowed("joder"), false);
   assert.equal(isLiveChatTextAllowed("Great stream"), true);
+});
+
+test("Live Arena viewer session tracking makes leave idempotent and allows reconnect without losing paid access", () => {
+  assert.equal(isLiveArenaViewerSessionActive({ paidCoins: 50 }), true);
+  assert.equal(isLiveArenaViewerSessionActive({ paidCoins: 50, activeInRoom: true }), true);
+  assert.equal(isLiveArenaViewerSessionActive({ paidCoins: 50, activeInRoom: false }), false);
+  assert.equal(isLiveArenaViewerSessionActive({ paidCoins: 0, activeInRoom: false }), false);
 });
