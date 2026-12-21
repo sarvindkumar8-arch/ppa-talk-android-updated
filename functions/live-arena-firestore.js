@@ -330,6 +330,11 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
               ...(progressCoins >= target ? { "activeTask.completedAt": FieldValue.serverTimestamp() } : {}),
               updatedAt: FieldValue.serverTimestamp()
             });
+            if (progressCoins >= target) {
+              const historyRef = liveRoomRef.collection("taskHistory").doc(task.taskId || giftTxRef.id);
+              tx.set(historyRef, { ...task, progressCoins, status: "completed",
+                completedAt: FieldValue.serverTimestamp(), completedByGiftTransactionId: giftTxRef.id });
+            }
           }
         }
       }
