@@ -136,7 +136,20 @@ internal fun LiveArenaVideoRoom(
             ) {
                 val tracks by rememberTracks()
                 LaunchedEffect(roomId, isHost) {
-                    if (!isHost) {
+                    if (isHost) {
+                        functions.getHttpsCallable("getLiveArenaRoomSettings")
+                            .call(hashMapOf("roomId" to roomId))
+                            .addOnSuccessListener { result ->
+                                val data = result.data as? Map<*, *>
+                                val visibility = data?.get("visibility") as? String
+                                val entryCoins = (data?.get("entryCoins") as? Number)?.toInt()
+                                if (visibility == "public" || visibility == "private") roomVisibility = visibility
+                                if (entryCoins != null && entryCoins >= 0) roomEntryFee = entryCoins.toString()
+                            }
+                            .addOnFailureListener { error ->
+                                settingsMessage = error.localizedMessage ?: "Could not load current Live settings."
+                            }
+                    } else {
                         functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
