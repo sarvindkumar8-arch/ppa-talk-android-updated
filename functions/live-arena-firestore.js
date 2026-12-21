@@ -372,11 +372,98 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   });
 
 
+  const normalizeLiveChatText = (value) => String(value || "")
+    .normalize("NFKD").toLocaleLowerCase("en")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[0134578@$]/g, (c) => ({ "0":"o", "1":"i", "3":"e", "4":"a", "5":"s", "7":"t", "8":"b", "@":"a", "$":"s" }[c] || c))
+    .replace(/[^a-z]/g, "");
+  const LIVE_CHAT_BLOCKED_WORDS = ["fuck", "shit", "bitch", "asshole", "motherfucker"];
+  const isLiveChatTextAllowed = (value) => {
+    const normalized = normalizeLiveChatText(value);
+    return !LIVE_CHAT_BLOCKED_WORDS.some((word) => normalized.includes(word));
+  };
+
+  const sendLiveArenaChatMessage = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-chat", uid, 30, 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    const text = typeof (request.data && request.data.text) === "string" ? request.data.text.trim() : "";
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    if (!text || text.length > 500) fail("invalid-argument", "Chat message must be 1 to 500 characters.");
+    if (!isLiveChatTextAllowed(text)) fail("failed-precondition", "Please keep the Live chat respectful. This message was not sent.");
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "This Live has ended.");
+    if (room.get("hostUid") !== uid) {
+      const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
+      if (!access.exists) fail("permission-denied", "Join this Live before chatting.");
+    }
+    const moderation = await db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(uid).get();
+    if (moderation.exists && ["muted", "removed", "blocked"].includes(moderation.get("status"))) {
+      fail("permission-denied", moderation.get("status") === "muted" ? "You are muted in this Live." : "You can no longer chat in this Live.");
+    }
+    const profile = await liveUserRef(uid).get();
+    const messageRef = roomRef(roomId).collection("chatMessages").doc();
+    await messageRef.create({ uid, displayName: String(profile.get("name") || "Viewer").slice(0, 60),
+      text, createdAt: FieldValue.serverTimestamp(), status: "visible" });
+    return { sent: true, messageId: messageRef.id };
+  });
+
+  const listLiveArenaChatMessages = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const room = await roomRef(roomId).get();
+    if (!room.exists) fail("not-found", "Live room not found.");
+    const access = room.get("hostUid") === uid ? null :
+      await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
+    if (room.get("hostUid") !== uid && !access.exists) fail("permission-denied", "Join this Live before viewing chat.");
+    const snap = await roomRef(roomId).collection("chatMessages").orderBy("createdAt", "desc").limit(100).get();
+    return { messages: snap.docs.reverse().map((doc) => ({ messageId: doc.id, ...doc.data(),
+      createdAt: doc.get("createdAt") && doc.get("createdAt").toMillis ? doc.get("createdAt").toMillis() : null })) };
+  });
+
+  const moderateLiveArenaViewer = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    const targetUid = request.data && request.data.targetUid;
+    const action = request.data && request.data.action;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof targetUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(targetUid) ||
+        !["mute", "unmute", "remove", "block", "unblock"].includes(action)) fail("invalid-argument", "Invalid moderation request.");
+    const ref = roomRef(roomId);
+    const room = await ref.get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the creator can moderate viewers in this Live.");
+    if (targetUid === uid) fail("invalid-argument", "You cannot moderate yourself.");
+    const memberRef = db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(targetUid);
+    const status = action === "mute" ? "muted" : action === "remove" ? "removed" :
+      action === "block" ? "blocked" : action === "unblock" ? "unblocked" : "active";
+    await memberRef.set({ uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    if (["remove", "block"].includes(action)) {
+      const accessRef = db.collection("liveArenaRoomAccess").doc(requestId(targetUid, roomId));
+      await db.runTransaction(async (tx) => {
+        const roomSnap = await tx.get(ref);
+        const accessSnap = await tx.get(accessRef);
+        if (roomSnap.exists && roomSnap.get("status") === "live" && accessSnap.exists) {
+          tx.update(ref, { viewerCount: Math.max(0, Number(roomSnap.get("viewerCount") || 0) - 1),
+            updatedAt: FieldValue.serverTimestamp() });
+        }
+      });
+    }
+    return { success: true, action, targetUid };
+  });
+
+
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, requestCreatorRedeem };
+    startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, requestCreatorRedeem };
 };
 
+module.exports.normalizeLiveChatText = normalizeLiveChatText;
+module.exports.isLiveChatTextAllowed = isLiveChatTextAllowed;
 module.exports.isValidLiveArenaProfileAge = isValidLiveArenaProfileAge;
 module.exports.calculateGiftEconomics = calculateGiftEconomics;
 module.exports.calculateWinner = calculateWinner;
