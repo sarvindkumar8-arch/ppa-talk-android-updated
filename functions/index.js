@@ -984,16 +984,18 @@ exports.createLiveArenaLiveKitToken = onCall({
       .where("roomId", "==", roomId)
       .where("uid", "==", uid)
       .limit(1).get();
+    const activeAccess = access.docs.filter((doc) => doc.get("activeInRoom") !== false);
+    if (activeAccess.length === 0) {
+      throw new HttpsError("permission-denied", "Join or rejoin this Live before connecting.");
+    }
     if (roomData.visibility === "private") {
-      const paidAccess = access.docs.some((doc) => {
+      const paidAccess = activeAccess.some((doc) => {
         const paidCoins = doc.get("paidCoins");
         return Number.isSafeInteger(paidCoins) && paidCoins > 0;
       });
       if (!paidAccess) {
         throw new HttpsError("permission-denied", "Pay the private Live entry fee before joining.");
       }
-    } else if (access.empty) {
-      throw new HttpsError("permission-denied", "Join this Live before connecting.");
     }
   }
 
