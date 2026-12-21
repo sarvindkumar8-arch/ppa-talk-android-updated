@@ -12,7 +12,7 @@ const normalizeLiveChatText = (value) => String(value || "")
   .normalize("NFKD").toLocaleLowerCase("en")
   .replace(/[\u0300-\u036f]/g, "")
   .replace(/[0134578@$]/g, (c) => ({ "0":"o", "1":"i", "3":"e", "4":"u", "5":"s", "7":"t", "8":"b", "@":"a", "$":"s" }[c] || c))
-  .replace(/[^\p{L}]/gu, "");
+  .replace(/[^\p{L}\p{M}]/gu, "");
 const LIVE_CHAT_BLOCKED_WORDS = ["fuck", "shit", "bitch", "asshole", "motherfucker", "भोसड़ी", "भोसड़ीके", "चूतिया", "मादरचोद", "बहनचोद", "गांड", "हरामी", "mierda", "puta", "puto", "cono", "joder", "merde", "connard", "scheisse", "arschloch"];
 const isLiveChatTextAllowed = (value) => {
   const normalized = normalizeLiveChatText(value);
@@ -517,7 +517,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     .normalize("NFKD").toLocaleLowerCase("en")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[0134578@$]/g, (c) => ({ "0":"o", "1":"i", "3":"e", "4":"u", "5":"s", "7":"t", "8":"b", "@":"a", "$":"s" }[c] || c))
-    .replace(/[^\p{L}]/gu, "");
+    .replace(/[^\p{L}\p{M}]/gu, "");
   const LIVE_CHAT_BLOCKED_WORDS = ["fuck", "shit", "bitch", "asshole", "motherfucker", "भोसड़ी", "भोसड़ीके", "चूतिया", "मादरचोद", "बहनचोद", "गांड", "हरामी", "mierda", "puta", "puto", " coño ", "joder", "merde", "connard", "scheisse", "arschloch"];
   const isLiveChatTextAllowed = (value) => {
     const normalized = normalizeLiveChatText(value);
