@@ -425,8 +425,11 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       if (room.hostUid === uid) return { joined: true, roomId, charged: 0, role: "host" };
       const moderationRef = db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(uid);
       const moderationSnap = await tx.get(moderationRef);
-      if (moderationSnap.exists && moderationSnap.get("status") === "blocked") {
-        fail("permission-denied", "You are blocked from this Live by the creator.");
+      const moderationStatus = moderationSnap.exists ? moderationSnap.get("status") : "active";
+      if (["blocked", "removed"].includes(moderationStatus)) {
+        fail("permission-denied", moderationStatus === "blocked"
+          ? "You are blocked from this Live by the creator."
+          : "You were removed from this Live by the creator.");
       }
       const accessSnap = await tx.get(accessRef);
       if (accessSnap.exists) {
@@ -560,6 +563,13 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const access = room.get("hostUid") === uid ? null :
       await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
     if (room.get("hostUid") !== uid && !access.exists) fail("permission-denied", "Join this Live before viewing chat.");
+    if (room.get("hostUid") !== uid) {
+      const moderation = await db.collection("liveArenaRoomModeration").doc(roomId)
+        .collection("members").doc(uid).get();
+      if (moderation.exists && ["removed", "blocked"].includes(moderation.get("status"))) {
+        fail("permission-denied", "You can no longer view this Live chat.");
+      }
+    }
     const snap = await roomRef(roomId).collection("chatMessages").orderBy("createdAt", "desc").limit(100).get();
     return { messages: snap.docs.reverse().map((doc) => ({ messageId: doc.id, ...doc.data(),
       createdAt: doc.get("createdAt") && doc.get("createdAt").toMillis ? doc.get("createdAt").toMillis() : null })) };
