@@ -19,6 +19,11 @@ const isLiveChatTextAllowed = (value) => {
   return !LIVE_CHAT_BLOCKED_WORDS.some((word) => normalized.includes(word));
 };
 const CREATOR_SHARE_BPS = 7000; // All eligible Live Arena earnings: 70% creator, 30% platform.
+function isLiveArenaViewerSessionActive(accessData) {
+  // Older access records predate activeInRoom and represent an active session.
+  return !accessData || accessData.activeInRoom !== false;
+}
+
 function isValidLiveArenaProfileAge(age) {
   return Number.isSafeInteger(age) && age >= 1 && age <= 120;
 }
@@ -494,7 +499,13 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         if (room.visibility === "private" && !(Number.isSafeInteger(previousAccess.paidCoins) && previousAccess.paidCoins > 0)) {
           fail("permission-denied", "This room is now Private. A paid session entry is required.");
         }
-        return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: true };
+        if (!isLiveArenaViewerSessionActive(previousAccess)) {
+          if (Number(room.viewerCount || 0) >= Number(room.maxViewers || 500)) fail("resource-exhausted", "This Live room is full.");
+          tx.update(accessRef, { activeInRoom: true, rejoinedAt: FieldValue.serverTimestamp() });
+          tx.update(ref, { viewerCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+          return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: true, rejoined: true };
+        }
+        return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: Number(previousAccess.paidCoins || 0) > 0, alreadyJoined: true };
       }
       if (Number(room.viewerCount || 0) >= Number(room.maxViewers || 500)) fail("resource-exhausted", "This Live room is full.");
       if (room.visibility === "private") {
@@ -550,7 +561,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       if (roomSnap.get("status") !== "live") return { roomId, left: true, alreadyEnded: true };
       const accessSnap = await tx.get(accessRef);
       if (!accessSnap.exists) return { roomId, left: true, alreadyLeft: true };
+      const accessData = accessSnap.data();
+      if (!isLiveArenaViewerSessionActive(accessData)) return { roomId, left: true, alreadyLeft: true };
       const viewerCount = Number.isSafeInteger(roomSnap.get("viewerCount")) ? roomSnap.get("viewerCount") : 0;
+      tx.update(accessRef, { activeInRoom: false, leftAt: FieldValue.serverTimestamp() });
       tx.update(ref, { viewerCount: Math.max(0, viewerCount - 1), updatedAt: FieldValue.serverTimestamp() });
       return { roomId, left: true };
     });
@@ -675,6 +689,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         tx.set(memberRef, { uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         if (roomSnap.exists && roomSnap.get("status") === "live" && accessSnap.exists &&
             !["removed", "blocked"].includes(previousStatus)) {
+          tx.update(accessRef, { activeInRoom: false, leftAt: FieldValue.serverTimestamp() });
           tx.update(ref, { viewerCount: Math.max(0, Number(roomSnap.get("viewerCount") || 0) - 1),
             updatedAt: FieldValue.serverTimestamp() });
         }
@@ -703,6 +718,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, endLiveArenaTask, requestCreatorRedeem };
 };
 
+module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
 module.exports.normalizeLiveChatText = normalizeLiveChatText;
 module.exports.isLiveChatTextAllowed = isLiveChatTextAllowed;
 module.exports.isValidLiveArenaProfileAge = isValidLiveArenaProfileAge;
