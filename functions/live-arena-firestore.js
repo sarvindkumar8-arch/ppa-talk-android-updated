@@ -402,7 +402,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!snap.exists || snap.get("status") !== "live") fail("not-found", "Live room is not active.");
     if (snap.get("hostUid") !== uid) {
       const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
-      if (!access.exists) fail("permission-denied", "Join this Live to view its task.");
+      if (!access.exists || access.get("activeInRoom") === false) fail("permission-denied", "Join or rejoin this Live to view its task.");
     }
     const task = snap.get("activeTask") || null;
     return { task };
@@ -651,6 +651,14 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!roomSnapshot.exists) fail("not-found", "Live room not found.");
     if (roomSnapshot.get("hostUid") !== uid) fail("permission-denied", "Only the host can end this Live.");
     if (roomSnapshot.get("status") !== "live") fail("failed-precondition", "Live room is already ended.");
+    const finalTask = roomSnapshot.get("activeTask");
+    if (finalTask && ["active", "completed"].includes(finalTask.status)) {
+      const historyRef = ref.collection("taskHistory").doc(finalTask.taskId || db.collection("liveArenaTaskIds").doc().id);
+      await historyRef.set({ ...finalTask,
+        status: finalTask.status === "active" ? "ended" : "completed",
+        ...(finalTask.status === "active" ? { endedAt: FieldValue.serverTimestamp(), endedReason: "live_ended" } : {})
+      }, { merge: true });
+    }
     await ref.update({ status: "ended", viewerCount: 0, endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     const access = await db.collection("liveArenaRoomAccess").where("roomId", "==", roomId).get();
     const activeSessions = access.docs.filter((doc) => doc.get("activeInRoom") !== false);
