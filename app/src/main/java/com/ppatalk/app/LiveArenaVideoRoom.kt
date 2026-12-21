@@ -155,11 +155,11 @@ internal fun LiveArenaVideoRoom(
                                     }
                                     if (isHost && senderUid.isNotBlank()) {
                                         TextButton(onClick = {
-                                            functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to title, "targetUid" to senderUid, "action" to "mute"))
+                                            functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to roomId, "targetUid" to senderUid, "action" to "mute"))
                                                 .addOnFailureListener { chatError = it.localizedMessage ?: "Could not mute viewer." }
                                         }) { Text("Mute") }
                                         TextButton(onClick = {
-                                            functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to title, "targetUid" to senderUid, "action" to "remove"))
+                                            functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to roomId, "targetUid" to senderUid, "action" to "remove"))
                                                 .addOnFailureListener { chatError = it.localizedMessage ?: "Could not remove viewer." }
                                         }) { Text("Remove") }
                                     }
@@ -176,7 +176,7 @@ internal fun LiveArenaVideoRoom(
                                 if (outgoing.isNotEmpty()) {
                                     chatBusy = true
                                     functions.getHttpsCallable("sendLiveArenaChatMessage")
-                                        .call(hashMapOf("roomId" to title, "text" to outgoing))
+                                        .call(hashMapOf("roomId" to roomId, "text" to outgoing))
                                         .addOnSuccessListener { chatText = ""; chatError = ""; chatBusy = false }
                                         .addOnFailureListener { chatError = it.localizedMessage ?: "Message was not sent."; chatBusy = false }
                                 }
