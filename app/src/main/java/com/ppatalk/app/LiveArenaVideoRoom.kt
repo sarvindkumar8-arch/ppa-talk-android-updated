@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -100,7 +101,7 @@ internal fun LiveArenaVideoRoom(
                 connect = true,
                 onError = { _, error -> android.util.Log.e("LiveArena", "LiveKit room error", error) }
             ) {
-                val tracks = rememberTracks()
+                val tracks by rememberTracks()
                 if (tracks.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -120,7 +121,7 @@ internal fun LiveArenaVideoRoom(
                         items(tracks) { track ->
                             VideoTrackView(
                                 trackReference = track,
-                                modifier = Modifier.fillMaxWidth().weight(1f)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp)
                             )
                         }
                     }
