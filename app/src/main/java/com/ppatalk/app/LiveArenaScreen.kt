@@ -172,6 +172,10 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                     busy = true
                     functions.getHttpsCallable("endLiveArenaRoom").call(hashMapOf("roomId" to roomId))
                         .addOnCompleteListener { clearLiveRoom() }
+                } else if (roomId != null) {
+                    busy = true
+                    functions.getHttpsCallable("leaveLiveArenaRoom").call(hashMapOf("roomId" to roomId))
+                        .addOnCompleteListener { clearLiveRoom() }
                 } else {
                     clearLiveRoom()
                 }
