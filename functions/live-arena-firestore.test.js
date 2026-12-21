@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics } = require("./live-arena-firestore");
+const { isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
 
 test("Live Arena profile accepts self-declared ages without an 18+ onboarding gate", () => {
   assert.equal(isValidLiveArenaProfileAge(1), true);
@@ -38,4 +38,11 @@ test("private live entry uses integer-safe remainder for odd amounts", () => {
 test("private live entry rejects zero and oversized fees", () => {
   assert.throws(() => calculateLiveEntryEconomics(0));
   assert.throws(() => calculateLiveEntryEconomics(100001));
+});
+
+test("Live Arena chat filter normalizes spacing and common leetspeak", () => {
+  assert.equal(normalizeLiveChatText("f.u.c.k"), "fuck");
+  assert.equal(isLiveChatTextAllowed("f u c k"), false);
+  assert.equal(isLiveChatTextAllowed("f4ck"), false);
+  assert.equal(isLiveChatTextAllowed("Nice live!"), true);
 });
