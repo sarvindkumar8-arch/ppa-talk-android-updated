@@ -4,10 +4,8 @@ const { createHash } = require("node:crypto");
 
 const MAX_BALANCE = Number.MAX_SAFE_INTEGER;
 const CREATOR_SHARE_BPS = 7000; // All eligible Live Arena earnings: 70% creator, 30% platform.
-const MIN_LIVE_ARENA_AGE = 18;
-
-function isLiveArenaAdult(age) {
-  return Number.isSafeInteger(age) && age >= MIN_LIVE_ARENA_AGE && age <= 120;
+function isValidLiveArenaProfileAge(age) {
+  return Number.isSafeInteger(age) && age >= 1 && age <= 120;
 }
 
 function safePositiveInt(value, label, max = 999999) {
@@ -62,7 +60,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const gender = data.gender;
     const profilePhotoUrl = typeof data.profilePhotoUrl === "string" ? data.profilePhotoUrl.trim() : "";
     if (name.length < 2 || name.length > 60) fail("invalid-argument", "Name must be 2 to 60 characters.");
-    if (!isLiveArenaAdult(age)) fail("permission-denied", "Live Arena registration is available only to users aged 18 or above.");
+    if (!isValidLiveArenaProfileAge(age)) fail("invalid-argument", "Enter a valid profile age.");
     if (!["male", "female", "other"].includes(gender)) fail("invalid-argument", "Choose a valid gender.");
     if (!/^https:\/\//i.test(profilePhotoUrl) || profilePhotoUrl.length > 4096) fail("invalid-argument", "Upload a profile photo first.");
     const ref = liveUserRef(uid);
@@ -359,7 +357,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, endLiveArenaRoom, requestCreatorRedeem };
 };
 
-module.exports.isLiveArenaAdult = isLiveArenaAdult;
+module.exports.isValidLiveArenaProfileAge = isValidLiveArenaProfileAge;
 module.exports.calculateGiftEconomics = calculateGiftEconomics;
 module.exports.calculateWinner = calculateWinner;
 module.exports.calculateLiveEntryEconomics = (coins) => {
