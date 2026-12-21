@@ -420,7 +420,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { roomId: ref.id, status: "live", visibility, entryCoins };
   });
 
-  const updateLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+  const updateLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
     await consumeRateLimit("live-arena-update-settings", uid, 20, 60 * 60 * 1000);
@@ -457,7 +457,30 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
           updatedAt: FieldValue.serverTimestamp() });
       }
     }
-    return { success: true, roomId, visibility, entryCoins, revokedFreeSessions };
+    let liveKitDisconnected = 0;
+    let liveKitDisconnectFailures = 0;
+    if (visibility === "private" && roomSnapshot.get("visibility") !== "private" && revokedFreeSessions) {
+      const apiKey = LIVEKIT_API_KEY.value();
+      const apiSecret = LIVEKIT_API_SECRET.value();
+      const serverUrl = LIVEKIT_URL.value();
+      if (apiKey && apiSecret && serverUrl && serverUrl.startsWith("wss://")) {
+        const roomService = new RoomServiceClient("https://" + serverUrl.slice("wss://".length), apiKey, apiSecret);
+        for (let offset = 0; offset < freeActive.length; offset += 25) {
+          const results = await Promise.allSettled(freeActive.slice(offset, offset + 25).map(async (doc) => {
+            const viewerUid = doc.get("uid");
+            if (typeof viewerUid !== "string" || !viewerUid) throw new Error("Missing viewer identity");
+            await roomService.removeParticipant("live_arena_" + roomId, viewerUid);
+          }));
+          results.forEach((result) => {
+            if (result.status === "fulfilled") liveKitDisconnected += 1;
+            else liveKitDisconnectFailures += 1;
+          });
+        }
+      } else {
+        liveKitDisconnectFailures = revokedFreeSessions;
+      }
+    }
+    return { success: true, roomId, visibility, entryCoins, revokedFreeSessions, liveKitDisconnected, liveKitDisconnectFailures };
   });
 
   const getLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
@@ -588,7 +611,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
-  const endLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+  const endLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
@@ -608,7 +631,28 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       }));
       await batch.commit();
     }
-    return { roomId, status: "ended", closedViewerSessions: activeSessions.length };
+    let liveKitDisconnected = 0;
+    let liveKitDisconnectFailures = 0;
+    const apiKey = LIVEKIT_API_KEY.value();
+    const apiSecret = LIVEKIT_API_SECRET.value();
+    const serverUrl = LIVEKIT_URL.value();
+    if (activeSessions.length && apiKey && apiSecret && serverUrl && serverUrl.startsWith("wss://")) {
+      const roomService = new RoomServiceClient("https://" + serverUrl.slice("wss://".length), apiKey, apiSecret);
+      for (let offset = 0; offset < activeSessions.length; offset += 25) {
+        const results = await Promise.allSettled(activeSessions.slice(offset, offset + 25).map(async (doc) => {
+          const viewerUid = doc.get("uid");
+          if (typeof viewerUid !== "string" || !viewerUid || viewerUid === uid) throw new Error("Invalid viewer identity");
+          await roomService.removeParticipant("live_arena_" + roomId, viewerUid);
+        }));
+        results.forEach((result) => {
+          if (result.status === "fulfilled") liveKitDisconnected += 1;
+          else liveKitDisconnectFailures += 1;
+        });
+      }
+    } else {
+      liveKitDisconnectFailures = activeSessions.length;
+    }
+    return { roomId, status: "ended", closedViewerSessions: activeSessions.length, liveKitDisconnected, liveKitDisconnectFailures };
   });
 
 
