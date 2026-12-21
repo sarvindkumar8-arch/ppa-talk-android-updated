@@ -1665,4 +1665,3 @@ exports.issueOwnAccountSessionToken = onCall(
 Object.assign(exports, require("./live-arena-firestore")({
   onCall, HttpsError, db, FieldValue, consumeRateLimit, REGION
 }));
-\n\n// Export the Live Arena callable backend from the existing Firebase Functions entry point.\nconst createLiveArenaFunctions = require("./live-arena-firestore");\nconst liveArenaFunctions = createLiveArenaFunctions({\n  onCall, HttpsError, db, FieldValue, consumeRateLimit, REGION\n});\nObject.assign(exports, liveArenaFunctions);\n
