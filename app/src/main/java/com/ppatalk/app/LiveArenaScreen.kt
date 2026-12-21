@@ -60,6 +60,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var battleId by remember { mutableStateOf("") }
     var battleStatus by remember { mutableStateOf("none") }
     var battleBusy by remember { mutableStateOf(false) }
+    var battleInvitations by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var battleInvitationsLoading by remember { mutableStateOf(false) }
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftsLoading by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
@@ -151,6 +153,21 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
+    fun refreshBattleInvitations() {
+        if (registered != true) return
+        battleInvitationsLoading = true
+        functions.getHttpsCallable("listLiveArenaBattles").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                battleInvitations = (data?.get("battles") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                battleInvitationsLoading = false
+            }
+            .addOnFailureListener { error ->
+                battleInvitationsLoading = false
+                giftMessage = error.localizedMessage ?: "Battle invitations could not be loaded."
+            }
+    }
+
     fun clearLiveRoom() {
         activeRoomId = null
         activeServerUrl = ""
@@ -184,7 +201,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(section, registered) { if (section == "Wallet" && registered == true) refreshWallet() }
-    LaunchedEffect(section, registered) { if (section == "Battle" && registered == true) refreshGiftCatalog() }
+    LaunchedEffect(section, registered) {
+        if (section == "Battle" && registered == true) {
+            refreshGiftCatalog()
+            refreshBattleInvitations()
+        }
+    }
 
     if (activeRoomId != null && activeToken.isNotBlank()) {
         LiveArenaVideoRoom(
@@ -361,6 +383,80 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         EmptyLiveCard(Icons.Default.EmojiEvents, "Live Battle & Debate", "Invite another registered Live creator by Live ID. Gifts sent during an active battle add to the recipient's score.")
                         Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Battle invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { refreshBattleInvitations() }, enabled = !battleInvitationsLoading) {
+                                        Icon(Icons.Default.Refresh, "Refresh battle invitations")
+                                    }
+                                }
+                                if (battleInvitationsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                val incomingInvites = battleInvitations.filter {
+                                    it["hostBUid"] == uid && it["status"] == "pending"
+                                }
+                                val otherBattles = battleInvitations.filter {
+                                    it["status"] != "pending" || it["hostBUid"] != uid
+                                }
+                                if (incomingInvites.isEmpty()) {
+                                    Text("No incoming battle invitations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                incomingInvites.forEach { invite ->
+                                    val inviteId = invite["battleId"] as? String ?: ""
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(invite["topic"] as? String ?: "Battle invitation", fontWeight = FontWeight.SemiBold)
+                                        Text("From: " + (invite["hostAUid"] as? String ?: "PPA CONNECT creator"), style = MaterialTheme.typography.bodySmall)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(enabled = !battleBusy && inviteId.isNotBlank(), onClick = {
+                                                battleBusy = true
+                                                functions.getHttpsCallable("respondToLiveArenaBattle")
+                                                    .call(hashMapOf("battleId" to inviteId, "response" to "accept"))
+                                                    .addOnSuccessListener {
+                                                        battleId = inviteId
+                                                        battleOpponentUid = invite["hostAUid"] as? String ?: ""
+                                                        battleTopic = invite["topic"] as? String ?: ""
+                                                        battleStatus = "accepted"
+                                                        battleBusy = false
+                                                        giftMessage = "Invitation accepted. You and the creator can now start the battle."
+                                                        refreshBattleInvitations()
+                                                    }
+                                                    .addOnFailureListener { error ->
+                                                        battleBusy = false
+                                                        giftMessage = error.localizedMessage ?: "Could not accept invitation."
+                                                    }
+                                            }) { Text("Accept") }
+                                            OutlinedButton(enabled = !battleBusy && inviteId.isNotBlank(), onClick = {
+                                                battleBusy = true
+                                                functions.getHttpsCallable("respondToLiveArenaBattle")
+                                                    .call(hashMapOf("battleId" to inviteId, "response" to "reject"))
+                                                    .addOnSuccessListener {
+                                                        battleBusy = false
+                                                        giftMessage = "Battle invitation rejected."
+                                                        refreshBattleInvitations()
+                                                    }
+                                                    .addOnFailureListener { error ->
+                                                        battleBusy = false
+                                                        giftMessage = error.localizedMessage ?: "Could not reject invitation."
+                                                    }
+                                            }) { Text("Reject") }
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                }
+                                if (otherBattles.isNotEmpty()) {
+                                    Text("Your recent battles", fontWeight = FontWeight.SemiBold)
+                                    otherBattles.take(5).forEach { battle ->
+                                        Text(
+                                            (battle["topic"] as? String ?: "Battle") + " · " +
+                                                (battle["status"] as? String ?: "unknown") + " · " +
+                                                ((battle["scoreA"] as? Number)?.toInt() ?: 0) + " - " +
+                                                ((battle["scoreB"] as? Number)?.toInt() ?: 0),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Create a 1v1 battle", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 OutlinedTextField(
@@ -405,7 +501,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                         }
                                     ) { Text("Create invite") }
                                     Button(
-                                        enabled = !battleBusy && battleId.isNotBlank() && battleStatus == "pending",
+                                        enabled = !battleBusy && battleId.isNotBlank() && battleStatus == "accepted",
                                         onClick = {
                                             battleBusy = true
                                             functions.getHttpsCallable("startLiveArenaBattle")
