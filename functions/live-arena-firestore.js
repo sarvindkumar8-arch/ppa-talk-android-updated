@@ -249,6 +249,23 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         if (!Number.isSafeInteger(score + economics.coins)) fail("resource-exhausted", "Battle score limit reached.");
         tx.update(battleRef, { [scoreField]: score + economics.coins, updatedAt: FieldValue.serverTimestamp() });
       }
+      if (liveRoomRef) {
+        const room = liveRoomSnap.data();
+        const task = room.activeTask;
+        if (task && task.status === "active") {
+          const target = Number.isSafeInteger(task.targetCoins) && task.targetCoins > 0 ? task.targetCoins : 0;
+          const current = Number.isSafeInteger(task.progressCoins) && task.progressCoins >= 0 ? task.progressCoins : 0;
+          if (target > 0) {
+            const progressCoins = Math.min(target, current + economics.coins);
+            tx.update(liveRoomRef, {
+              "activeTask.progressCoins": progressCoins,
+              "activeTask.status": progressCoins >= target ? "completed" : "active",
+              ...(progressCoins >= target ? { "activeTask.completedAt": FieldValue.serverTimestamp() } : {}),
+              updatedAt: FieldValue.serverTimestamp()
+            });
+          }
+        }
+      }
       return { duplicate: false, giftTransactionId: giftTxRef.id, coinsSpent: economics.coins,
         diamondsEarned: economics.diamonds, coinsLeft: coinsAfter };
     });
