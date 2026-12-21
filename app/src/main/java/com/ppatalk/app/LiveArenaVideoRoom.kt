@@ -146,7 +146,7 @@ internal fun LiveArenaVideoRoom(
                                 )
                                 androidx.compose.material3.FilterChip(
                                     selected = roomVisibility == "private",
-                                    onClick = { roomVisibility = "private"; if (roomEntryFee.toIntOrNull() ?: 0 < 1) roomEntryFee = "49" },
+                                    onClick = { roomVisibility = "private"; if ((roomEntryFee.toIntOrNull() ?: 0) < 1) roomEntryFee = "49" },
                                     label = { Text("Private") }
                                 )
                                 if (roomVisibility == "private") {
