@@ -11,15 +11,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +32,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +51,7 @@ internal fun LiveArenaVideoRoom(
     token: String,
     isHost: Boolean,
     title: String,
+    roomId: String,
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -56,6 +64,11 @@ internal fun LiveArenaVideoRoom(
         )
     }
     var permissionDenied by remember { mutableStateOf(false) }
+    val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
+    var chatMessages by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var chatText by remember { mutableStateOf("") }
+    var chatBusy by remember { mutableStateOf(false) }
+    var chatError by remember { mutableStateOf("") }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -102,27 +115,72 @@ internal fun LiveArenaVideoRoom(
                 onError = { _, error -> android.util.Log.e("LiveArena", "LiveKit room error", error) }
             ) {
                 val tracks by rememberTracks()
-                if (tracks.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = Color.White)
-                            Text(
-                                if (isHost) "Connecting your camera to Live Arena…" else "Waiting for the creator's video…",
-                                color = Color.White,
-                                modifier = Modifier.padding(top = 12.dp)
-                            )
+                LaunchedEffect(roomId) {
+                    while (true) {
+                        functions.getHttpsCallable("listLiveArenaChatMessages")
+                            .call(hashMapOf("roomId" to roomId))
+                            .addOnSuccessListener { result ->
+                                val data = result.data as? Map<*, *>
+                                chatMessages = (data?.get("messages") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                            }
+                        delay(3000)
+                    }
+                }
+                Column(Modifier.fillMaxSize()) {
+                    if (tracks.isEmpty()) {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = Color.White)
+                                Text(if (isHost) "Connecting your camera to Live Arena…" else "Waiting for the creator's video…",
+                                    color = Color.White, modifier = Modifier.padding(top = 12.dp))
+                            }
+                        }
+                    } else {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(tracks) { track ->
+                                VideoTrackView(trackReference = track, modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
+                            }
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(tracks) { track ->
-                            VideoTrackView(
-                                trackReference = track,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp)
-                            )
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF151515)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text("Live chat", color = Color.White, fontWeight = FontWeight.Bold)
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            items(chatMessages) { chat ->
+                                val sender = chat["displayName"] as? String ?: "Viewer"
+                                val senderUid = chat["uid"] as? String ?: ""
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(sender, color = Color(0xFFFFC46B), fontWeight = FontWeight.SemiBold)
+                                        Text(chat["text"] as? String ?: "", color = Color.White)
+                                    }
+                                    if (isHost && senderUid.isNotBlank()) {
+                                        TextButton(onClick = {
+                                            functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to title, "targetUid" to senderUid, "action" to "mute"))
+                                                .addOnFailureListener { chatError = it.localizedMessage ?: "Could not mute viewer." }
+                                        }) { Text("Mute") }
+                                        TextButton(onClick = {
+                                            functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to title, "targetUid" to senderUid, "action" to "remove"))
+                                                .addOnFailureListener { chatError = it.localizedMessage ?: "Could not remove viewer." }
+                                        }) { Text("Remove") }
+                                    }
+                                }
+                            }
+                        }
+                        if (chatError.isNotBlank()) Text(chatError, color = Color(0xFFFF8A80))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(value = chatText, onValueChange = { chatText = it.take(500) },
+                                modifier = Modifier.weight(1f), placeholder = { Text("Say something…", color = Color.LightGray) },
+                                enabled = !chatBusy, singleLine = true)
+                            IconButton(enabled = !chatBusy && chatText.isNotBlank(), onClick = {
+                                val outgoing = chatText.trim()
+                                if (outgoing.isNotEmpty()) {
+                                    chatBusy = true
+                                    functions.getHttpsCallable("sendLiveArenaChatMessage")
+                                        .call(hashMapOf("roomId" to title, "text" to outgoing))
+                                        .addOnSuccessListener { chatText = ""; chatError = ""; chatBusy = false }
+                                        .addOnFailureListener { chatError = it.localizedMessage ?: "Message was not sent."; chatBusy = false }
+                                }
+                            }) { Icon(Icons.Default.Send, "Send chat", tint = Color.White) }
                         }
                     }
                 }
