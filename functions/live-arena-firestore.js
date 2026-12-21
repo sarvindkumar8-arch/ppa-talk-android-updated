@@ -1,6 +1,11 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const { defineSecret } = require("firebase-functions/params");
+const { RoomServiceClient } = require("livekit-server-sdk");
+const LIVEKIT_API_KEY = defineSecret("LIVEKIT_API_KEY");
+const LIVEKIT_API_SECRET = defineSecret("LIVEKIT_API_SECRET");
+const LIVEKIT_URL = defineSecret("LIVEKIT_URL");
 
 const MAX_BALANCE = Number.MAX_SAFE_INTEGER;
 const normalizeLiveChatText = (value) => String(value || "")
@@ -560,7 +565,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       createdAt: doc.get("createdAt") && doc.get("createdAt").toMillis ? doc.get("createdAt").toMillis() : null })) };
   });
 
-  const moderateLiveArenaViewer = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+  const moderateLiveArenaViewer = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
@@ -578,7 +583,23 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const status = action === "mute" ? "muted" : action === "remove" ? "removed" :
       action === "block" ? "blocked" : action === "unblock" ? "unblocked" : "active";
     await memberRef.set({ uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    let liveKitDisconnected = false;
     if (["remove", "block"].includes(action)) {
+      const apiKey = LIVEKIT_API_KEY.value();
+      const apiSecret = LIVEKIT_API_SECRET.value();
+      const serverUrl = LIVEKIT_URL.value();
+      if (apiKey && apiSecret && serverUrl && serverUrl.startsWith("wss://")) {
+        try {
+          const serviceUrl = "https://" + serverUrl.slice("wss://".length);
+          const roomService = new RoomServiceClient(serviceUrl, apiKey, apiSecret);
+          await roomService.removeParticipant("live_arena_" + roomId, targetUid);
+          liveKitDisconnected = true;
+        } catch (error) {
+          console.warn("LiveKit participant disconnect did not complete", {
+            roomId, targetUid, code: error && error.code ? String(error.code) : "unknown"
+          });
+        }
+      }
       const accessRef = db.collection("liveArenaRoomAccess").doc(requestId(targetUid, roomId));
       await db.runTransaction(async (tx) => {
         const roomSnap = await tx.get(ref);
@@ -589,7 +610,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         }
       });
     }
-    return { success: true, action, targetUid };
+    return { success: true, action, targetUid, liveKitDisconnected };
   });
 
 
