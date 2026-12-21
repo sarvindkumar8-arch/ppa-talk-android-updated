@@ -3,6 +3,16 @@
 const { createHash } = require("node:crypto");
 
 const MAX_BALANCE = Number.MAX_SAFE_INTEGER;
+const normalizeLiveChatText = (value) => String(value || "")
+  .normalize("NFKD").toLocaleLowerCase("en")
+  .replace(/[\u0300-\u036f]/g, "")
+  .replace(/[0134578@$]/g, (c) => ({ "0":"o", "1":"i", "3":"e", "4":"a", "5":"s", "7":"t", "8":"b", "@":"a", "$":"s" }[c] || c))
+  .replace(/[^a-z]/g, "");
+const LIVE_CHAT_BLOCKED_WORDS = ["fuck", "shit", "bitch", "asshole", "motherfucker"];
+const isLiveChatTextAllowed = (value) => {
+  const normalized = normalizeLiveChatText(value);
+  return !LIVE_CHAT_BLOCKED_WORDS.some((word) => normalized.includes(word));
+};
 const CREATOR_SHARE_BPS = 7000; // All eligible Live Arena earnings: 70% creator, 30% platform.
 function isValidLiveArenaProfileAge(age) {
   return Number.isSafeInteger(age) && age >= 1 && age <= 120;
