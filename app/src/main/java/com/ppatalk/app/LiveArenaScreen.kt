@@ -343,6 +343,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                     section = "Discover"
                                     refreshRooms()
                                 } else {
+                                    busy = false
                                     connectToLiveRoom(roomId, title.trim(), true)
                                 }
                             }
