@@ -89,6 +89,12 @@ internal fun LiveArenaVideoRoom(
     var roomEntryFee by remember(roomId) { mutableStateOf("49") }
     var settingsBusy by remember(roomId) { mutableStateOf(false) }
     var settingsMessage by remember(roomId) { mutableStateOf("") }
+    var taskTitle by remember(roomId) { mutableStateOf("") }
+    var taskDescription by remember(roomId) { mutableStateOf("") }
+    var taskTarget by remember(roomId) { mutableStateOf("100") }
+    var taskBusy by remember(roomId) { mutableStateOf(false) }
+    var liveTask by remember(roomId) { mutableStateOf<Map<*, *>?>(null) }
+    var taskMessage by remember(roomId) { mutableStateOf("") }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -190,6 +196,20 @@ internal fun LiveArenaVideoRoom(
                 }
                 LaunchedEffect(roomId) {
                     while (true) {
+                        functions.getHttpsCallable("getLiveArenaTask")
+                            .call(hashMapOf("roomId" to roomId))
+                            .addOnSuccessListener { result ->
+                                val data = result.data as? Map<*, *>
+                                liveTask = data?.get("task") as? Map<*, *>
+                            }
+                            .addOnFailureListener { error ->
+                                taskMessage = error.localizedMessage ?: "Live task could not be refreshed."
+                            }
+                        delay(4000)
+                    }
+                }
+                LaunchedEffect(roomId) {
+                    while (true) {
                         functions.getHttpsCallable("listLiveArenaChatMessages")
                             .call(hashMapOf("roomId" to roomId))
                             .addOnSuccessListener { result ->
@@ -252,6 +272,48 @@ internal fun LiveArenaVideoRoom(
                             if (settingsMessage.isNotBlank()) Text(settingsMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    if (isHost) {
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Live Task / Challenge", color = Color.White, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(value = taskTitle, onValueChange = { taskTitle = it.take(80) },
+                                label = { Text("Task title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = taskDescription, onValueChange = { taskDescription = it.take(240) },
+                                label = { Text("Description / target") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = taskTarget, onValueChange = { taskTarget = it.filter(Char::isDigit).take(7) },
+                                label = { Text("Gift coin target") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Button(enabled = !taskBusy && taskTitle.isNotBlank() && taskDescription.isNotBlank() &&
+                                (taskTarget.toIntOrNull() ?: 0) in 1..1000000, onClick = {
+                                taskBusy = true
+                                functions.getHttpsCallable("updateLiveArenaTask")
+                                    .call(hashMapOf("roomId" to roomId, "title" to taskTitle.trim(),
+                                        "description" to taskDescription.trim(), "targetCoins" to (taskTarget.toIntOrNull() ?: 0)))
+                                    .addOnSuccessListener {
+                                        taskBusy = false
+                                        taskMessage = "Task started. Viewer gifts will count toward its target."
+                                    }
+                                    .addOnFailureListener { error ->
+                                        taskBusy = false
+                                        taskMessage = error.localizedMessage ?: "Could not start Live task."
+                                    }
+                            }, modifier = Modifier.fillMaxWidth()) { Text(if (taskBusy) "Starting task…" else "Start / Replace Task") }
+                            if (taskMessage.isNotBlank()) Text(taskMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    liveTask?.let { task ->
+                        val target = (task["targetCoins"] as? Number)?.toInt() ?: 0
+                        val progress = (task["progressCoins"] as? Number)?.toInt() ?: 0
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF3A2B13)).padding(10.dp)) {
+                            Text("🎯 " + (task["title"] as? String ?: "Live Challenge"), color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(task["description"] as? String ?: "", color = Color.White)
+                            Text("$progress / $target gift coins • " + (task["status"] as? String ?: "active"),
+                                color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodySmall)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { if (target > 0) (progress.toFloat() / target).coerceIn(0f, 1f) else 0f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                     if (tracks.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -290,7 +352,8 @@ internal fun LiveArenaVideoRoom(
                                                         "receiverUid" to creatorUid,
                                                         "giftId" to giftId,
                                                         "quantity" to 1,
-                                                        "idempotencyKey" to UUID.randomUUID().toString()
+                                                        "idempotencyKey" to UUID.randomUUID().toString(),
+                                                        "roomId" to roomId
                                                     ))
                                                     .addOnSuccessListener { result ->
                                                         val data = result.data as? Map<*, *>
