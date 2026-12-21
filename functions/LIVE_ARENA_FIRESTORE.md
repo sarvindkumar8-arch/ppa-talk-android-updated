@@ -4,7 +4,7 @@ This module is designed for the existing Firebase Functions (Node.js 22) project
 It deliberately does not use PostgreSQL or a second user identity table.
 
 ## Eligibility and earnings rules
-- Live Arena callable access is restricted server-side to profiles with an age of 18 or above. Registration rejects under-18 ages, and legacy under-18 profiles are denied protected Live Arena operations. This is an age declaration gate, not identity/KYC verification; a verified age/KYC provider is still required before production monetization.
+- Live Arena registration accepts the age entered by the user in their profile (valid numeric profile age only); no 18+ check or identity verification is performed at onboarding. Age 18+ is verified only when a creator submits withdrawal KYC documents. The legal name on KYC documents may differ from the Live Arena display name; identity verification and payout ownership checks use the legal documents, without requiring a display-name match.
 - All eligible Live Arena earnings use a 70% creator / 30% PPA CONNECT split. No additional withdrawal percentage is deducted; payout remains subject to KYC, minimum withdrawal and admin approval.
 
 ## Callable functions
