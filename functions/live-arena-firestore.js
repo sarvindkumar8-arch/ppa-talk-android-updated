@@ -418,6 +418,11 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       if (!roomSnap.exists || roomSnap.get("status") !== "live") fail("not-found", "Live room is no longer available.");
       const room = roomSnap.data();
       if (room.hostUid === uid) return { joined: true, roomId, charged: 0, role: "host" };
+      const moderationRef = db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(uid);
+      const moderationSnap = await tx.get(moderationRef);
+      if (moderationSnap.exists && moderationSnap.get("status") === "blocked") {
+        fail("permission-denied", "You are blocked from this Live by the creator.");
+      }
       const accessSnap = await tx.get(accessRef);
       if (accessSnap.exists) {
         const previousAccess = accessSnap.data();
