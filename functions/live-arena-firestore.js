@@ -295,6 +295,19 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { success: true, roomId, visibility, entryCoins };
   });
 
+  const getLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const snap = await roomRef(roomId).get();
+    if (!snap.exists || snap.get("status") !== "live") fail("not-found", "Live room is no longer active.");
+    if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the creator can view Live settings.");
+    const visibility = snap.get("visibility") === "private" ? "private" : "public";
+    const entryCoins = Number.isSafeInteger(snap.get("entryCoins")) ? snap.get("entryCoins") : 0;
+    return { roomId, visibility, entryCoins };
+  });
+
   const listLiveArenaRooms = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -497,7 +510,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, requestCreatorRedeem };
 };
 
 module.exports.normalizeLiveChatText = normalizeLiveChatText;
