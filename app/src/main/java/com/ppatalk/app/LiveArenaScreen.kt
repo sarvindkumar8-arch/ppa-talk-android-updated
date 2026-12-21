@@ -1,5 +1,8 @@
 package com.ppatalk.app
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -12,165 +15,258 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.storage.FirebaseStorage
 
 private val LiveBlue = Color(0xFF2457D6)
 private val LiveOrange = Color(0xFFF27A21)
 
 @Composable
 fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
+    val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
+    var registered by remember { mutableStateOf<Boolean?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var name by remember { mutableStateOf("") }
+    var age by remember { mutableStateOf("") }
+    var gender by remember { mutableStateOf("other") }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("Discover") }
-    var showCreateRoom by remember { mutableStateOf(false) }
-    var roomTitle by remember { mutableStateOf("") }
-    var roomMode by remember { mutableStateOf("Public") }
-    var entryPrice by remember { mutableStateOf("49") }
-    var notice by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var visibility by remember { mutableStateOf("public") }
+    var fee by remember { mutableStateOf("49") }
+    var showRoomDialog by remember { mutableStateOf(false) }
+    var rooms by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var roomsLoading by remember { mutableStateOf(false) }
 
-    val sections = listOf("Discover", "Go Live", "Battle", "Private", "Wallet")
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) photoUri = uri
+    }
+
+    fun refreshRooms() {
+        if (registered != true) return
+        roomsLoading = true
+        functions.getHttpsCallable("listLiveArenaRooms").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                rooms = (data?.get("rooms") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                roomsLoading = false
+            }
+            .addOnFailureListener {
+                roomsLoading = false
+                message = it.localizedMessage ?: "Live rooms could not be loaded."
+            }
+    }
+
+    LaunchedEffect(uid) {
+        functions.getHttpsCallable("getLiveArenaUserProfile").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                registered = data?.get("registered") as? Boolean ?: false
+                val profile = data?.get("profile") as? Map<*, *>
+                if (profile != null) {
+                    name = profile["name"] as? String ?: ""
+                    age = (profile["age"] as? Number)?.toInt()?.toString() ?: ""
+                    gender = profile["gender"] as? String ?: "other"
+                }
+                loading = false
+                if (registered == true) refreshRooms()
+            }
+            .addOnFailureListener {
+                registered = false
+                loading = false
+                message = it.localizedMessage ?: "Could not check Live ID."
+            }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFFE7E2)) {
-                    Icon(Icons.Default.Sensors, null, tint = Color(0xFFE53935),
-                        modifier = Modifier.padding(11.dp).size(25.dp))
-                }
+                Icon(Icons.Default.Sensors, null, tint = LiveOrange, modifier = Modifier.size(30.dp))
                 Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
+                Column {
                     Text("LIVE ARENA", color = LiveBlue, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                    Text("Go live. Connect. Compete. Earn.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Surface(color = Color(0xFFFFE8E5), shape = RoundedCornerShape(30.dp)) {
-                    Text("PHASE 5", color = Color(0xFFC62828), fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp)
+                    Text("Go live. Connect. Compete. Earn.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                sections.forEach { tab ->
-                    FilterChip(selected = section == tab, onClick = { section = tab },
-                        label = { Text(tab, maxLines = 1) })
-                }
-            }
-        }
-        item {
-            when (section) {
-                "Discover" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.fillMaxWidth().background(
-                        Brush.linearGradient(listOf(Color(0xFF173B83), Color(0xFF6B35A8))),
-                        RoundedCornerShape(22.dp)).padding(18.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Your stage is waiting", color = Color.White,
-                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            Text("Start a public live, host a private room or challenge creators in a live battle.",
-                                color = Color.White.copy(alpha = .88f))
-                            Button(onClick = { section = "Go Live" },
-                                colors = ButtonDefaults.buttonColors(containerColor = LiveOrange)) {
-                                Icon(Icons.Default.Videocam, null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Start a Live")
+        if (loading || registered == null) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        } else if (registered == false) {
+            item {
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Create your Live ID", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Linked to your existing PPA CONNECT account. No separate password or age verification at signup.")
+                        OutlinedTextField(name, { name = it.take(60) }, label = { Text("Live display name") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Age") }, modifier = Modifier.fillMaxWidth())
+                        Text("Gender", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("male" to "Male", "female" to "Female", "other" to "Other").forEach { (v, label) ->
+                                FilterChip(gender == v, { gender = v }, label = { Text(label) })
                             }
                         }
-                    }
-                    Text("Explore Live", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                    EmptyLiveCard(Icons.Default.LiveTv, "Live creators will appear here",
-                        "Public live discovery will be connected to the live-stream service.")
-                    EmptyLiveCard(Icons.Default.Groups, "Private rooms",
-                        "Join creator-hosted rooms after secure entry payment is enabled.")
-                    EmptyLiveCard(Icons.Default.EmojiEvents, "Live battles",
-                        "1v1 and 2v2 battles, debate rooms and scoreboards are planned here.")
-                }
-                "Go Live" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Start broadcasting", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    EmptyLiveCard(Icons.Default.Public, "Public Live",
-                        "Free entry for viewers. Live chat, reactions, moderators, follows and gifts.")
-                    EmptyLiveCard(Icons.Default.Lock, "Private Paid Live",
-                        "Set an entry fee or invite-only access. Viewers must confirm payment before entry.")
-                    Button(onClick = { showCreateRoom = true }, modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = LiveBlue)) {
-                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Set up Live Room")
-                    }
-                    Text("Streaming and room creation will activate after the approved streaming backend is connected.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                "Battle" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Battle & Debate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    EmptyLiveCard(Icons.Default.SportsMma, "1 vs 1 Battle",
-                        "Invite another creator, set a round timer and compare gift points.")
-                    EmptyLiveCard(Icons.Default.Groups, "2 vs 2 Team Battle",
-                        "Two creator teams compete with a shared scoreboard.")
-                    EmptyLiveCard(Icons.Default.RecordVoiceOver, "Debate Room",
-                        "Host a moderated debate with speaker requests, audience reactions and reporting.")
-                }
-                "Private" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Private Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    EmptyLiveCard(Icons.Default.VpnKey, "Paid entry or invite-only",
-                        "Creators choose a room price; invite-only rooms do not appear in public discovery.")
-                    EmptyLiveCard(Icons.Default.SwapHoriz, "Switch room access",
-                        "Public-to-private changes require viewer notice and explicit consent. No viewer is charged automatically.")
-                    Text("No private rooms are available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                "Wallet" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Creator Wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Card(colors = CardDefaults.cardColors(containerColor = LiveBlue)) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                            Text("Available earnings", color = Color.White.copy(alpha = .8f))
-                            Text("₹ —", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Wallet activates after payment verification and payout setup.",
-                                color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.AddPhotoAlternate, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (photoUri == null) "Choose profile photo" else "Photo selected")
                         }
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                val ageValue = age.toIntOrNull()
+                                if (name.trim().length < 2) message = "Enter a display name."
+                                else if (ageValue == null || ageValue !in 1..120) message = "Enter a valid age from 1 to 120."
+                                else if (photoUri == null) message = "Choose a profile photo."
+                                else {
+                                    busy = true
+                                    val photoRef = FirebaseStorage.getInstance().reference
+                                        .child("liveArenaProfiles/" + uid + "/profile_" + System.currentTimeMillis() + ".jpg")
+                                    photoRef.putFile(photoUri!!)
+                                        .continueWithTask { task ->
+                                            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Photo upload failed."))
+                                            photoRef.downloadUrl
+                                        }
+                                        .addOnSuccessListener { url ->
+                                            val payload = hashMapOf(
+                                                "name" to name.trim(), "age" to ageValue,
+                                                "gender" to gender, "profilePhotoUrl" to url.toString()
+                                            )
+                                            functions.getHttpsCallable("registerLiveArenaUser").call(payload)
+                                                .addOnSuccessListener {
+                                                    registered = true
+                                                    busy = false
+                                                    message = "Live ID created successfully."
+                                                    refreshRooms()
+                                                }
+                                                .addOnFailureListener {
+                                                    busy = false
+                                                    message = it.localizedMessage ?: "Live ID registration failed."
+                                                }
+                                        }
+                                        .addOnFailureListener {
+                                            busy = false
+                                            message = it.localizedMessage ?: "Photo upload failed."
+                                        }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = LiveBlue)
+                        ) {
+                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            else Text("Create Live ID")
+                        }
+                        Text("18+ verification is required only during withdrawal KYC. Your Live display name may differ from your legal KYC name.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    EmptyLiveCard(Icons.Default.AccountBalanceWallet, "Coins & gifts",
-                        "Purchased coins, received gifts, pending earnings and platform commission.")
-                    EmptyLiveCard(Icons.Default.History, "Transaction history",
-                        "Every top-up, gift, refund and payout will have a server-verified record.")
-                    EmptyLiveCard(Icons.Default.Payments, "Withdraw earnings",
-                        "Bank/UPI payout will require creator verification and compliant payout setup.")
                 }
             }
+        } else {
+            item {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Discover", "Go Live", "Battle", "Private", "Wallet").forEach {
+                        FilterChip(section == it, { section = it }, label = { Text(it) })
+                    }
+                }
+            }
+            when (section) {
+                "Discover" -> {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Live now", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { refreshRooms() }, enabled = !roomsLoading) { Icon(Icons.Default.Refresh, "Refresh") }
+                        }
+                        if (roomsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else if (rooms.isEmpty()) EmptyLiveCard(Icons.Default.LiveTv, "No creators are live right now", "Live rooms will appear here.")
+                    }
+                    items(rooms.chunked(2)) { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { room ->
+                                Card(Modifier.weight(1f)) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.FiberManualRecord, null, tint = Color.Red, modifier = Modifier.size(10.dp))
+                                            Text(" LIVE", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                            Spacer(Modifier.weight(1f))
+                                            Icon(Icons.Default.Groups, null, modifier = Modifier.size(14.dp))
+                                            Text(" " + ((room["viewerCount"] as? Number)?.toInt() ?: 0))
+                                        }
+                                        Text(room["hostName"] as? String ?: "Creator", fontWeight = FontWeight.Bold)
+                                        Text(room["title"] as? String ?: "Live", style = MaterialTheme.typography.bodySmall)
+                                        if (room["locked"] == true) {
+                                            Icon(Icons.Default.Lock, "Private room")
+                                            Text(((room["entryCoins"] as? Number)?.toInt() ?: 0).toString() + " coins")
+                                        }
+                                        OutlinedButton(onClick = {
+                                            message = if (room["locked"] == true) "Private entry payment is not enabled yet."
+                                                else "Room listing is connected; LiveKit video joining is the next integration step."
+                                        }, modifier = Modifier.fillMaxWidth()) { Text("Open") }
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                "Go Live" -> item {
+                    EmptyLiveCard(Icons.Default.Videocam, "Creator Go Live", "Create a public or private room. Camera publishing is pending LiveKit integration.")
+                    Button(onClick = { showRoomDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Set up Live Room") }
+                }
+                "Battle" -> item { EmptyLiveCard(Icons.Default.EmojiEvents, "Battle & Debate", "Battle invitation and debate controls are the next feature batch.") }
+                "Private" -> item { EmptyLiveCard(Icons.Default.Lock, "Private rooms", "Private rooms display a lock and entry coin requirement.") }
+                "Wallet" -> item { EmptyLiveCard(Icons.Default.AccountBalanceWallet, "Creator Wallet", "Top-ups and payouts remain disabled until payment and KYC onboarding is complete.") }
+            }
         }
-        if (notice.isNotBlank()) item { Text(notice, color = LiveBlue) }
+        if (message.isNotBlank()) item { Text(message, color = LiveBlue) }
     }
 
-    if (showCreateRoom) {
+    if (showRoomDialog) {
         AlertDialog(
-            onDismissRequest = { showCreateRoom = false },
+            onDismissRequest = { if (!busy) showRoomDialog = false },
             title = { Text("Set up Live Room") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = roomTitle, onValueChange = { roomTitle = it },
-                        label = { Text("Room title") }, singleLine = true)
-                    Text("Access type", fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(title, { title = it.take(100) }, label = { Text("Live title") })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = roomMode == "Public", onClick = { roomMode = "Public" },
-                            label = { Text("Public") })
-                        FilterChip(selected = roomMode == "Private", onClick = { roomMode = "Private" },
-                            label = { Text("Private") })
+                        FilterChip(visibility == "public", { visibility = "public" }, label = { Text("Public") })
+                        FilterChip(visibility == "private", { visibility = "private" }, label = { Text("Private") })
                     }
-                    if (roomMode == "Private") OutlinedTextField(value = entryPrice,
-                        onValueChange = { entryPrice = it.filter(Char::isDigit).take(5) },
-                        label = { Text("Proposed entry price (₹)") }, singleLine = true)
-                    Text("This is a setup preview only. Live streaming and payment are not activated yet.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (visibility == "private") OutlinedTextField(fee, { fee = it.filter(Char::isDigit).take(6) }, label = { Text("Entry fee (coins)") })
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    notice = if (roomTitle.isBlank()) "Enter a room title to continue."
-                    else "Room setup saved as a preview. Backend activation is still required."
-                    showCreateRoom = false
-                }) { Text("Save setup") }
+                TextButton(enabled = !busy, onClick = {
+                    val amount = if (visibility == "private") fee.toIntOrNull() else 0
+                    if (title.isBlank()) message = "Enter a Live title."
+                    else if (amount == null || (visibility == "private" && amount !in 1..100000)) message = "Enter a private entry fee from 1 to 100000 coins."
+                    else {
+                        busy = true
+                        val payload = hashMapOf("title" to title.trim(), "visibility" to visibility, "entryCoins" to amount)
+                        functions.getHttpsCallable("startLiveArenaRoom").call(payload)
+                            .addOnSuccessListener {
+                                busy = false
+                                showRoomDialog = false
+                                section = "Discover"
+                                message = "Live room created. Camera and viewer streaming still need LiveKit integration."
+                                refreshRooms()
+                            }
+                            .addOnFailureListener {
+                                busy = false
+                                message = it.localizedMessage ?: "Could not create Live room."
+                            }
+                    }
+                }) { Text(if (busy) "Please wait…" else "Create room") }
             },
-            dismissButton = { TextButton(onClick = { showCreateRoom = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showRoomDialog = false }) { Text("Cancel") } }
         )
     }
 }
@@ -186,8 +282,7 @@ private fun EmptyLiveCard(icon: androidx.compose.ui.graphics.vector.ImageVector,
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.Bold)
-                Text(detail, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
