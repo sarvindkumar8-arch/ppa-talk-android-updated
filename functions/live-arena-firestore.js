@@ -3,7 +3,12 @@
 const { createHash } = require("node:crypto");
 
 const MAX_BALANCE = Number.MAX_SAFE_INTEGER;
-const CREATOR_SHARE_BPS = 7000; // All eligible Live Arena earnings: 70% creator, 30% platform.\nconst MIN_LIVE_ARENA_AGE = 18;\n\nfunction isLiveArenaAdult(age) {\n  return Number.isSafeInteger(age) && age >= MIN_LIVE_ARENA_AGE && age <= 120;\n}
+const CREATOR_SHARE_BPS = 7000; // All eligible Live Arena earnings: 70% creator, 30% platform.
+const MIN_LIVE_ARENA_AGE = 18;
+
+function isLiveArenaAdult(age) {
+  return Number.isSafeInteger(age) && age >= MIN_LIVE_ARENA_AGE && age <= 120;
+}
 
 function safePositiveInt(value, label, max = 999999) {
   if (!Number.isSafeInteger(value) || value <= 0 || value > max) {
@@ -354,7 +359,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, endLiveArenaRoom, requestCreatorRedeem };
 };
 
-module.exports.isLiveArenaAdult = isLiveArenaAdult;\nmodule.exports.calculateGiftEconomics = calculateGiftEconomics;
+module.exports.isLiveArenaAdult = isLiveArenaAdult;
+module.exports.calculateGiftEconomics = calculateGiftEconomics;
 module.exports.calculateWinner = calculateWinner;
 module.exports.calculateLiveEntryEconomics = (coins) => {
   safePositiveInt(coins, "Private Live entry fee", 100000);
