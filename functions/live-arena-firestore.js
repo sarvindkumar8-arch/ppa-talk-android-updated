@@ -335,6 +335,26 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
+  const leaveLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const ref = roomRef(roomId);
+    const accessRef = db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId));
+    return db.runTransaction(async (tx) => {
+      const roomSnap = await tx.get(ref);
+      if (!roomSnap.exists) return { roomId, left: true, alreadyEnded: true };
+      if (roomSnap.get("hostUid") === uid) fail("failed-precondition", "The creator must end the Live room instead.");
+      if (roomSnap.get("status") !== "live") return { roomId, left: true, alreadyEnded: true };
+      const accessSnap = await tx.get(accessRef);
+      if (!accessSnap.exists) return { roomId, left: true, alreadyLeft: true };
+      const viewerCount = Number.isSafeInteger(roomSnap.get("viewerCount")) ? roomSnap.get("viewerCount") : 0;
+      tx.update(ref, { viewerCount: Math.max(0, viewerCount - 1), updatedAt: FieldValue.serverTimestamp() });
+      return { roomId, left: true };
+    });
+  });
+
   const endLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -354,7 +374,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, endLiveArenaRoom, requestCreatorRedeem };
+    startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, requestCreatorRedeem };
 };
 
 module.exports.isValidLiveArenaProfileAge = isValidLiveArenaProfileAge;
