@@ -69,6 +69,7 @@ internal fun LiveArenaVideoRoom(
     var chatText by remember { mutableStateOf("") }
     var chatBusy by remember { mutableStateOf(false) }
     var chatError by remember { mutableStateOf("") }
+    var mutedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -155,9 +156,16 @@ internal fun LiveArenaVideoRoom(
                                     }
                                     if (isHost && senderUid.isNotBlank()) {
                                         TextButton(onClick = {
-                                            functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to roomId, "targetUid" to senderUid, "action" to "mute"))
-                                                .addOnFailureListener { chatError = it.localizedMessage ?: "Could not mute viewer." }
-                                        }) { Text("Mute") }
+                                            val currentlyMuted = senderUid in mutedViewerIds
+                                            val action = if (currentlyMuted) "unmute" else "mute"
+                                            functions.getHttpsCallable("moderateLiveArenaViewer")
+                                                .call(hashMapOf("roomId" to roomId, "targetUid" to senderUid, "action" to action))
+                                                .addOnSuccessListener {
+                                                    mutedViewerIds = if (currentlyMuted) mutedViewerIds - senderUid else mutedViewerIds + senderUid
+                                                    chatError = ""
+                                                }
+                                                .addOnFailureListener { chatError = it.localizedMessage ?: "Could not update viewer mute status." }
+                                        }) { Text(if (senderUid in mutedViewerIds) "Unmute" else "Mute") }
                                         TextButton(onClick = {
                                             functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to roomId, "targetUid" to senderUid, "action" to "remove"))
                                                 .addOnFailureListener { chatError = it.localizedMessage ?: "Could not remove viewer." }
