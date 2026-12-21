@@ -46,3 +46,15 @@ test("Live Arena chat filter normalizes spacing and common leetspeak", () => {
   assert.equal(isLiveChatTextAllowed("f4ck"), false);
   assert.equal(isLiveChatTextAllowed("Nice live!"), true);
 });
+
+test("Live Arena chat filter preserves Unicode letters and blocks Hindi abusive terms", () => {
+  assert.equal(normalizeLiveChatText("चूतिया"), "चूतिया");
+  assert.equal(isLiveChatTextAllowed("चूतिया"), false);
+  assert.equal(isLiveChatTextAllowed("बहनचोद"), false);
+  assert.equal(isLiveChatTextAllowed("यह लाइव बहुत अच्छा है"), true);
+});
+test("Live Arena chat filter includes additional language coverage", () => {
+  assert.equal(isLiveChatTextAllowed("mierda"), false);
+  assert.equal(isLiveChatTextAllowed("joder"), false);
+  assert.equal(isLiveChatTextAllowed("Great stream"), true);
+});
