@@ -209,11 +209,15 @@ internal fun LiveArenaVideoRoom(
                                                     }
                                             }
                                         },
+                                        label = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.CardGiftcard, contentDescription = null)
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("$giftName • $price")
+                                            }
+                                        },
                                         enabled = !giftBusy && creatorUid.isNotBlank()
-                                    ) {
-                                        Icon(Icons.Default.CardGiftcard, null)
-                                        Text("$giftName • $price")
-                                    }
+                                    )
                                 }
                             }
                         }
