@@ -1,7 +1,15 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isLiveArenaAdult, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics } = require("./live-arena-firestore");\n\ntest("Live Arena age gate requires an adult age", () => {\n  assert.equal(isLiveArenaAdult(17), false);\n  assert.equal(isLiveArenaAdult(18), true);\n  assert.equal(isLiveArenaAdult(120), true);\n  assert.equal(isLiveArenaAdult(121), false);\n  assert.equal(isLiveArenaAdult("18"), false);\n});
+const { isLiveArenaAdult, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics } = require("./live-arena-firestore");
+
+test("Live Arena age gate requires an adult age", () => {
+  assert.equal(isLiveArenaAdult(17), false);
+  assert.equal(isLiveArenaAdult(18), true);
+  assert.equal(isLiveArenaAdult(120), true);
+  assert.equal(isLiveArenaAdult(121), false);
+  assert.equal(isLiveArenaAdult("18"), false);
+});
 
 test("gift economics applies 70 percent creator share using integer arithmetic", () => {
   assert.deepEqual(calculateGiftEconomics(10, 3), { coins: 30, diamonds: 21 });
