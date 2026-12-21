@@ -636,7 +636,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!room.exists || room.get("status") !== "live") fail("not-found", "This Live has ended.");
     if (room.get("hostUid") !== uid) {
       const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
-      if (!access.exists) fail("permission-denied", "Join this Live before chatting.");
+      if (!access.exists || access.get("activeInRoom") === false) fail("permission-denied", "Join or rejoin this Live before chatting.");
     }
     const moderation = await db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(uid).get();
     if (moderation.exists && ["muted", "removed", "blocked"].includes(moderation.get("status"))) {
@@ -658,7 +658,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!room.exists) fail("not-found", "Live room not found.");
     const access = room.get("hostUid") === uid ? null :
       await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
-    if (room.get("hostUid") !== uid && !access.exists) fail("permission-denied", "Join this Live before viewing chat.");
+    if (room.get("hostUid") !== uid && (!access.exists || access.get("activeInRoom") === false)) fail("permission-denied", "Join or rejoin this Live before viewing chat.");
     if (room.get("hostUid") !== uid) {
       const moderation = await db.collection("liveArenaRoomModeration").doc(roomId)
         .collection("members").doc(uid).get();
