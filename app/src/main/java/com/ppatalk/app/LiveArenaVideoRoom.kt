@@ -297,6 +297,22 @@ internal fun LiveArenaVideoRoom(
                                         taskMessage = error.localizedMessage ?: "Could not start Live task."
                                     }
                             }, modifier = Modifier.fillMaxWidth()) { Text(if (taskBusy) "Starting task…" else "Start / Replace Task") }
+                            if (liveTask?.get("status") as? String == "active") {
+                                TextButton(enabled = !taskBusy, onClick = {
+                                    taskBusy = true
+                                    functions.getHttpsCallable("endLiveArenaTask")
+                                        .call(hashMapOf("roomId" to roomId))
+                                        .addOnSuccessListener {
+                                            taskBusy = false
+                                            taskMessage = "Live task ended."
+                                            liveTask = liveTask?.toMutableMap()?.apply { put("status", "ended") }
+                                        }
+                                        .addOnFailureListener { error ->
+                                            taskBusy = false
+                                            taskMessage = error.localizedMessage ?: "Could not end Live task."
+                                        }
+                                }) { Text("End current task", color = Color(0xFFFFC46B)) }
+                            }
                             if (taskMessage.isNotBlank()) Text(taskMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                         }
                     }
