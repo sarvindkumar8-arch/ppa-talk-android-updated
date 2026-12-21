@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -20,12 +22,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.delay
+import java.util.UUID
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,6 +59,7 @@ internal fun LiveArenaVideoRoom(
     isHost: Boolean,
     title: String,
     roomId: String,
+    creatorUid: String,
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -74,6 +80,9 @@ internal fun LiveArenaVideoRoom(
     var mutedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var chatVisible by remember { mutableStateOf(true) }
+    var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var giftBusy by remember { mutableStateOf(false) }
+    var giftMessage by remember { mutableStateOf("") }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -120,6 +129,18 @@ internal fun LiveArenaVideoRoom(
                 onError = { _, error -> android.util.Log.e("LiveArena", "LiveKit room error", error) }
             ) {
                 val tracks by rememberTracks()
+                LaunchedEffect(roomId, isHost) {
+                    if (!isHost) {
+                        functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
+                            .addOnSuccessListener { result ->
+                                val data = result.data as? Map<*, *>
+                                giftCatalog = (data?.get("gifts") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                            }
+                            .addOnFailureListener { error ->
+                                giftMessage = error.localizedMessage ?: "Gift catalog unavailable."
+                            }
+                    }
+                }
                 LaunchedEffect(roomId) {
                     while (true) {
                         functions.getHttpsCallable("listLiveArenaChatMessages")
@@ -148,6 +169,58 @@ internal fun LiveArenaVideoRoom(
                             items(tracks) { track ->
                                 VideoTrackView(trackReference = track, modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
                             }
+                        }
+                    }
+                    if (!isHost) {
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF202020)).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (giftCatalog.isEmpty()) {
+                                Text("Gifts unavailable", color = Color.LightGray)
+                            } else {
+                                giftCatalog.forEach { gift ->
+                                    val giftId = gift["giftId"] as? String ?: ""
+                                    val giftName = gift["name"] as? String ?: "Gift"
+                                    val price = (gift["coinPrice"] as? Number)?.toInt() ?: 0
+                                    AssistChip(
+                                        onClick = {
+                                            if (!giftBusy && creatorUid.isNotBlank() && giftId.isNotBlank()) {
+                                                giftBusy = true
+                                                giftMessage = ""
+                                                functions.getHttpsCallable("sendLiveArenaGift")
+                                                    .call(hashMapOf(
+                                                        "receiverUid" to creatorUid,
+                                                        "giftId" to giftId,
+                                                        "quantity" to 1,
+                                                        "idempotencyKey" to UUID.randomUUID().toString()
+                                                    ))
+                                                    .addOnSuccessListener { result ->
+                                                        val data = result.data as? Map<*, *>
+                                                        val spent = (data?.get("coinsSpent") as? Number)?.toInt() ?: 0
+                                                        giftMessage = if (data?.get("duplicate") == true) "Gift already processed."
+                                                            else "Sent $giftName • $spent coins"
+                                                        giftBusy = false
+                                                    }
+                                                    .addOnFailureListener { error ->
+                                                        giftMessage = error.localizedMessage ?: "Gift could not be sent."
+                                                        giftBusy = false
+                                                    }
+                                            }
+                                        },
+                                        enabled = !giftBusy && creatorUid.isNotBlank()
+                                    ) {
+                                        Icon(Icons.Default.CardGiftcard, null)
+                                        Text("$giftName • $price")
+                                    }
+                                }
+                            }
+                        }
+                        if (giftBusy || giftMessage.isNotBlank()) {
+                            Text(if (giftBusy) "Sending gift…" else giftMessage,
+                                color = if (giftBusy) Color.White else Color(0xFFFFC46B),
+                                modifier = Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 10.dp, vertical = 3.dp))
                         }
                     }
                     if (chatVisible) {
