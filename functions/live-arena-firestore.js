@@ -277,6 +277,24 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { success: true, title, targetCoins, progressCoins: 0, status: "active" };
   });
 
+  const endLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const ref = roomRef(roomId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || snap.get("status") !== "live") fail("not-found", "Live room is not active.");
+      if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the creator can end Live tasks.");
+      const task = snap.get("activeTask");
+      if (!task || task.status !== "active") return { success: true, status: task ? task.status : "none" };
+      tx.update(ref, { "activeTask.status": "ended", "activeTask.endedAt": FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp() });
+      return { success: true, status: "ended" };
+    });
+  });
+
   const getLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -567,7 +585,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, endLiveArenaTask, requestCreatorRedeem };
 };
 
 module.exports.normalizeLiveChatText = normalizeLiveChatText;
