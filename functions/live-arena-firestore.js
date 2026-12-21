@@ -137,7 +137,9 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const ref = db.collection("liveArenaBattles").doc();
     await ref.create({
       hostAUid: uid, hostBUid: opponentUid, topic, status: "pending",
+      invitedUid: opponentUid, invitedBy: uid,
       scoreA: 0, scoreB: 0, durationSeconds: 600,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
     });
     return { battleId: ref.id, status: "pending" };
@@ -154,9 +156,40 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       if (!snap.exists) fail("not-found", "Battle not found.");
       const b = snap.data();
       if (![b.hostAUid, b.hostBUid].includes(uid)) fail("permission-denied", "Only a battle host can start it.");
-      if (b.status !== "pending") fail("failed-precondition", "Battle is not waiting to start.");
+      if (b.status !== "accepted") fail("failed-precondition", "The opponent must accept this invitation before the battle starts.");
+      if (b.expiresAt && typeof b.expiresAt.toMillis === "function" && b.expiresAt.toMillis() <= Date.now()) {
+        fail("deadline-exceeded", "This battle invitation has expired.");
+      }
       tx.update(ref, { status: "live", startedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
       return { battleId, status: "live" };
+    });
+  });
+
+  const respondToLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-battle-response", uid, 20, 60 * 60 * 1000);
+    const battleId = request.data && request.data.battleId;
+    const response = request.data && request.data.response;
+    if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId) ||
+        !["accept", "reject"].includes(response)) fail("invalid-argument", "Invalid battle response.");
+    const ref = db.collection("liveArenaBattles").doc(battleId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) fail("not-found", "Battle invitation not found.");
+      const battle = snap.data();
+      if (battle.hostBUid !== uid || battle.invitedUid !== uid) {
+        fail("permission-denied", "Only the invited opponent can respond to this battle.");
+      }
+      if (battle.status !== "pending") fail("failed-precondition", "This invitation is no longer waiting for a response.");
+      if (battle.expiresAt && typeof battle.expiresAt.toMillis === "function" && battle.expiresAt.toMillis() <= Date.now()) {
+        tx.update(ref, { status: "expired", respondedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+        return { battleId, status: "expired" };
+      }
+      const status = response === "accept" ? "accepted" : "rejected";
+      tx.update(ref, { status, respondedAt: FieldValue.serverTimestamp(), respondedBy: uid,
+        updatedAt: FieldValue.serverTimestamp() });
+      return { battleId, status };
     });
   });
 
@@ -642,7 +675,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   });
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
-    createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
+    createLiveArenaBattle, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, endLiveArenaTask, requestCreatorRedeem };
 };
 
