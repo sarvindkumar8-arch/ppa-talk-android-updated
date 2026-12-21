@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
@@ -70,6 +72,8 @@ internal fun LiveArenaVideoRoom(
     var chatBusy by remember { mutableStateOf(false) }
     var chatError by remember { mutableStateOf("") }
     var mutedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var chatVisible by remember { mutableStateOf(true) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -124,6 +128,9 @@ internal fun LiveArenaVideoRoom(
                                 val data = result.data as? Map<*, *>
                                 chatMessages = (data?.get("messages") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
                             }
+                            .addOnFailureListener { error ->
+                                chatError = error.localizedMessage ?: "Live chat could not be refreshed."
+                            }
                         delay(3000)
                     }
                 }
@@ -143,8 +150,25 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    Column(Modifier.fillMaxWidth().background(Color(0xFF151515)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text("Live chat", color = Color.White, fontWeight = FontWeight.Bold)
+                    if (chatVisible) {
+                    var horizontalDrag by remember { mutableStateOf(0f) }
+                    Column(
+                        Modifier.fillMaxWidth().background(Color(0xFF151515))
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { _, amount -> horizontalDrag += amount },
+                                    onDragEnd = {
+                                        if (horizontalDrag > 60f) chatVisible = false
+                                        horizontalDrag = 0f
+                                    }
+                                )
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Live chat", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { chatVisible = false }) { Text("Hide") }
+                        }
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             items(chatMessages) { chat ->
                                 val sender = chat["displayName"] as? String ?: "Viewer"
@@ -166,6 +190,17 @@ internal fun LiveArenaVideoRoom(
                                                 }
                                                 .addOnFailureListener { chatError = it.localizedMessage ?: "Could not update viewer mute status." }
                                         }) { Text(if (senderUid in mutedViewerIds) "Unmute" else "Mute") }
+                                        TextButton(onClick = {
+                                            val currentlyBlocked = senderUid in blockedViewerIds
+                                            val action = if (currentlyBlocked) "unblock" else "block"
+                                            functions.getHttpsCallable("moderateLiveArenaViewer")
+                                                .call(hashMapOf("roomId" to roomId, "targetUid" to senderUid, "action" to action))
+                                                .addOnSuccessListener {
+                                                    blockedViewerIds = if (currentlyBlocked) blockedViewerIds - senderUid else blockedViewerIds + senderUid
+                                                    chatError = ""
+                                                }
+                                                .addOnFailureListener { chatError = it.localizedMessage ?: "Could not update viewer block status." }
+                                        }) { Text(if (senderUid in blockedViewerIds) "Unblock" else "Block") }
                                         TextButton(onClick = {
                                             functions.getHttpsCallable("moderateLiveArenaViewer").call(hashMapOf("roomId" to roomId, "targetUid" to senderUid, "action" to "remove"))
                                                 .addOnFailureListener { chatError = it.localizedMessage ?: "Could not remove viewer." }
@@ -189,6 +224,15 @@ internal fun LiveArenaVideoRoom(
                                         .addOnFailureListener { chatError = it.localizedMessage ?: "Message was not sent."; chatBusy = false }
                                 }
                             }) { Icon(Icons.Default.Send, "Send chat", tint = Color.White) }
+                        }
+                    }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF151515)).padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Live chat hidden", color = Color.White, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { chatVisible = true }) { Text("Show chat") }
                         }
                     }
                 }
