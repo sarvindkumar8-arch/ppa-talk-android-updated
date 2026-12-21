@@ -582,7 +582,6 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const memberRef = db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(targetUid);
     const status = action === "mute" ? "muted" : action === "remove" ? "removed" :
       action === "block" ? "blocked" : action === "unblock" ? "unblocked" : "active";
-    await memberRef.set({ uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     let liveKitDisconnected = false;
     if (["remove", "block"].includes(action)) {
       const apiKey = LIVEKIT_API_KEY.value();
@@ -602,13 +601,19 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       }
       const accessRef = db.collection("liveArenaRoomAccess").doc(requestId(targetUid, roomId));
       await db.runTransaction(async (tx) => {
-        const roomSnap = await tx.get(ref);
-        const accessSnap = await tx.get(accessRef);
-        if (roomSnap.exists && roomSnap.get("status") === "live" && accessSnap.exists) {
+        const [roomSnap, accessSnap, memberSnap] = await Promise.all([
+          tx.get(ref), tx.get(accessRef), tx.get(memberRef)
+        ]);
+        const previousStatus = memberSnap.exists ? memberSnap.get("status") : "active";
+        tx.set(memberRef, { uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        if (roomSnap.exists && roomSnap.get("status") === "live" && accessSnap.exists &&
+            !["removed", "blocked"].includes(previousStatus)) {
           tx.update(ref, { viewerCount: Math.max(0, Number(roomSnap.get("viewerCount") || 0) - 1),
             updatedAt: FieldValue.serverTimestamp() });
         }
       });
+    } else {
+      await memberRef.set({ uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     }
     return { success: true, action, targetUid, liveKitDisconnected };
   });
