@@ -445,13 +445,24 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 if (otherBattles.isNotEmpty()) {
                                     Text("Your recent battles", fontWeight = FontWeight.SemiBold)
                                     otherBattles.take(5).forEach { battle ->
-                                        Text(
-                                            (battle["topic"] as? String ?: "Battle") + " · " +
-                                                (battle["status"] as? String ?: "unknown") + " · " +
-                                                ((battle["scoreA"] as? Number)?.toInt() ?: 0) + " - " +
-                                                ((battle["scoreB"] as? Number)?.toInt() ?: 0),
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                (battle["topic"] as? String ?: "Battle") + " · " +
+                                                    (battle["status"] as? String ?: "unknown") + " · " +
+                                                    ((battle["scoreA"] as? Number)?.toInt() ?: 0) + " - " +
+                                                    ((battle["scoreB"] as? Number)?.toInt() ?: 0),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            if (battle["hostAUid"] == uid && battle["status"] == "accepted") {
+                                                TextButton(onClick = {
+                                                    battleId = battle["battleId"] as? String ?: ""
+                                                    battleOpponentUid = battle["hostBUid"] as? String ?: ""
+                                                    battleTopic = battle["topic"] as? String ?: ""
+                                                    battleStatus = "accepted"
+                                                    giftMessage = "Accepted invitation selected. You can start the battle."
+                                                }) { Text("Select to start") }
+                                            }
+                                        }
                                     }
                                 }
                             }
