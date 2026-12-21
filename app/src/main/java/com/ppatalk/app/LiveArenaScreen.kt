@@ -50,6 +50,10 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var activeToken by remember { mutableStateOf("") }
     var activeIsHost by remember { mutableStateOf(false) }
     var activeRoomTitle by remember { mutableStateOf("") }
+    var walletCoins by remember { mutableStateOf(0) }
+    var walletDiamonds by remember { mutableStateOf(0) }
+    var walletLoading by remember { mutableStateOf(false) }
+    var walletMessage by remember { mutableStateOf("") }
 
     fun connectToLiveRoom(roomId: String, roomTitle: String, host: Boolean) {
         if (busy || roomId.isBlank()) return
@@ -106,6 +110,23 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
+    fun refreshWallet() {
+        if (registered != true) return
+        walletLoading = true
+        walletMessage = ""
+        functions.getHttpsCallable("getLiveArenaWallet").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                walletCoins = (data?.get("coins") as? Number)?.toInt() ?: 0
+                walletDiamonds = (data?.get("diamonds") as? Number)?.toInt() ?: 0
+                walletLoading = false
+            }
+            .addOnFailureListener { error ->
+                walletLoading = false
+                walletMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
+            }
+    }
+
     fun clearLiveRoom() {
         activeRoomId = null
         activeServerUrl = ""
@@ -136,6 +157,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 message = it.localizedMessage ?: "Could not check Live ID."
             }
     }
+
+    LaunchedEffect(section, registered) { if (section == "Wallet" && registered == true) refreshWallet() }
 
     if (activeRoomId != null && activeToken.isNotBlank()) {
         LiveArenaVideoRoom(
@@ -303,7 +326,37 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 }
                 "Battle" -> item { EmptyLiveCard(Icons.Default.EmojiEvents, "Battle & Debate", "Battle invitation and debate controls are the next feature batch.") }
                 "Private" -> item { EmptyLiveCard(Icons.Default.Lock, "Private rooms", "Private rooms display a lock and entry coin requirement.") }
-                "Wallet" -> item { EmptyLiveCard(Icons.Default.AccountBalanceWallet, "Creator Wallet", "Top-ups and payouts remain disabled until payment and KYC onboarding is complete.") }
+                "Wallet" -> item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.AccountBalanceWallet, null, tint = LiveOrange, modifier = Modifier.size(28.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text("Creator Wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                IconButton(onClick = { refreshWallet() }, enabled = !walletLoading) { Icon(Icons.Default.Refresh, "Refresh wallet") }
+                            }
+                            if (walletLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text("Purchased Coins", style = MaterialTheme.typography.bodySmall)
+                                        Text(walletCoins.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text("Received Diamonds", style = MaterialTheme.typography.bodySmall)
+                                        Text(walletDiamonds.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            if (walletMessage.isNotBlank()) Text(walletMessage, color = MaterialTheme.colorScheme.error)
+                            Text("Coin top-ups and creator withdrawals are currently disabled until payment, business and KYC onboarding are completed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = { refreshWallet() }, enabled = !walletLoading, modifier = Modifier.fillMaxWidth()) { Text("Refresh balance") }
+                        }
+                    }
+                }
             }
         }
         if (message.isNotBlank()) item { Text(message, color = LiveBlue) }
