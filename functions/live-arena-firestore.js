@@ -165,6 +165,30 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
+  const listLiveArenaBattles = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-list-battles", uid, 60, 60 * 60 * 1000);
+    const [incoming, outgoing] = await Promise.all([
+      db.collection("liveArenaBattles").where("hostBUid", "==", uid).limit(50).get(),
+      db.collection("liveArenaBattles").where("hostAUid", "==", uid).limit(50).get()
+    ]);
+    const byId = new Map();
+    [...incoming.docs, ...outgoing.docs].forEach((doc) => {
+      const b = doc.data();
+      byId.set(doc.id, {
+        battleId: doc.id, hostAUid: b.hostAUid, hostBUid: b.hostBUid,
+        invitedUid: b.invitedUid || b.hostBUid, topic: String(b.topic || "").slice(0, 160),
+        status: String(b.status || "unknown"),
+        createdAt: b.createdAt && typeof b.createdAt.toMillis === "function" ? b.createdAt.toMillis() : 0,
+        expiresAt: b.expiresAt && typeof b.expiresAt.toMillis === "function" ? b.expiresAt.toMillis() : null,
+        scoreA: Number.isSafeInteger(b.scoreA) ? b.scoreA : 0,
+        scoreB: Number.isSafeInteger(b.scoreB) ? b.scoreB : 0
+      });
+    });
+    return { battles: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 50) };
+  });
+
   const respondToLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -675,7 +699,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   });
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
-    createLiveArenaBattle, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
+    createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, endLiveArenaTask, requestCreatorRedeem };
 };
 
