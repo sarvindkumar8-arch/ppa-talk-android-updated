@@ -974,13 +974,26 @@ exports.createLiveArenaLiveKitToken = onCall({
 
   const roomData = roomSnapshot.data();
   const isHost = roomData.hostUid === uid;
-  if (!isHost && roomData.visibility === "private") {
+  if (!isHost) {
+    const moderation = await db.collection("liveArenaRoomModeration")
+      .doc(roomId).collection("members").doc(uid).get();
+    if (moderation.exists && ["blocked", "removed"].includes(moderation.get("status"))) {
+      throw new HttpsError("permission-denied", "You are no longer allowed to join this Live.");
+    }
     const access = await db.collection("liveArenaRoomAccess")
       .where("roomId", "==", roomId)
       .where("uid", "==", uid)
       .limit(1).get();
-    if (access.empty) {
-      throw new HttpsError("permission-denied", "Pay the private Live entry fee before joining.");
+    if (roomData.visibility === "private") {
+      const paidAccess = access.docs.some((doc) => {
+        const paidCoins = doc.get("paidCoins");
+        return Number.isSafeInteger(paidCoins) && paidCoins > 0;
+      });
+      if (!paidAccess) {
+        throw new HttpsError("permission-denied", "Pay the private Live entry fee before joining.");
+      }
+    } else if (access.empty) {
+      throw new HttpsError("permission-denied", "Join this Live before connecting.");
     }
   }
 
