@@ -3,7 +3,7 @@
 This module is designed for the existing Firebase Functions (Node.js 22) project.
 It deliberately does not use PostgreSQL or a second user identity table.
 
-## Callable functions
+## Eligibility and earnings rules\n- Live Arena callable access is restricted server-side to profiles with an age of 18 or above. Registration rejects under-18 ages, and legacy under-18 profiles are denied protected Live Arena operations. This is an age declaration gate, not identity/KYC verification; a verified age/KYC provider is still required before production monetization.\n- All eligible Live Arena earnings use a 70% creator / 30% PPA CONNECT split. No additional withdrawal percentage is deducted; payout remains subject to KYC, minimum withdrawal and admin approval.\n\n## Callable functions
 - `registerLiveArenaUser`, `getLiveArenaUserProfile`: one-time Live Arena profile (name, age, gender, profilePhotoUrl) linked to the existing Firebase UID. No second login/account.
 - `startLiveArenaRoom`, `listLiveArenaRooms`, `joinLiveArenaRoom`, `endLiveArenaRoom`: public/free and private/paid room lifecycle. The room list returns active public and private rooms; private rooms are marked locked in the client.
 - \`getLiveArenaWallet\`: signed-in user's balances; reports that top-ups/payouts are disabled.
@@ -30,6 +30,6 @@ No coin purchase endpoint is enabled. After Razorpay account onboarding, impleme
 \`\`\`
 
 ## Private Live paid-entry economics
-Private rooms require an entry fee from 1 to 100,000 coins. Public rooms must be free. Joining a private room debits the viewer's coins atomically; 70% (floored to whole units) is credited to the host as diamonds and the remaining coins are recorded as platform revenue. The per-user/per-room access document prevents repeat charges when a viewer rejoins. Room listing includes private room cards but never exposes a join credential. All payment and access writes are Admin-SDK-only.
+Private rooms require an entry fee from 1 to 100,000 coins. Public rooms must be free. Joining a private room debits the viewer's coins atomically; 70% (floored to whole units) is credited to the host as creator earnings and the remaining 30% is recorded as platform revenue. No additional withdrawal fee applies. The per-user/per-room access document prevents repeat charges when a viewer rejoins. Room listing includes private room cards but never exposes a join credential. All payment and access writes are Admin-SDK-only.
 
 The room callable currently controls discovery, authorization and wallet settlement. It does not yet mint LiveKit access tokens or connect the Android LiveKit player/publisher; media-room integration is a separate remaining task.
