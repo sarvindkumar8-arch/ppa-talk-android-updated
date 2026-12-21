@@ -49,6 +49,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var activeServerUrl by remember { mutableStateOf("") }
     var activeToken by remember { mutableStateOf("") }
     var activeIsHost by remember { mutableStateOf(false) }
+    var activeHostUid by remember { mutableStateOf("") }
     var activeRoomTitle by remember { mutableStateOf("") }
     var walletCoins by remember { mutableStateOf(0) }
     var walletDiamonds by remember { mutableStateOf(0) }
@@ -77,7 +78,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
-    fun connectToLiveRoom(roomId: String, roomTitle: String, host: Boolean) {
+    fun connectToLiveRoom(roomId: String, roomTitle: String, host: Boolean, hostUid: String = uid) {
         if (busy || roomId.isBlank()) return
         busy = true
         message = if (host) "Starting your Live camera…" else "Joining Live room…"
@@ -96,6 +97,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             activeRoomId = roomId
                             activeRoomTitle = roomTitle
                             activeIsHost = host
+                            activeHostUid = hostUid
                             activeServerUrl = server
                             activeToken = token
                             busy = false
@@ -154,6 +156,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
         activeServerUrl = ""
         activeToken = ""
         activeIsHost = false
+        activeHostUid = ""
         activeRoomTitle = ""
         busy = false
         refreshRooms()
@@ -190,6 +193,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             isHost = activeIsHost,
             title = activeRoomTitle,
             roomId = activeRoomId.orEmpty(),
+            creatorUid = activeHostUid,
             onExit = {
                 val roomId = activeRoomId
                 if (activeIsHost && roomId != null) {
@@ -336,7 +340,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                                 else connectToLiveRoom(
                                                     roomId,
                                                     room["title"] as? String ?: "Live",
-                                                    (room["hostUid"] as? String) == uid
+                                                    (room["hostUid"] as? String) == uid,
+                                                    room["hostUid"] as? String ?: ""
                                                 )
                                             },
                                             modifier = Modifier.fillMaxWidth()
@@ -564,7 +569,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                     refreshRooms()
                                 } else {
                                     busy = false
-                                    connectToLiveRoom(roomId, title.trim(), true)
+                                    connectToLiveRoom(roomId, title.trim(), true, uid)
                                 }
                             }
                             .addOnFailureListener {
