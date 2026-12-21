@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
+import java.util.UUID
 
 private val LiveBlue = Color(0xFF2457D6)
 private val LiveOrange = Color(0xFFF27A21)
@@ -44,6 +45,57 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var showRoomDialog by remember { mutableStateOf(false) }
     var rooms by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var roomsLoading by remember { mutableStateOf(false) }
+    var activeRoomId by remember { mutableStateOf<String?>(null) }
+    var activeServerUrl by remember { mutableStateOf("") }
+    var activeToken by remember { mutableStateOf("") }
+    var activeIsHost by remember { mutableStateOf(false) }
+    var activeRoomTitle by remember { mutableStateOf("") }
+
+    fun connectToLiveRoom(roomId: String, roomTitle: String, host: Boolean) {
+        if (busy || roomId.isBlank()) return
+        busy = true
+        message = if (host) "Starting your Live camera…" else "Joining Live room…"
+        val joinPayload = hashMapOf("roomId" to roomId, "idempotencyKey" to UUID.randomUUID().toString())
+        functions.getHttpsCallable("joinLiveArenaRoom").call(joinPayload)
+            .addOnSuccessListener {
+                functions.getHttpsCallable("createLiveArenaLiveKitToken").call(hashMapOf("roomId" to roomId))
+                    .addOnSuccessListener { tokenResult ->
+                        val data = tokenResult.data as? Map<*, *>
+                        val server = data?.get("serverUrl") as? String
+                        val token = data?.get("token") as? String
+                        if (server.isNullOrBlank() || token.isNullOrBlank()) {
+                            busy = false
+                            message = "Live connection details were incomplete. Please try again."
+                        } else {
+                            activeRoomId = roomId
+                            activeRoomTitle = roomTitle
+                            activeIsHost = host
+                            activeServerUrl = server
+                            activeToken = token
+                            busy = false
+                            message = ""
+                        }
+                    }
+                    .addOnFailureListener { error ->
+                        busy = false
+                        message = error.localizedMessage ?: "Could not create a secure Live connection."
+                    }
+            }
+            .addOnFailureListener { error ->
+                busy = false
+                message = error.localizedMessage ?: "Could not join this Live room."
+            }
+    }
+
+    fun clearLiveRoom() {
+        activeRoomId = null
+        activeServerUrl = ""
+        activeToken = ""
+        activeIsHost = false
+        activeRoomTitle = ""
+        busy = false
+        refreshRooms()
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) photoUri = uri
@@ -85,6 +137,24 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
+    if (activeRoomId != null && activeToken.isNotBlank()) {
+        LiveArenaVideoRoom(
+            serverUrl = activeServerUrl,
+            token = activeToken,
+            isHost = activeIsHost,
+            title = activeRoomTitle,
+            onExit = {
+                val roomId = activeRoomId
+                if (activeIsHost && roomId != null) {
+                    busy = true
+                    functions.getHttpsCallable("endLiveArenaRoom").call(hashMapOf("roomId" to roomId))
+                        .addOnCompleteListener { clearLiveRoom() }
+                } else {
+                    clearLiveRoom()
+                }
+            }
+        )
+    } else {
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp),
@@ -207,10 +277,19 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                             Icon(Icons.Default.Lock, "Private room")
                                             Text(((room["entryCoins"] as? Number)?.toInt() ?: 0).toString() + " coins")
                                         }
-                                        OutlinedButton(onClick = {
-                                            message = if (room["locked"] == true) "Private entry payment is not enabled yet."
-                                                else "Room listing is connected; LiveKit video joining is the next integration step."
-                                        }, modifier = Modifier.fillMaxWidth()) { Text("Open") }
+                                        OutlinedButton(
+                                            enabled = !busy,
+                                            onClick = {
+                                                val roomId = room["roomId"] as? String
+                                                if (roomId.isNullOrBlank()) message = "This Live room is missing its ID. Refresh and try again."
+                                                else connectToLiveRoom(
+                                                    roomId,
+                                                    room["title"] as? String ?: "Live",
+                                                    (room["hostUid"] as? String) == uid
+                                                )
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text(if (busy) "Please wait…" else "Open") }
                                     }
                                 }
                             }
@@ -219,7 +298,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                     }
                 }
                 "Go Live" -> item {
-                    EmptyLiveCard(Icons.Default.Videocam, "Creator Go Live", "Create a public or private room. Camera publishing is pending LiveKit integration.")
+                    EmptyLiveCard(Icons.Default.Videocam, "Creator Go Live", "Create a public or private room and start your camera stream.")
                     Button(onClick = { showRoomDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Set up Live Room") }
                 }
                 "Battle" -> item { EmptyLiveCard(Icons.Default.EmojiEvents, "Battle & Debate", "Battle invitation and debate controls are the next feature batch.") }
@@ -228,6 +307,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
         }
         if (message.isNotBlank()) item { Text(message, color = LiveBlue) }
+    }
     }
 
     if (showRoomDialog) {
@@ -253,12 +333,18 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                         busy = true
                         val payload = hashMapOf("title" to title.trim(), "visibility" to visibility, "entryCoins" to amount)
                         functions.getHttpsCallable("startLiveArenaRoom").call(payload)
-                            .addOnSuccessListener {
-                                busy = false
+                            .addOnSuccessListener { result ->
+                                val data = result.data as? Map<*, *>
+                                val roomId = data?.get("roomId") as? String
                                 showRoomDialog = false
-                                section = "Discover"
-                                message = "Live room created. Camera and viewer streaming still need LiveKit integration."
-                                refreshRooms()
+                                if (roomId.isNullOrBlank()) {
+                                    busy = false
+                                    message = "Room was created but its ID was not returned. Refresh Discover."
+                                    section = "Discover"
+                                    refreshRooms()
+                                } else {
+                                    connectToLiveRoom(roomId, title.trim(), true)
+                                }
                             }
                             .addOnFailureListener {
                                 busy = false
