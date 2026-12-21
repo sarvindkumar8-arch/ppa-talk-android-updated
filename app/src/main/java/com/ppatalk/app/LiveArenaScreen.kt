@@ -87,16 +87,6 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
-    fun clearLiveRoom() {
-        activeRoomId = null
-        activeServerUrl = ""
-        activeToken = ""
-        activeIsHost = false
-        activeRoomTitle = ""
-        busy = false
-        refreshRooms()
-    }
-
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) photoUri = uri
     }
@@ -114,6 +104,16 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 roomsLoading = false
                 message = it.localizedMessage ?: "Live rooms could not be loaded."
             }
+    }
+
+    fun clearLiveRoom() {
+        activeRoomId = null
+        activeServerUrl = ""
+        activeToken = ""
+        activeIsHost = false
+        activeRoomTitle = ""
+        busy = false
+        refreshRooms()
     }
 
     LaunchedEffect(uid) {
