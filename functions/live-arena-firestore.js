@@ -332,8 +332,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
             });
             if (progressCoins >= target) {
               const historyRef = liveRoomRef.collection("taskHistory").doc(task.taskId || giftTxRef.id);
+              const completedAt = FieldValue.serverTimestamp();
               tx.set(historyRef, { ...task, progressCoins, status: "completed",
-                completedAt: FieldValue.serverTimestamp(), completedByGiftTransactionId: giftTxRef.id });
+                completedAt, endedAt: completedAt, endedReason: "target_reached",
+                completedByGiftTransactionId: giftTxRef.id }, { merge: true });
             }
           }
         }
@@ -420,8 +422,15 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
       if (!access.exists || access.get("activeInRoom") === false) fail("permission-denied", "Join this Live to view task history.");
     }
-    const snap = await ref.collection("taskHistory").orderBy("endedAt", "desc").limit(50).get();
-    return { tasks: snap.docs.map((doc) => ({ taskId: doc.id, ...doc.data() })) };
+    // Read a bounded window, then sort using either endedAt or completedAt so
+    // older completed-task records (which predate endedAt) remain visible.
+    const snap = await ref.collection("taskHistory").limit(100).get();
+    const timestamp = (value) => value && typeof value.toMillis === "function" ? value.toMillis() :
+      value instanceof Date ? value.getTime() : Number(value) || 0;
+    const tasks = snap.docs.map((doc) => ({ taskId: doc.id, ...doc.data() }));
+    tasks.sort((a, b) => timestamp(b.endedAt || b.completedAt || b.createdAt) -
+      timestamp(a.endedAt || a.completedAt || a.createdAt));
+    return { tasks: tasks.slice(0, 50) };
   });
 
   const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async () => {
@@ -656,7 +665,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const historyRef = ref.collection("taskHistory").doc(finalTask.taskId || db.collection("liveArenaTaskIds").doc().id);
       await historyRef.set({ ...finalTask,
         status: finalTask.status === "active" ? "ended" : "completed",
-        ...(finalTask.status === "active" ? { endedAt: FieldValue.serverTimestamp(), endedReason: "live_ended" } : {})
+        endedAt: finalTask.endedAt || finalTask.completedAt || FieldValue.serverTimestamp(),
+        ...(finalTask.status === "active" ? { endedReason: "live_ended" } : {})
       }, { merge: true });
     }
     await ref.update({ status: "ended", viewerCount: 0, endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
