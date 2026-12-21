@@ -38,18 +38,11 @@ android {
 
     buildTypes {
         getByName("debug") {
-            // Use persistent signing when configured (CI); otherwise use Android's
-            // standard debug signing so local Termux builds don't require secrets.
-            if (hasCustomSigning) {
-                signingConfig = signingConfigs.getByName("custom")
-            }
+            if (hasCustomSigning) signingConfig = signingConfigs.getByName("custom")
         }
-
         getByName("release") {
             isMinifyEnabled = false
-            if (hasCustomSigning) {
-                signingConfig = signingConfigs.getByName("custom")
-            }
+            if (hasCustomSigning) signingConfig = signingConfigs.getByName("custom")
         }
     }
 
@@ -58,19 +51,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 
     buildFeatures {
         compose = true
-        // MainActivity selects the App Check provider using BuildConfig.DEBUG.
         buildConfig = true
     }
 }
 
 dependencies {
-    // Keep Kotlin stdlib and its JDK variants on the same version.
     implementation(platform("org.jetbrains.kotlin:kotlin-bom:2.0.21"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
@@ -91,22 +80,20 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-functions")
-    // 21.1.1 restores public HttpsCallableResult.data visibility (21.1.0 regression).
     implementation("com.google.firebase:firebase-functions:21.1.1")
-    // LiveKit realtime audio/video SDK for Live Arena streaming.
+
+    // LiveKit realtime audio/video SDK and Compose renderers for Live Arena.
     implementation("io.livekit:livekit-android:2.32.0")
-    // Razorpay Standard Checkout; payment amounts/orders are always created and verified server-side.
+    implementation("io.livekit:livekit-android-compose-components:2.4.2")
+
     implementation("com.razorpay:checkout:1.6.41")
     implementation("com.google.firebase:firebase-messaging")
-    // App Check: Play Integrity in release builds; debug provider for local/debug APKs.
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
-    // Restore the previously used WebRTC media engine for voice and video calls.
     implementation("io.github.webrtc-sdk:android:150.7871.04")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.media3:media3-exoplayer:1.9.1")
     implementation("androidx.media3:media3-transformer:1.9.1")
     implementation("androidx.media3:media3-ui:1.9.1")
-
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
