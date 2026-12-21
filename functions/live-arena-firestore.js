@@ -186,6 +186,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const idemKey = data.idempotencyKey;
     const quantity = data.quantity === undefined ? 1 : data.quantity;
     const battleId = data.battleId || null;
+    const roomId = data.roomId || null;
     if (typeof receiverUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(receiverUid) || receiverUid === senderUid) {
       fail("invalid-argument", "Choose a valid gift recipient.");
     }
@@ -193,11 +194,13 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (typeof idemKey !== "string" || !/^[A-Za-z0-9_-]{12,100}$/.test(idemKey)) fail("invalid-argument", "A unique idempotency key is required.");
     try { safePositiveInt(quantity, "Gift quantity", 99); } catch (_) { fail("invalid-argument", "Gift quantity must be between 1 and 99."); }
     if (battleId !== null && (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId))) fail("invalid-argument", "Invalid battle.");
+    if (roomId !== null && (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId))) fail("invalid-argument", "Invalid Live room.");
     await requireLiveUser(receiverUid);
     const giftRef = db.collection("liveArenaGifts").doc(giftId);
     const senderRef = walletRef(senderUid);
     const receiverRef = walletRef(receiverUid);
     const battleRef = battleId ? db.collection("liveArenaBattles").doc(battleId) : null;
+    const liveRoomRef = roomId ? roomRef(roomId) : null;
     const dedupeRef = db.collection("liveArenaGiftRequests").doc(requestId(senderUid, idemKey));
     const senderLedgerRef = ledgerCollection.doc();
     const receiverLedgerRef = ledgerCollection.doc();
@@ -209,7 +212,11 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const senderSnap = await tx.get(senderRef);
       const receiverSnap = await tx.get(receiverRef);
       const battleSnap = battleRef ? await tx.get(battleRef) : null;
+      const liveRoomSnap = liveRoomRef ? await tx.get(liveRoomRef) : null;
       if (!giftSnap.exists || giftSnap.get("active") !== true) fail("not-found", "Gift is not available.");
+      if (liveRoomRef && (!liveRoomSnap.exists || liveRoomSnap.get("status") !== "live" || liveRoomSnap.get("hostUid") !== receiverUid)) {
+        fail("failed-precondition", "Gift recipient must be the creator of this active Live.");
+      }
       if (battleRef && (!battleSnap.exists || battleSnap.get("status") !== "live" ||
           ![battleSnap.get("hostAUid"), battleSnap.get("hostBUid")].includes(receiverUid))) {
         fail("failed-precondition", "Recipient must be a host in an active battle.");
@@ -245,6 +252,44 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       return { duplicate: false, giftTransactionId: giftTxRef.id, coinsSpent: economics.coins,
         diamondsEarned: economics.diamonds, coinsLeft: coinsAfter };
     });
+  });
+
+  const updateLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const data = request.data || {};
+    const roomId = data.roomId;
+    const title = typeof data.title === "string" ? data.title.trim().slice(0, 80) : "";
+    const description = typeof data.description === "string" ? data.description.trim().slice(0, 240) : "";
+    const targetCoins = data.targetCoins;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    if (!title || !description) fail("invalid-argument", "Enter a task title and description.");
+    if (!Number.isSafeInteger(targetCoins) || targetCoins < 1 || targetCoins > 1000000) fail("invalid-argument", "Task target must be 1 to 1000000 gift coins.");
+    const ref = roomRef(roomId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || snap.get("status") !== "live") fail("not-found", "Live room is not active.");
+      if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the creator can manage Live tasks.");
+      tx.update(ref, { activeTask: { title, description, targetCoins, progressCoins: 0,
+        status: "active", createdAt: FieldValue.serverTimestamp(), createdBy: uid },
+        updatedAt: FieldValue.serverTimestamp() });
+    });
+    return { success: true, title, targetCoins, progressCoins: 0, status: "active" };
+  });
+
+  const getLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const snap = await roomRef(roomId).get();
+    if (!snap.exists || snap.get("status") !== "live") fail("not-found", "Live room is not active.");
+    if (snap.get("hostUid") !== uid) {
+      const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
+      if (!access.exists) fail("permission-denied", "Join this Live to view its task.");
+    }
+    const task = snap.get("activeTask") || null;
+    return { task };
   });
 
   const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async () => {
@@ -522,7 +567,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, requestCreatorRedeem };
 };
 
 module.exports.normalizeLiveChatText = normalizeLiveChatText;
