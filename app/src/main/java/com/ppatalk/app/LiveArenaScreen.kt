@@ -54,6 +54,28 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var walletDiamonds by remember { mutableStateOf(0) }
     var walletLoading by remember { mutableStateOf(false) }
     var walletMessage by remember { mutableStateOf("") }
+    var battleOpponentUid by remember { mutableStateOf("") }
+    var battleTopic by remember { mutableStateOf("") }
+    var battleId by remember { mutableStateOf("") }
+    var battleStatus by remember { mutableStateOf("none") }
+    var battleBusy by remember { mutableStateOf(false) }
+    var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var giftsLoading by remember { mutableStateOf(false) }
+    var giftMessage by remember { mutableStateOf("") }
+
+    fun refreshGiftCatalog() {
+        giftsLoading = true
+        functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                giftCatalog = (data?.get("gifts") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                giftsLoading = false
+            }
+            .addOnFailureListener { error ->
+                giftsLoading = false
+                giftMessage = error.localizedMessage ?: "Gift catalog could not be loaded."
+            }
+    }
 
     fun connectToLiveRoom(roomId: String, roomTitle: String, host: Boolean) {
         if (busy || roomId.isBlank()) return
@@ -159,6 +181,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(section, registered) { if (section == "Wallet" && registered == true) refreshWallet() }
+    LaunchedEffect(section, registered) { if (section == "Battle" && registered == true) refreshGiftCatalog() }
 
     if (activeRoomId != null && activeToken.isNotBlank()) {
         LiveArenaVideoRoom(
@@ -329,7 +352,146 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                     EmptyLiveCard(Icons.Default.Videocam, "Creator Go Live", "Create a public or private room and start your camera stream.")
                     Button(onClick = { showRoomDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Set up Live Room") }
                 }
-                "Battle" -> item { EmptyLiveCard(Icons.Default.EmojiEvents, "Battle & Debate", "Battle invitation and debate controls are the next feature batch.") }
+                "Battle" -> item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        EmptyLiveCard(Icons.Default.EmojiEvents, "Live Battle & Debate", "Invite another registered Live creator by Live ID. Gifts sent during an active battle add to the recipient's score.")
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Create a 1v1 battle", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    value = battleOpponentUid,
+                                    onValueChange = { battleOpponentUid = it.trim().take(128) },
+                                    label = { Text("Opponent PPA / Live user ID") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    enabled = battleStatus == "none" || battleStatus == "ended"
+                                )
+                                OutlinedTextField(
+                                    value = battleTopic,
+                                    onValueChange = { battleTopic = it.take(160) },
+                                    label = { Text("Battle / debate topic") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = battleStatus == "none" || battleStatus == "ended"
+                                )
+                                if (battleId.isNotBlank()) {
+                                    Text("Battle ID: $battleId", style = MaterialTheme.typography.bodySmall)
+                                    Text("Status: $battleStatus", fontWeight = FontWeight.SemiBold)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        enabled = !battleBusy && battleOpponentUid.isNotBlank() && battleTopic.isNotBlank() &&
+                                            (battleStatus == "none" || battleStatus == "ended"),
+                                        onClick = {
+                                            battleBusy = true
+                                            giftMessage = ""
+                                            functions.getHttpsCallable("createLiveArenaBattle")
+                                                .call(hashMapOf("opponentUid" to battleOpponentUid, "topic" to battleTopic.trim()))
+                                                .addOnSuccessListener { result ->
+                                                    val data = result.data as? Map<*, *>
+                                                    battleId = data?.get("battleId") as? String ?: ""
+                                                    battleStatus = data?.get("status") as? String ?: "pending"
+                                                    battleBusy = false
+                                                    giftMessage = if (battleId.isBlank()) "Battle ID was not returned." else "Battle invitation created."
+                                                }
+                                                .addOnFailureListener { error ->
+                                                    battleBusy = false
+                                                    giftMessage = error.localizedMessage ?: "Could not create battle."
+                                                }
+                                        }
+                                    ) { Text("Create invite") }
+                                    Button(
+                                        enabled = !battleBusy && battleId.isNotBlank() && battleStatus == "pending",
+                                        onClick = {
+                                            battleBusy = true
+                                            functions.getHttpsCallable("startLiveArenaBattle")
+                                                .call(hashMapOf("battleId" to battleId))
+                                                .addOnSuccessListener {
+                                                    battleStatus = "live"
+                                                    battleBusy = false
+                                                    giftMessage = "Battle started. Send battle gifts below to add score."
+                                                }
+                                                .addOnFailureListener { error ->
+                                                    battleBusy = false
+                                                    giftMessage = error.localizedMessage ?: "Could not start battle."
+                                                }
+                                        }
+                                    ) { Text("Start") }
+                                    OutlinedButton(
+                                        enabled = !battleBusy && battleId.isNotBlank() && battleStatus == "live",
+                                        onClick = {
+                                            battleBusy = true
+                                            functions.getHttpsCallable("endLiveArenaBattle")
+                                                .call(hashMapOf("battleId" to battleId))
+                                                .addOnSuccessListener { result ->
+                                                    val data = result.data as? Map<*, *>
+                                                    battleStatus = "ended"
+                                                    val scoreA = (data?.get("scoreA") as? Number)?.toInt() ?: 0
+                                                    val scoreB = (data?.get("scoreB") as? Number)?.toInt() ?: 0
+                                                    giftMessage = "Battle ended. Final score: $scoreA - $scoreB"
+                                                    battleBusy = false
+                                                }
+                                                .addOnFailureListener { error ->
+                                                    battleBusy = false
+                                                    giftMessage = error.localizedMessage ?: "Could not end battle."
+                                                }
+                                        }
+                                    ) { Text("End") }
+                                }
+                                if (battleBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (giftMessage.isNotBlank()) Text(giftMessage, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Gift catalog", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { refreshGiftCatalog() }, enabled = !giftsLoading) { Icon(Icons.Default.Refresh, "Refresh gifts") }
+                        }
+                        if (giftsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else if (giftCatalog.isEmpty()) Text("No active gifts are available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        giftCatalog.forEach { gift ->
+                            val giftId = gift["giftId"] as? String ?: ""
+                            val giftName = gift["name"] as? String ?: "Gift"
+                            val price = (gift["coinPrice"] as? Number)?.toInt() ?: 0
+                            Card(Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(giftName, fontWeight = FontWeight.Bold)
+                                        Text("$price coins", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Button(
+                                        enabled = !battleBusy && battleStatus == "live" && battleId.isNotBlank() &&
+                                            battleOpponentUid.isNotBlank() && giftId.isNotBlank(),
+                                        onClick = {
+                                            battleBusy = true
+                                            giftMessage = ""
+                                            functions.getHttpsCallable("sendLiveArenaGift")
+                                                .call(hashMapOf(
+                                                    "receiverUid" to battleOpponentUid,
+                                                    "giftId" to giftId,
+                                                    "quantity" to 1,
+                                                    "battleId" to battleId,
+                                                    "idempotencyKey" to UUID.randomUUID().toString()
+                                                ))
+                                                .addOnSuccessListener { result ->
+                                                    val data = result.data as? Map<*, *>
+                                                    val spent = (data?.get("coinsSpent") as? Number)?.toInt() ?: 0
+                                                    val left = (data?.get("coinsLeft") as? Number)?.toInt()
+                                                    giftMessage = if (data?.get("duplicate") == true) "Gift request already processed."
+                                                        else "Gift sent. $spent coins spent" + (left?.let { ", $it coins left." } ?: ".")
+                                                    battleBusy = false
+                                                }
+                                                .addOnFailureListener { error ->
+                                                    battleBusy = false
+                                                    giftMessage = error.localizedMessage ?: "Gift could not be sent."
+                                                }
+                                        }
+                                    ) { Text("Send") }
+                                }
+                            }
+                        }
+                        Text("Gift sending requires an active battle and sufficient purchased coins. Coin top-ups are not enabled yet.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 "Private" -> item { EmptyLiveCard(Icons.Default.Lock, "Private rooms", "Private rooms display a lock and entry coin requirement.") }
                 "Wallet" -> item {
                     Card(Modifier.fillMaxWidth()) {
