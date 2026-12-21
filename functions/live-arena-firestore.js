@@ -273,6 +273,28 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { roomId: ref.id, status: "live", visibility, entryCoins };
   });
 
+  const updateLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-update-settings", uid, 20, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    const visibility = request.data && request.data.visibility;
+    const entryCoins = request.data && request.data.entryCoins;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    if (!["public", "private"].includes(visibility)) fail("invalid-argument", "Choose public or private Live.");
+    if (!Number.isSafeInteger(entryCoins) || entryCoins < 0 || entryCoins > 100000) fail("invalid-argument", "Entry fee must be 0 to 100000 coins.");
+    if (visibility === "public" && entryCoins !== 0) fail("invalid-argument", "Public Live rooms must be free.");
+    if (visibility === "private" && entryCoins < 1) fail("invalid-argument", "Private Live rooms require at least 1 coin.");
+    const ref = roomRef(roomId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || snap.get("status") !== "live") fail("not-found", "Live room is no longer active.");
+      if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the creator can change Live settings.");
+      tx.update(ref, { visibility, entryCoins, settingsUpdatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    });
+    return { success: true, roomId, visibility, entryCoins };
+  });
+
   const listLiveArenaRooms = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -304,7 +326,13 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const room = roomSnap.data();
       if (room.hostUid === uid) return { joined: true, roomId, charged: 0, role: "host" };
       const accessSnap = await tx.get(accessRef);
-      if (accessSnap.exists) return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: true };
+      if (accessSnap.exists) {
+        const previousAccess = accessSnap.data();
+        if (room.visibility === "private" && !(Number.isSafeInteger(previousAccess.paidCoins) && previousAccess.paidCoins > 0)) {
+          fail("permission-denied", "This room is now Private. A paid session entry is required.");
+        }
+        return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: true };
+      }
       if (Number(room.viewerCount || 0) >= Number(room.maxViewers || 500)) fail("resource-exhausted", "This Live room is full.");
       if (room.visibility === "private") {
         const fee = safePositiveInt(room.entryCoins, "Private Live entry fee", 100000);
@@ -469,7 +497,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, requestCreatorRedeem };
 };
 
 module.exports.normalizeLiveChatText = normalizeLiveChatText;
