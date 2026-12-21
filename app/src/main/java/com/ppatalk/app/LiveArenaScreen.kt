@@ -166,6 +166,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             token = activeToken,
             isHost = activeIsHost,
             title = activeRoomTitle,
+            roomId = activeRoomId.orEmpty(),
             onExit = {
                 val roomId = activeRoomId
                 if (activeIsHost && roomId != null) {
