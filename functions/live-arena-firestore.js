@@ -508,9 +508,21 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   });
 
 
+  const listLiveArenaModeration = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the creator can view moderation state.");
+    const snap = await db.collection("liveArenaRoomModeration").doc(roomId).collection("members").get();
+    return { members: snap.docs.map((doc) => ({ uid: doc.id, status: doc.get("status") || "active" })) };
+  });
+
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
     createLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, requestCreatorRedeem };
 };
 
 module.exports.normalizeLiveChatText = normalizeLiveChatText;
