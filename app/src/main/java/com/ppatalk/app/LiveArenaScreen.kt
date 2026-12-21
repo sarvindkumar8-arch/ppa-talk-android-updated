@@ -131,7 +131,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 else {
                                     busy = true
                                     val photoRef = FirebaseStorage.getInstance().reference
-                                        .child("liveArenaProfiles/" + uid + "/profile_" + System.currentTimeMillis() + ".jpg")
+                                        .child("profile_photos/" + uid + "/live_arena_" + System.currentTimeMillis() + ".jpg")
                                     photoRef.putFile(photoUri!!)
                                         .continueWithTask { task ->
                                             if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Photo upload failed."))
