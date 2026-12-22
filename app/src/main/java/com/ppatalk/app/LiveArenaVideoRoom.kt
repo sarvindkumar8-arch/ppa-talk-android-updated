@@ -104,6 +104,7 @@ internal fun LiveArenaVideoRoom(
     var debateRemainingSeconds by remember(battleId) { mutableStateOf(0L) }
     var debateTurnBusy by remember(battleId) { mutableStateOf(false) }
     var debateTurnMessage by remember(battleId) { mutableStateOf("") }
+    var viewerCount by remember(roomId) { mutableStateOf(0) }
     var roomVisibility by remember(roomId) { mutableStateOf("public") }
     var roomEntryFee by remember(roomId) { mutableStateOf("49") }
     var settingsBusy by remember(roomId) { mutableStateOf(false) }
@@ -153,6 +154,18 @@ internal fun LiveArenaVideoRoom(
         while (true) {
             delay(5000)
             refreshLivePolls()
+        }
+    }
+
+    LaunchedEffect(roomId) {
+        while (true) {
+            functions.getHttpsCallable("getLiveArenaRoomAudience")
+                .call(hashMapOf("roomId" to roomId))
+                .addOnSuccessListener { result ->
+                    val data = result.data as? Map<*, *>
+                    viewerCount = (data?.get("viewerCount") as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+                }
+            delay(5000)
         }
     }
 
@@ -421,6 +434,14 @@ internal fun LiveArenaVideoRoom(
                     }
                 }
                 Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("LIVE", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        Text("👥 $viewerCount watching", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                    }
                     if (isHost) {
                         Column(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 8.dp),
