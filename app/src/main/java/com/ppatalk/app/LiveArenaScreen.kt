@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import java.util.UUID
 
@@ -65,6 +66,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftsLoading by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
+    var isLiveArenaAdmin by remember { mutableStateOf(false) }
 
     fun refreshGiftCatalog() {
         giftsLoading = true
@@ -180,6 +182,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(uid) {
+        FirebaseAuth.getInstance().currentUser?.getIdToken(false)
+            ?.addOnSuccessListener { tokenResult -> isLiveArenaAdmin = tokenResult.claims["admin"] == true }
         functions.getHttpsCallable("getLiveArenaUserProfile").call()
             .addOnSuccessListener { result ->
                 val data = result.data as? Map<*, *>
@@ -321,12 +325,13 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
         } else {
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Discover", "Go Live", "Battle", "Private", "Wallet").forEach {
+                    (listOf("Discover", "Go Live", "Battle", "Private", "Wallet") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()).forEach {
                         FilterChip(section == it, { section = it }, label = { Text(it) })
                     }
                 }
             }
             when (section) {
+                "Admin Reports" -> item { LiveArenaAdminReportsScreen() }
                 "Discover" -> {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
