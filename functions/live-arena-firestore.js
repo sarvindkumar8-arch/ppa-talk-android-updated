@@ -763,6 +763,41 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       createdAt: doc.get("createdAt") && doc.get("createdAt").toMillis ? doc.get("createdAt").toMillis() : null })) };
   });
 
+  const setLiveArenaModerator = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const data = request.data || {};
+    const roomId = data.roomId;
+    const targetUid = data.targetUid;
+    const action = data.action;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof targetUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(targetUid) ||
+        !["grant", "update", "revoke"].includes(action)) {
+      fail("invalid-argument", "Invalid moderator request.");
+    }
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the creator can manage moderators.");
+    if (targetUid === uid || targetUid === room.get("hostUid")) fail("invalid-argument", "The creator cannot be added as a moderator.");
+    const target = await liveUserRef(targetUid).get();
+    if (!target.exists || target.get("status") !== "active") fail("failed-precondition", "The selected user must have an active Live Arena profile.");
+    const moderatorRef = roomRef(roomId).collection("moderators").doc(targetUid);
+    if (action === "revoke") {
+      await moderatorRef.delete();
+      return { success: true, action, targetUid };
+    }
+    const permissions = data.permissions || {};
+    const chatModeration = permissions.chatModeration === true;
+    const manageViewers = permissions.manageViewers === true;
+    if (!chatModeration && !manageViewers) fail("invalid-argument", "Select at least one moderator permission.");
+    await moderatorRef.set({
+      uid: targetUid, role: "moderator", permissions: { chatModeration, manageViewers },
+      grantedBy: uid, updatedAt: FieldValue.serverTimestamp(),
+      ...(action === "grant" ? { createdAt: FieldValue.serverTimestamp() } : {})
+    }, { merge: true });
+    return { success: true, action, targetUid, permissions: { chatModeration, manageViewers } };
+  });
+
   const moderateLiveArenaViewer = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -775,8 +810,15 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const ref = roomRef(roomId);
     const room = await ref.get();
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
-    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the creator can moderate viewers in this Live.");
-    if (targetUid === uid) fail("invalid-argument", "You cannot moderate yourself.");
+    const isHost = room.get("hostUid") === uid;
+    const moderatorSnap = isHost ? null : await ref.collection("moderators").doc(uid).get();
+    const moderatorPermissions = moderatorSnap && moderatorSnap.exists ? (moderatorSnap.get("permissions") || {}) : {};
+    if (!isHost && !moderatorSnap.exists) fail("permission-denied", "Only the creator or an assigned moderator can moderate this Live.");
+    const needsViewerManagement = ["remove", "block", "unblock"].includes(action);
+    const permitted = isHost || (needsViewerManagement ? moderatorPermissions.manageViewers === true :
+      moderatorPermissions.chatModeration === true);
+    if (!permitted) fail("permission-denied", "Your moderator role does not include this permission.");
+    if (targetUid === uid || targetUid === room.get("hostUid")) fail("invalid-argument", "You cannot moderate the creator or yourself.");
     const memberRef = db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(targetUid);
     const status = action === "mute" ? "muted" : action === "remove" ? "removed" :
       action === "block" ? "blocked" : action === "unblock" ? "unblocked" : "active";
@@ -825,12 +867,20 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const room = await roomRef(roomId).get();
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
-    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the creator can view moderation state.");
-    const snap = await db.collection("liveArenaRoomModeration").doc(roomId).collection("members").get();
-    return { members: snap.docs.map((doc) => ({ uid: doc.id, status: doc.get("status") || "active" })) };
+    const isHost = room.get("hostUid") === uid;
+    const moderator = isHost ? null : await ref.collection("moderators").doc(uid).get();
+    if (!isHost && !moderator.exists) fail("permission-denied", "Only the creator or an assigned moderator can view moderation state.");
+    const [members, moderators] = await Promise.all([
+      db.collection("liveArenaRoomModeration").doc(roomId).collection("members").get(),
+      ref.collection("moderators").get()
+    ]);
+    return {
+      members: members.docs.map((doc) => ({ uid: doc.id, status: doc.get("status") || "active" })),
+      moderators: moderators.docs.map((doc) => ({ uid: doc.id, role: "moderator", permissions: doc.get("permissions") || {} }))
+    };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog,
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
 };
