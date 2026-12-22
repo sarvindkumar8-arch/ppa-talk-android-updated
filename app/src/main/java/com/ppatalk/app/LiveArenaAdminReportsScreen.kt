@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,12 +23,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import com.google.firebase.functions.FirebaseFunctions
 
 @Composable
 internal fun LiveArenaAdminReportsScreen() {
     val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppForeground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> isAppForeground = true
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> isAppForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        isAppForeground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var status by remember { mutableStateOf("open") }
     var reports by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -68,7 +90,15 @@ internal fun LiveArenaAdminReportsScreen() {
             }
     }
 
-    LaunchedEffect(status) { refresh() }
+    LaunchedEffect(status, isAppForeground) {
+        if (isAppForeground) {
+            refresh()
+            while (true) {
+                delay(30_000)
+                if (isAppForeground && !loading) refresh()
+            }
+        }
+    }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Live Arena Reports", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -91,6 +121,12 @@ internal fun LiveArenaAdminReportsScreen() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(report["reason"] as? String ?: "Other", fontWeight = FontWeight.Bold)
                     Text("Status: " + (report["status"] as? String ?: "open"))
+                    (report["createdAt"] as? Number)?.toLong()?.takeIf { it > 0L }?.let { timestamp ->
+                        val formatted = remember(timestamp) {
+                            SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(timestamp))
+                        }
+                        Text("Reported: $formatted", style = MaterialTheme.typography.bodySmall)
+                    }
                     Text("Room: " + (report["roomId"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
                     Text("Reporter: " + (report["reporterUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
                     Text("Reported user: " + (report["targetUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
