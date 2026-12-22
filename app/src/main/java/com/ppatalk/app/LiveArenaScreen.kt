@@ -78,6 +78,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var walletTransactions by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var walletHistoryLoading by remember { mutableStateOf(false) }
     var walletHistoryMessage by remember { mutableStateOf("") }
+    var walletHistoryFilter by remember { mutableStateOf("All") }
     var battleOpponentUid by remember { mutableStateOf("") }
     var battleOpponentLiveId by remember { mutableStateOf("") }
     var battleTopic by remember { mutableStateOf("") }
@@ -1144,14 +1145,39 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             }, enabled = !walletLoading && !walletHistoryLoading, modifier = Modifier.fillMaxWidth()) { Text("Refresh balance & history") }
                             Divider()
                             Text("Recent Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Showing up to 30 latest wallet movements.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("All", "Coins", "Diamonds").forEach { filter ->
+                                    FilterChip(
+                                        selected = walletHistoryFilter == filter,
+                                        onClick = { walletHistoryFilter = filter },
+                                        label = { Text(filter) }
+                                    )
+                                }
+                            }
                             if (walletHistoryLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                             if (walletHistoryMessage.isNotBlank()) {
                                 Text(walletHistoryMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             }
-                            if (!walletHistoryLoading && walletTransactions.isEmpty() && walletHistoryMessage.isBlank()) {
-                                Text("No wallet transactions yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val filteredWalletTransactions = walletTransactions.filter { transaction ->
+                                val currency = (transaction["currency"] as? String ?: "").lowercase()
+                                when (walletHistoryFilter) {
+                                    "Coins" -> currency == "coin" || currency == "coins"
+                                    "Diamonds" -> currency == "diamond" || currency == "diamonds"
+                                    else -> true
+                                }
                             }
-                            walletTransactions.forEach { transaction ->
+                            if (!walletHistoryLoading && filteredWalletTransactions.isEmpty() && walletHistoryMessage.isBlank()) {
+                                Text(
+                                    if (walletTransactions.isEmpty()) "No wallet transactions yet." else "No " + walletHistoryFilter.lowercase() + " transactions in this history.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            filteredWalletTransactions.forEach { transaction ->
                                 val type = transaction["type"] as? String ?: "wallet_update"
                                 val currency = transaction["currency"] as? String ?: ""
                                 val delta = (transaction["delta"] as? Number)?.toInt() ?: 0
