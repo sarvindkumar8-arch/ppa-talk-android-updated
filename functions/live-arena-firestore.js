@@ -1474,7 +1474,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const listLiveArenaGuestInvitations = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
-    await consumeRateLimit("live-arena-guest-invitations", uid, 30, 60 * 60 * 1000);
+    await consumeRateLimit("live-arena-guest-invitations", uid, 90, 60 * 60 * 1000);
     const snap = await db.collection("liveArenaGuestInvitations").where("invitedUid", "==", uid).limit(50).get();
     const pendingDocs = snap.docs.filter((doc) => doc.get("status") === "invited")
       .sort((a, b) => {
