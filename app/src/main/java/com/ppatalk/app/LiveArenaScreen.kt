@@ -80,6 +80,9 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftsLoading by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
+    var creatorAnalytics by remember { mutableStateOf<Map<*, *>?>(null) }
+    var creatorAnalyticsLoading by remember { mutableStateOf(false) }
+    var creatorAnalyticsMessage by remember { mutableStateOf("") }
     var leaderboard by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var leaderboardLoading by remember { mutableStateOf(false) }
     var leaderboardMessage by remember { mutableStateOf("") }
@@ -199,6 +202,21 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
+    fun refreshCreatorAnalytics() {
+        if (registered != true || creatorAnalyticsLoading) return
+        creatorAnalyticsLoading = true
+        creatorAnalyticsMessage = ""
+        functions.getHttpsCallable("getLiveArenaCreatorAnalytics").call()
+            .addOnSuccessListener { result ->
+                creatorAnalytics = result.data as? Map<*, *>
+                creatorAnalyticsLoading = false
+            }
+            .addOnFailureListener { error ->
+                creatorAnalyticsLoading = false
+                creatorAnalyticsMessage = error.localizedMessage ?: "Creator analytics could not be loaded."
+            }
+    }
+
     fun refreshLeaderboard() {
         if (registered != true || leaderboardLoading) return
         leaderboardLoading = true
@@ -309,6 +327,9 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 refreshGuestInvitations()
             }
         }
+    }
+    LaunchedEffect(section, registered) {
+        if (section == "Analytics" && registered == true) refreshCreatorAnalytics()
     }
     LaunchedEffect(section, registered) { if (section == "Leaderboard" && registered == true) refreshLeaderboard() }
     LaunchedEffect(section, registered) {
@@ -443,7 +464,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
         } else {
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf("Discover", "Go Live", "Battle", "Private", "Wallet", "Leaderboard") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()).forEach {
+                    (listOf("Discover", "Go Live", "Battle", "Private", "Wallet", "Analytics", "Leaderboard") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()).forEach {
                         FilterChip(section == it, { section = it }, label = { Text(it) })
                     }
                 }
@@ -863,6 +884,66 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                     }
                 }
                 "Private" -> item { EmptyLiveCard(Icons.Default.Lock, "Private rooms", "Private rooms display a lock and entry coin requirement.") }
+                "Analytics" -> {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Creator Analytics", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("Your received-gift performance • last 7 days and all time",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { refreshCreatorAnalytics() }, enabled = !creatorAnalyticsLoading) {
+                                Icon(Icons.Default.Refresh, "Refresh creator analytics")
+                            }
+                        }
+                        if (creatorAnalyticsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (creatorAnalyticsMessage.isNotBlank()) Text(creatorAnalyticsMessage, color = MaterialTheme.colorScheme.error)
+                        creatorAnalytics?.let { stats ->
+                            val allDiamonds = (stats["diamondsAllTime"] as? Number)?.toLong() ?: 0L
+                            val weekDiamonds = (stats["diamonds7d"] as? Number)?.toLong() ?: 0L
+                            val allGifts = (stats["giftsReceivedAllTime"] as? Number)?.toInt() ?: 0
+                            val weekGifts = (stats["giftsReceived7d"] as? Number)?.toInt() ?: 0
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("Diamonds • 7 days", style = MaterialTheme.typography.bodySmall)
+                                            Text(weekDiamonds.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LiveOrange)
+                                        }
+                                    }
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("Gifts • 7 days", style = MaterialTheme.typography.bodySmall)
+                                            Text(weekGifts.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("All-time diamonds", style = MaterialTheme.typography.bodySmall)
+                                            Text(allDiamonds.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LiveOrange)
+                                        }
+                                    }
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("All-time gifts", style = MaterialTheme.typography.bodySmall)
+                                            Text(allGifts.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            if (stats["mayBePartial"] == true) {
+                                Text("Showing the latest 500 eligible ledger entries; older totals may be incomplete.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else if (!creatorAnalyticsLoading && creatorAnalyticsMessage.isBlank()) {
+                            EmptyLiveCard(Icons.Default.Insights, "No gift analytics yet", "Your received-gift statistics will appear here when viewers send eligible gifts.")
+                        }
+                        Text("Analytics show received creator diamonds, not withdrawable cash. Withdrawals remain disabled until payment and KYC onboarding.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 "Leaderboard" -> {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
