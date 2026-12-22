@@ -50,6 +50,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var showRoomDialog by remember { mutableStateOf(false) }
     var rooms by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var roomsLoading by remember { mutableStateOf(false) }
+    var discoverSearch by remember { mutableStateOf("") }
+    var discoverFilter by remember { mutableStateOf("All") }
     var activeRoomId by remember { mutableStateOf<String?>(null) }
     var activeServerUrl by remember { mutableStateOf("") }
     var activeToken by remember { mutableStateOf("") }
@@ -431,6 +433,23 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             when (section) {
                 "Admin Reports" -> item { LiveArenaAdminReportsScreen() }
                 "Discover" -> {
+                    val visibleRooms = rooms.filter { room ->
+                        val query = discoverSearch.trim()
+                        val searchable = ((room["hostName"] as? String).orEmpty() + " " +
+                            (room["title"] as? String).orEmpty())
+                        val matchesQuery = query.isBlank() || searchable.contains(query, ignoreCase = true)
+                        val roomVisibility = room["visibility"] as? String ?: if (room["locked"] == true) "private" else "public"
+                        val matchesFilter = when (discoverFilter) {
+                            "Public" -> roomVisibility == "public"
+                            "Private" -> roomVisibility == "private"
+                            else -> true
+                        }
+                        matchesQuery && matchesFilter
+                    }.let { filtered ->
+                        if (discoverFilter == "Popular") filtered.sortedByDescending {
+                            (it["viewerCount"] as? Number)?.toInt() ?: 0
+                        } else filtered
+                    }
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,10 +495,33 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             Text("Live now", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             IconButton(onClick = { refreshRooms() }, enabled = !roomsLoading) { Icon(Icons.Default.Refresh, "Refresh") }
                         }
+                        OutlinedTextField(
+                            value = discoverSearch,
+                            onValueChange = { discoverSearch = it.take(60) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Search creator or Live title") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (discoverSearch.isNotBlank()) IconButton(onClick = { discoverSearch = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            listOf("All", "Public", "Private", "Popular").forEach { filter ->
+                                FilterChip(
+                                    selected = discoverFilter == filter,
+                                    onClick = { discoverFilter = filter },
+                                    label = { Text(filter) }
+                                )
+                            }
+                        }
                         if (roomsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if (rooms.isEmpty()) EmptyLiveCard(Icons.Default.LiveTv, "No creators are live right now", "Live rooms will appear here.")
+                        else if (visibleRooms.isEmpty()) Text("No Live rooms match this search or filter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(rooms.chunked(2)) { pair ->
+                    items(visibleRooms.chunked(2)) { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             pair.forEach { room ->
                                 Card(Modifier.weight(1f)) {
