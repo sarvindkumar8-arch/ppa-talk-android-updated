@@ -590,11 +590,21 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                     Text("Your recent battles", fontWeight = FontWeight.SemiBold)
                                     otherBattles.take(5).forEach { battle ->
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            val listedStatus = battle["status"] as? String ?: "unknown"
+                                            val listedWinnerUid = battle["winnerUid"] as? String
+                                            val listedResult = if (listedStatus == "ended") {
+                                                when (listedWinnerUid) {
+                                                    uid -> "You won"
+                                                    null, "" -> "Draw"
+                                                    else -> "You lost"
+                                                }
+                                            } else null
                                             Text(
                                                 (battle["topic"] as? String ?: "Battle") + " · " +
-                                                    (battle["status"] as? String ?: "unknown") + " · " +
+                                                    listedStatus + " · " +
                                                     ((battle["scoreA"] as? Number)?.toInt() ?: 0) + " - " +
-                                                    ((battle["scoreB"] as? Number)?.toInt() ?: 0),
+                                                    ((battle["scoreB"] as? Number)?.toInt() ?: 0) +
+                                                    (listedResult?.let { " · $it" } ?: ""),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                             val listedBattleId = battle["battleId"] as? String ?: ""
