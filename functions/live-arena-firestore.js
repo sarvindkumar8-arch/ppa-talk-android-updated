@@ -807,6 +807,60 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { submitted: true, reportId: reportRef.id, status: "open" };
   });
 
+  const requireLiveArenaAdmin = (request) => {
+    const uid = requireUid(request);
+    if (!request.auth.token || request.auth.token.admin !== true) {
+      fail("permission-denied", "Only an authorized PPA administrator can review Live Arena reports.");
+    }
+    return uid;
+  };
+
+  const listLiveArenaReports = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const adminUid = requireLiveArenaAdmin(request);
+    await consumeRateLimit("live-arena-admin-reports", adminUid, 60, 60 * 60 * 1000);
+    const requestedStatus = request.data && request.data.status;
+    if (requestedStatus !== undefined && !["open", "resolved", "dismissed", "all"].includes(requestedStatus)) {
+      fail("invalid-argument", "Choose a valid report status.");
+    }
+    const snap = await db.collection("liveArenaReports").orderBy("createdAt", "desc").limit(100).get();
+    const reports = snap.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        reportId: doc.id, roomId: data.roomId || null, reporterUid: data.reporterUid || null,
+        targetUid: data.targetUid || null, messageId: data.messageId || null,
+        messageText: String(data.messageText || "").slice(0, 500),
+        reason: String(data.reason || "Other"), details: String(data.details || "").slice(0, 500),
+        status: String(data.status || "open"),
+        createdAt: data.createdAt && typeof data.createdAt.toMillis === "function" ? data.createdAt.toMillis() : null,
+        reviewedBy: data.reviewedBy || null, reviewNote: String(data.reviewNote || "").slice(0, 500),
+        reviewedAt: data.reviewedAt && typeof data.reviewedAt.toMillis === "function" ? data.reviewedAt.toMillis() : null
+      };
+    }).filter((report) => !requestedStatus || requestedStatus === "all" || report.status === requestedStatus);
+    return { reports, limit: 100 };
+  });
+
+  const reviewLiveArenaReport = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const adminUid = requireLiveArenaAdmin(request);
+    await consumeRateLimit("live-arena-admin-review-report", adminUid, 60, 60 * 60 * 1000);
+    const data = request.data || {};
+    const reportId = data.reportId;
+    const status = data.status;
+    const reviewNote = typeof data.reviewNote === "string" ? data.reviewNote.trim() : "";
+    if (typeof reportId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(reportId) ||
+        !["resolved", "dismissed"].includes(status) || reviewNote.length > 500) {
+      fail("invalid-argument", "Invalid Live Arena report review.");
+    }
+    const ref = db.collection("liveArenaReports").doc(reportId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) fail("not-found", "Live Arena report not found.");
+      if (snap.get("status") !== "open") fail("failed-precondition", "This report has already been reviewed.");
+      tx.update(ref, { status, reviewedBy: adminUid, reviewNote,
+        reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return { reportId, status, reviewed: true };
+    });
+  });
+
   const setLiveArenaModerator = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -954,7 +1008,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
