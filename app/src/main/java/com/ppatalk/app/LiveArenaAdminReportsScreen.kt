@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -75,38 +73,32 @@ internal fun LiveArenaAdminReportsScreen() {
             Text("No reports found for this filter.", style = MaterialTheme.typography.bodyMedium)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(reports, key = { it["reportId"] as? String ?: it.hashCode().toString() }) { report ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(report["reason"] as? String ?: "Other", fontWeight = FontWeight.Bold)
-                        Text("Status: " + (report["status"] as? String ?: "open"))
-                        Text("Room: " + (report["roomId"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
-                        Text("Reporter: " + (report["reporterUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
-                        Text("Reported user: " + (report["targetUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
-                        (report["messageText"] as? String)?.takeIf { it.isNotBlank() }?.let {
-                            Text("Reported message: $it", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        (report["details"] as? String)?.takeIf { it.isNotBlank() }?.let {
-                            Text("Details: $it", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        (report["reviewNote"] as? String)?.takeIf { it.isNotBlank() }?.let {
-                            Text("Review note: $it", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (report["status"] == "open") {
-                            Button(onClick = { selectedReport = report; reviewNote = "" },
-                                enabled = busyReportId.isBlank(), modifier = Modifier.fillMaxWidth()) {
-                                Text("Review report")
-                            }
+            items(reports,        reports.forEach { report ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(report["reason"] as? String ?: "Other", fontWeight = FontWeight.Bold)
+                    Text("Status: " + (report["status"] as? String ?: "open"))
+                    Text("Room: " + (report["roomId"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
+                    Text("Reporter: " + (report["reporterUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
+                    Text("Reported user: " + (report["targetUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
+                    (report["messageText"] as? String)?.takeIf { it.isNotBlank() }?.let {
+                        Text("Reported message: $it", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    (report["details"] as? String)?.takeIf { it.isNotBlank() }?.let {
+                        Text("Details: $it", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    (report["reviewNote"] as? String)?.takeIf { it.isNotBlank() }?.let {
+                        Text("Review note: $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (report["status"] == "open") {
+                        Button(onClick = { selectedReport = report; reviewNote = "" },
+                            enabled = busyReportId.isBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text("Review report")
                         }
                     }
                 }
             }
-        }
-    }
-
-    selectedReport?.let { report ->
-        AlertDialog(
-            onDismissRequest = { if (busyReportId.isBlank()) selectedReport = null },
+        } if (busyReportId.isBlank()) selectedReport = null },
             title = { Text("Review report") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
