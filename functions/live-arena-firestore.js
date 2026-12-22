@@ -63,10 +63,17 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   };
   const walletRef = (uid) => db.collection("liveArenaWallets").doc(uid);
   const liveUserRef = (uid) => db.collection("liveArenaUsers").doc(uid);
+  const makeLiveArenaId = (uid) => "PPA" + createHash("sha256").update("live-arena:" + uid).digest("hex").slice(0, 8).toUpperCase();
   const requireLiveUser = async (uid) => {
-    const snap = await liveUserRef(uid).get();
+    const ref = liveUserRef(uid);
+    const snap = await ref.get();
     if (!snap.exists || snap.get("status") !== "active") fail("failed-precondition", "Complete your Live Arena profile first.");
-    return snap.data();
+    const profile = snap.data();
+    if (typeof profile.liveId !== "string" || !/^PPA[0-9A-F]{8}$/.test(profile.liveId)) {
+      profile.liveId = makeLiveArenaId(uid);
+      await ref.set({ liveId: profile.liveId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+    return profile;
   };
   const roomRef = (roomId) => db.collection("liveArenaRooms").doc(roomId);
   const ledgerCollection = db.collection("liveArenaWalletLedger");
@@ -89,7 +96,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       if (existing.exists && existing.get("status") === "active") {
         fail("already-exists", "Your Live Arena profile is already registered.");
       }
-      tx.set(ref, { uid, name, age, gender, profilePhotoUrl, status: "active",
+      tx.set(ref, { uid, name, age, gender, profilePhotoUrl, liveId: makeLiveArenaId(uid), status: "active",
         createdAt: existing.exists ? existing.get("createdAt") : FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     });
@@ -99,8 +106,9 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const getLiveArenaUserProfile = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     const snap = await liveUserRef(uid).get();
-    return { registered: snap.exists && snap.get("status") === "active",
-      profile: snap.exists ? snap.data() : null };
+    if (!snap.exists || snap.get("status") !== "active") return { registered: false, profile: snap.exists ? snap.data() : null };
+    const profile = await requireLiveUser(uid);
+    return { registered: true, profile };
   });
 
   const getLiveArenaWallet = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
@@ -1138,11 +1146,16 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     await requireLiveUser(uid);
     await consumeRateLimit("live-arena-guest-invite", uid, 10, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
-    const guestUid = request.data && request.data.guestUid;
+    const guestLiveId = typeof (request.data && request.data.guestLiveId) === "string"
+      ? request.data.guestLiveId.trim().toUpperCase() : "";
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
-        typeof guestUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(guestUid) || guestUid === uid) {
-      fail("invalid-argument", "Choose a valid Live creator to invite.");
+        !/^PPA[0-9A-F]{8}$/.test(guestLiveId)) {
+      fail("invalid-argument", "Enter a valid PPA Live ID.");
     }
+    const matchingGuest = await db.collection("liveArenaUsers").where("liveId", "==", guestLiveId).limit(1).get();
+    if (matchingGuest.empty) fail("not-found", "No active creator was found for this Live ID.");
+    const guestUid = matchingGuest.docs[0].id;
+    if (guestUid === uid) fail("invalid-argument", "You cannot invite yourself.");
     const room = await roomRef(roomId).get();
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
     if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live host can invite guests.");
@@ -1169,7 +1182,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       tx.create(invitationRef, { roomId, hostUid: uid, invitedUid: guestUid, status: "invited",
         createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(Date.now() + 5 * 60 * 1000) });
     });
-    return { success: true, invitationId: invitationRef.id, guestName: String(guestProfile.name || "Live Creator") };
+    return { success: true, invitationId: invitationRef.id, guestName: String(guestProfile.name || "Live Creator"), guestLiveId };
   });
 
   const listLiveArenaGuestInvitations = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
