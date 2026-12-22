@@ -301,7 +301,6 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 if (profile != null) {
                     name = profile["name"] as? String ?: ""
                     ownLiveId = profile["liveId"] as? String ?: ""
-                    age = (profile["age"] as? Number)?.toInt()?.toString() ?: ""
                     gender = profile["gender"] as? String ?: "other"
                 }
                 loading = false
@@ -396,7 +395,6 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                         Text("Create your Live ID", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("Linked to your existing PPA CONNECT account. No separate password or age verification at signup.")
                         OutlinedTextField(name, { name = it.take(60) }, label = { Text("Live display name") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Age") }, modifier = Modifier.fillMaxWidth())
                         Text("Gender", fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("male" to "Male", "female" to "Female", "other" to "Other").forEach { (v, label) ->
@@ -419,14 +417,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                         Button(
                             enabled = !busy,
                             onClick = {
-                                val ageValue = age.toIntOrNull()
                                 if (name.trim().length < 2) message = "Enter a display name."
-                                else if (ageValue == null || ageValue !in 1..120) message = "Enter a valid age from 1 to 120."
                                 else {
                                     busy = true
                                     fun registerProfile(profilePhotoUrl: String?) {
                                         val payload = hashMapOf(
-                                            "name" to name.trim(), "age" to ageValue,
+                                            "name" to name.trim(),
                                             "gender" to gender
                                         )
                                         if (!profilePhotoUrl.isNullOrBlank()) payload["profilePhotoUrl"] = profilePhotoUrl
