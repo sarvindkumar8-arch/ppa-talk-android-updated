@@ -61,6 +61,7 @@ internal fun LiveArenaVideoRoom(
     serverUrl: String,
     token: String,
     isHost: Boolean,
+    canPublish: Boolean = isHost,
     title: String,
     roomId: String,
     creatorUid: String,
@@ -110,7 +111,7 @@ internal fun LiveArenaVideoRoom(
     var pollOptionA by remember(roomId) { mutableStateOf("") }
     var pollOptionB by remember(roomId) { mutableStateOf("") }
     var pollBusy by remember(roomId) { mutableStateOf(false) }
-    var pollMessage by remember(roomId) { mutableStateOf("") }
+    var pollMessage by remember(roomId) { mutableStateOf("") }\n    var guestUidInput by remember(roomId) { mutableStateOf("") }\n    var guestInviteBusy by remember(roomId) { mutableStateOf(false) }\n    var guestInviteMessage by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     fun refreshLivePolls() {
         functions.getHttpsCallable("listLiveArenaPolls").call(hashMapOf("roomId" to roomId))
@@ -277,6 +278,29 @@ internal fun LiveArenaVideoRoom(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Text("Invite a Live guest", color = Color.White, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(value = guestUidInput, onValueChange = { guestUidInput = it.trim().take(128) },
+                                label = { Text("Creator account UID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Button(enabled = !guestInviteBusy && guestUidInput.isNotBlank() && guestUidInput != creatorUid,
+                                onClick = {
+                                    guestInviteBusy = true
+                                    guestInviteMessage = ""
+                                    functions.getHttpsCallable("inviteLiveArenaGuest")
+                                        .call(hashMapOf("roomId" to roomId, "guestUid" to guestUidInput))
+                                        .addOnSuccessListener { result ->
+                                            val data = result.data as? Map<*, *>
+                                            guestInviteMessage = "Invitation sent to " + (data?.get("guestName") as? String ?: "creator") + "."
+                                            guestUidInput = ""
+                                            guestInviteBusy = false
+                                        }
+                                        .addOnFailureListener { error ->
+                                            guestInviteMessage = error.localizedMessage ?: "Guest invitation failed."
+                                            guestInviteBusy = false
+                                        }
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (guestInviteBusy) "Sending invitation…" else "Invite guest")
+                            }
+                            if (guestInviteMessage.isNotBlank()) Text(guestInviteMessage, color = Color(0xFFFFC46B))
                             Text("Live access settings", color = Color.White, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 androidx.compose.material3.FilterChip(
