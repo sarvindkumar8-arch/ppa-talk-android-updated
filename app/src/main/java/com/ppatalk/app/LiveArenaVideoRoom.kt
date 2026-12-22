@@ -202,7 +202,7 @@ internal fun LiveArenaVideoRoom(
                     .call(hashMapOf("battleId" to battleId, "expectedTurnNumber" to debateTurnNumber))
                     .addOnSuccessListener { result ->
                         val data = result.data as? Map<*, *>
-                        if ((data?.get("turnNumber") as? Number)?.toInt() ?: 0 >= debateTurnNumber) {
+                        if (((data?.get("turnNumber") as? Number)?.toInt() ?: 0) >= debateTurnNumber) {
                             debateCurrentTurnUid = data?.get("currentTurnUid") as? String ?: debateCurrentTurnUid
                             debateTurnNumber = (data?.get("turnNumber") as? Number)?.toInt() ?: debateTurnNumber
                             debateTurnEndsAt = (data?.get("turnEndsAt") as? Number)?.toLong() ?: debateTurnEndsAt
