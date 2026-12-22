@@ -43,6 +43,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
@@ -94,6 +96,8 @@ internal fun LiveArenaVideoRoom(
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
     var giftQuantity by remember { mutableStateOf(1) }
+    var giftQuantityCustomText by remember { mutableStateOf("") }
+    var giftQuantityCustomMode by remember { mutableStateOf(false) }
     var selectedGiftId by remember(roomId) { mutableStateOf("") }
     var selectedGiftName by remember(roomId) { mutableStateOf("") }
     var selectedGiftPrice by remember(roomId) { mutableStateOf(0) }
@@ -742,14 +746,34 @@ internal fun LiveArenaVideoRoom(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Qty", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                            listOf(1, 5, 10).forEach { quantity ->
+                            listOf(1, 3, 5, 10, 15, 20, 25, 30, 50, 100, 500, 1000).forEach { quantity ->
                                 androidx.compose.material3.FilterChip(
-                                    selected = giftQuantity == quantity,
-                                    onClick = { giftQuantity = quantity },
+                                    selected = !giftQuantityCustomMode && giftQuantity == quantity,
+                                    onClick = {
+                                        giftQuantity = quantity
+                                        giftQuantityCustomMode = false
+                                        giftQuantityCustomText = ""
+                                    },
                                     enabled = !giftBusy,
                                     label = { Text(quantity.toString()) }
                                 )
                             }
+                            OutlinedTextField(
+                                value = giftQuantityCustomText,
+                                onValueChange = { value ->
+                                    val digits = value.filter { it.isDigit() }.take(4)
+                                    giftQuantityCustomText = digits
+                                    giftQuantityCustomMode = true
+                                    val parsed = digits.toIntOrNull()
+                                    if (parsed != null && parsed in 1..1000) giftQuantity = parsed
+                                },
+                                modifier = Modifier.width(112.dp),
+                                enabled = !giftBusy,
+                                singleLine = true,
+                                label = { Text("Custom") },
+                                placeholder = { Text("1–1000") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            )
                             if (giftCatalog.isEmpty()) {
                                 Text("Gifts unavailable", color = Color.LightGray)
                             } else {
@@ -794,6 +818,7 @@ internal fun LiveArenaVideoRoom(
                             }
                             Button(
                                 enabled = !giftBusy && selectedGiftId.isNotBlank() &&
+                                    (!giftQuantityCustomMode || (giftQuantityCustomText.toIntOrNull() in 1..1000)) &&
                                     (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank()),
                                 onClick = { showGiftConfirm = true }
                             ) { Text("Send gift") }
