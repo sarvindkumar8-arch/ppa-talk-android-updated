@@ -121,11 +121,9 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     await consumeRateLimit("live-arena-register", uid, 5, 60 * 60 * 1000);
     const data = request.data || {};
     const name = typeof data.name === "string" ? data.name.trim() : "";
-    const age = data.age;
     const gender = data.gender;
     const profilePhotoUrl = typeof data.profilePhotoUrl === "string" ? data.profilePhotoUrl.trim() : "";
     if (name.length < 2 || name.length > 60) fail("invalid-argument", "Name must be 2 to 60 characters.");
-    if (!isValidLiveArenaProfileAge(age)) fail("invalid-argument", "Enter a valid profile age.");
     if (!["male", "female", "other"].includes(gender)) fail("invalid-argument", "Choose a valid gender.");
     if (profilePhotoUrl && (!/^https:\/\//i.test(profilePhotoUrl) || profilePhotoUrl.length > 4096)) fail("invalid-argument", "Profile photo URL is invalid.");
     const ref = liveUserRef(uid);
@@ -134,7 +132,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       if (existing.exists && existing.get("status") === "active") {
         fail("already-exists", "Your Live Arena profile is already registered.");
       }
-      tx.set(ref, { uid, name, age, gender, profilePhotoUrl, liveId: makeLiveArenaId(uid), status: "active",
+      tx.set(ref, { uid, name, gender, profilePhotoUrl, liveId: makeLiveArenaId(uid), status: "active",
         createdAt: existing.exists ? existing.get("createdAt") : FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     });
