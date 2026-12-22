@@ -974,6 +974,8 @@ exports.createLiveArenaLiveKitToken = onCall({
 
   const roomData = roomSnapshot.data();
   const isHost = roomData.hostUid === uid;
+  const guestSnapshot = isHost ? null : await db.collection("liveArenaRooms").doc(roomId).collection("guests").doc(uid).get();
+  const isAcceptedGuest = Boolean(guestSnapshot && guestSnapshot.exists && guestSnapshot.get("status") === "accepted");
   if (!isHost) {
     const moderation = await db.collection("liveArenaRoomModeration")
       .doc(roomId).collection("members").doc(uid).get();
@@ -1015,12 +1017,12 @@ exports.createLiveArenaLiveKitToken = onCall({
   token.addGrant({
     roomJoin: true,
     room: liveKitRoomName,
-    canPublish: isHost,
+    canPublish: isHost || isAcceptedGuest,
     canSubscribe: true,
-    canPublishData: isHost
+    canPublishData: isHost || isAcceptedGuest
   });
   const jwt = await token.toJwt();
-  return { serverUrl, token: jwt, roomName: liveKitRoomName, identity: uid, role: isHost ? "host" : "viewer" };
+  return { serverUrl, token: jwt, roomName: liveKitRoomName, identity: uid, role: isHost ? "host" : isAcceptedGuest ? "guest" : "viewer" };
 });
 
 // Authorize and mint a short-lived URL for media attached to a Firestore post or story.
