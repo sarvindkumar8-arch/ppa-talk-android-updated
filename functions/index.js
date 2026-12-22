@@ -842,10 +842,13 @@ const LIVEKIT_URL = defineSecret("LIVEKIT_URL");
 // Keep marketplace payment secrets and exports out of deployments that explicitly
 // skip Razorpay. The payment implementation remains intact for a later deployment.
 const RAZORPAY_DEPLOY_ENABLED = process.env.SKIP_RAZORPAY_DEPLOY !== "1";
+let RAZORPAY_KEY_ID;
+let RAZORPAY_KEY_SECRET;
+let RAZORPAY_WEBHOOK_SECRET;
 if (RAZORPAY_DEPLOY_ENABLED) {
-  const RAZORPAY_KEY_ID = defineSecret("RAZORPAY_KEY_ID");
-  const RAZORPAY_KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
-  const RAZORPAY_WEBHOOK_SECRET = defineSecret("RAZORPAY_WEBHOOK_SECRET");
+  RAZORPAY_KEY_ID = defineSecret("RAZORPAY_KEY_ID");
+  RAZORPAY_KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
+  RAZORPAY_WEBHOOK_SECRET = defineSecret("RAZORPAY_WEBHOOK_SECRET");
 }
 
 exports.createLiveKitToken = onCall({
