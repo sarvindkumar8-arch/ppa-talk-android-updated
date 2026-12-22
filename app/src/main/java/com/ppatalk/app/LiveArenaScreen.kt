@@ -18,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +40,20 @@ private val LiveOrange = Color(0xFFF27A21)
 @Composable
 fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppForeground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> isAppForeground = true
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> isAppForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        isAppForeground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
     fun liveArenaError(error: Exception, fallback: String): String {
         if (error is FirebaseFunctionsException && error.code == FirebaseFunctionsException.Code.NOT_FOUND) {
@@ -281,14 +298,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
-    LaunchedEffect(section, registered) {
-        if (registered == true) {
-            if (section == "Discover") refreshGuestInvitations()
-            if (section == "Battle") refreshBattleInvitations()
+    LaunchedEffect(section, registered, isAppForeground) {
+        if (registered == true && section == "Battle") {
+            if (isAppForeground) refreshBattleInvitations()
             while (true) {
-                delay(if (section == "Discover") 60_000 else 5_000)
-                if (section == "Discover") refreshGuestInvitations()
-                if (section == "Battle") refreshBattleInvitations()
+                delay(5_000)
+                if (isAppForeground) refreshBattleInvitations()
             }
         }
     }
@@ -339,14 +354,18 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             refreshWalletHistory()
         }
     }
-    LaunchedEffect(section, registered) {
+    LaunchedEffect(section, registered, isAppForeground) {
         if (section == "Discover" && registered == true) {
-            refreshRooms()
-            refreshGuestInvitations()
-            while (true) {
-                delay(15_000)
+            if (isAppForeground) {
                 refreshRooms()
                 refreshGuestInvitations()
+            }
+            while (true) {
+                delay(15_000)
+                if (isAppForeground) {
+                    refreshRooms()
+                    refreshGuestInvitations()
+                }
             }
         }
     }
