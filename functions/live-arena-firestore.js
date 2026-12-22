@@ -158,7 +158,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
     });
-    return { battleId: ref.id, status: "pending" };
+    return { battleId: ref.id, status: "pending", opponentUid };
   });
 
   const startLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
