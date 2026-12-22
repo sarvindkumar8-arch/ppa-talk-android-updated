@@ -349,7 +349,15 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     LaunchedEffect(section, registered) {
         if (section == "Analytics" && registered == true) refreshCreatorAnalytics()
     }
-    LaunchedEffect(section, registered) { if (section == "Leaderboard" && registered == true) refreshLeaderboard() }
+    LaunchedEffect(section, registered) {
+        if (section == "Leaderboard" && registered == true) {
+            refreshLeaderboard()
+            while (true) {
+                delay(30_000)
+                refreshLeaderboard()
+            }
+        }
+    }
     LaunchedEffect(section, registered) {
         if (section == "Battle" && registered == true) {
             refreshGiftCatalog()
@@ -1110,7 +1118,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Creator Leaderboard", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text("All-time gift earnings • ranked by creator diamonds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Creator diamond balances • refreshes every 30 seconds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { refreshLeaderboard() }, enabled = !leaderboardLoading) {
                                 Icon(Icons.Default.Refresh, "Refresh leaderboard")
@@ -1125,12 +1133,25 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                     items(leaderboard) { entry ->
                         val rank = (entry["rank"] as? Number)?.toInt() ?: 0
                         val creatorName = entry["name"] as? String ?: "Live Creator"
+                        val photoUrl = entry["profilePhotoUrl"] as? String ?: ""
                         val diamonds = (entry["diamonds"] as? Number)?.toInt() ?: 0
                         Card(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (rank in 1..3) listOf("🥇", "🥈", "🥉")[rank - 1] else "#$rank",
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(10.dp))
+                                if (photoUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = photoUrl,
+                                        contentDescription = creatorName,
+                                        modifier = Modifier.size(42.dp).clip(RoundedCornerShape(50)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Icon(Icons.Default.AccountCircle, contentDescription = creatorName,
+                                        modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(creatorName, fontWeight = FontWeight.SemiBold)
                                     Text("Live Arena creator", style = MaterialTheme.typography.bodySmall,
