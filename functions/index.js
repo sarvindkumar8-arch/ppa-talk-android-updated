@@ -23,6 +23,49 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 
+// Per-recipient push delivery lease. Stable document IDs make event retries
+// idempotent; a lease permits recovery after a crashed invocation.
+async function claimPushDelivery(ref, leaseMs = 2 * 60 * 1000) {
+  const claimId = createHash("sha256")
+    .update(ref.path + ":" + Date.now() + ":" + Math.random())
+    .digest("hex");
+  const claimed = await db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    const data = snapshot.exists ? snapshot.data() : {};
+    if (data.sent === true || Number(data.leaseUntil || 0) > Date.now()) return false;
+    tx.set(ref, {
+      sent: false,
+      claimId,
+      leaseUntil: Date.now() + leaseMs,
+      claimedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    return true;
+  });
+  return claimed ? claimId : null;
+}
+
+async function finishPushDelivery(ref, claimId, extra = {}) {
+  await db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists || snapshot.get("claimId") !== claimId) return;
+    tx.set(ref, {
+      ...extra,
+      sent: true,
+      claimId: FieldValue.delete(),
+      leaseUntil: 0,
+      sentAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+}
+
+async function releasePushDelivery(ref, claimId) {
+  await db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists || snapshot.get("claimId") !== claimId || snapshot.get("sent") === true) return;
+    tx.set(ref, { claimId: FieldValue.delete(), leaseUntil: 0 }, { merge: true });
+  });
+}
+
 // Server-side abuse throttling. Documents are private to Admin SDK because no
 // client rule grants access to serverRateLimits.
 async function consumeRateLimit(scope, identity, limit, windowMs) {
@@ -721,48 +764,72 @@ exports.notifyNewGroupMessage = onDocumentCreated({
   const groupName = groupSnapshot.get("name") || "Group";
   const preview = message.text.trim().replace(/\\s+/g, " ").slice(0, 140);
   const delivery = await Promise.all(recipientUids.map(async (recipientUid) => {
-    const notificationRef = db.collection("users").doc(recipientUid)
-      .collection("notifications").doc("group_" + event.params.groupId + "_" + event.params.messageId);
-    await notificationRef.set({
-      type: "group_message",
-      title: groupName + " · " + senderName,
-      body: preview,
-      groupId: event.params.groupId,
-      messageId: event.params.messageId,
-      senderUid: message.uid,
-      read: false,
-      createdAt: FieldValue.serverTimestamp()
-    }, { merge: true });
-    const tokensSnapshot = await db.collection("users").doc(recipientUid)
-      .collection("fcmTokens").get();
-    const tokens = tokensSnapshot.docs.map((doc) => doc.id).filter(Boolean);
-    if (!tokens.length) return { recipientUid, successCount: 0, failureCount: 0 };
-    const result = await getMessaging().sendEachForMulticast({
-      tokens,
-      data: {
+    const markerId = createHash("sha256")
+      .update(event.params.groupId + ":" + event.params.messageId + ":" + recipientUid)
+      .digest("hex");
+    const markerRef = db.collection("notificationDelivery").doc("group_message_" + markerId);
+    const claimId = await claimPushDelivery(markerRef);
+    if (!claimId) return { recipientUid, skipped: true };
+
+    try {
+      const notificationRef = db.collection("users").doc(recipientUid)
+        .collection("notifications").doc("group_" + event.params.groupId + "_" + event.params.messageId);
+      await notificationRef.set({
         type: "group_message",
         title: groupName + " · " + senderName,
         body: preview,
         groupId: event.params.groupId,
-        messageId: event.params.messageId
-      },
-      android: { priority: "high", ttl: 24 * 60 * 60 * 1000 }
-    });
-    const stale = [];
-    result.responses.forEach((response, index) => {
-      if (!response.success && [
-        "messaging/registration-token-not-registered",
-        "messaging/invalid-registration-token"
-      ].includes(response.error?.code)) stale.push(tokensSnapshot.docs[index].ref.delete());
-    });
-    await Promise.all(stale);
-    return { recipientUid, successCount: result.successCount, failureCount: result.failureCount };
+        messageId: event.params.messageId,
+        senderUid: message.uid,
+        read: false,
+        createdAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      const tokensSnapshot = await db.collection("users").doc(recipientUid)
+        .collection("fcmTokens").get();
+      const tokens = tokensSnapshot.docs.map((doc) => doc.id).filter(Boolean);
+      if (!tokens.length) {
+        await finishPushDelivery(markerRef, claimId, { reason: "no_registered_tokens" });
+        return { recipientUid, successCount: 0, failureCount: 0 };
+      }
+
+      const result = await getMessaging().sendEachForMulticast({
+        tokens,
+        data: {
+          type: "group_message",
+          title: groupName + " · " + senderName,
+          body: preview,
+          groupId: event.params.groupId,
+          messageId: event.params.messageId
+        },
+        android: { priority: "high", ttl: 24 * 60 * 60 * 1000 }
+      });
+      const stale = [];
+      result.responses.forEach((response, index) => {
+        if (!response.success && [
+          "messaging/registration-token-not-registered",
+          "messaging/invalid-registration-token"
+        ].includes(response.error?.code)) stale.push(tokensSnapshot.docs[index].ref.delete());
+      });
+      await Promise.all(stale);
+      if (result.successCount === 0) {
+        throw new Error("Group message push delivery failed for all tokens; retrying.");
+      }
+      await finishPushDelivery(markerRef, claimId, {
+        successCount: result.successCount,
+        failureCount: result.failureCount
+      });
+      return { recipientUid, successCount: result.successCount, failureCount: result.failureCount };
+    } catch (error) {
+      await releasePushDelivery(markerRef, claimId);
+      throw error;
+    }
   }));
   console.info("Group message push result", {
     groupId: event.params.groupId,
     messageId: event.params.messageId,
     recipients: delivery.length,
-    successful: delivery.reduce((sum, item) => sum + item.successCount, 0)
+    successful: delivery.reduce((sum, item) => sum + (item.successCount || 0), 0)
   });
 });
 
@@ -785,52 +852,73 @@ exports.notifyGroupInvitation = onDocumentCreated({
   if (!Array.isArray(adminIds) || !adminIds.includes(invitation.inviterUid)) return;
 
   const recipientUid = invitation.invitedUid;
-  const senderSnapshot = await db.collection("publicProfiles").doc(invitation.inviterUid).get();
-  const senderName = senderSnapshot.get("displayName") || "A group admin";
-  const groupName = groupSnapshot.get("name") || invitation.groupName || "a group";
-  const title = "Group invitation";
-  const body = senderName + " invited you to join " + groupName + ".";
-  const notificationId = "group_invite_" + event.params.invitationId;
+  const markerRef = db.collection("notificationDelivery")
+    .doc("group_invite_" + event.params.invitationId);
+  const claimId = await claimPushDelivery(markerRef);
+  if (!claimId) return;
 
-  await db.collection("users").doc(recipientUid).collection("notifications")
-    .doc(notificationId).set({
-      type: "group_invitation",
-      title,
-      body,
-      groupId: invitation.groupId,
+  try {
+    const senderSnapshot = await db.collection("publicProfiles").doc(invitation.inviterUid).get();
+    const senderName = senderSnapshot.get("displayName") || "A group admin";
+    const groupName = groupSnapshot.get("name") || invitation.groupName || "a group";
+    const title = "Group invitation";
+    const body = senderName + " invited you to join " + groupName + ".";
+    const notificationId = "group_invite_" + event.params.invitationId;
+
+    await db.collection("users").doc(recipientUid).collection("notifications")
+      .doc(notificationId).set({
+        type: "group_invitation",
+        title,
+        body,
+        groupId: invitation.groupId,
+        invitationId: event.params.invitationId,
+        senderUid: invitation.inviterUid,
+        read: false,
+        createdAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+
+    const tokenSnapshot = await db.collection("users").doc(recipientUid).collection("fcmTokens").get();
+    const tokens = tokenSnapshot.docs.map((doc) => doc.id).filter(Boolean);
+    if (!tokens.length) {
+      await finishPushDelivery(markerRef, claimId, { reason: "no_registered_tokens" });
+      return;
+    }
+
+    const result = await getMessaging().sendEachForMulticast({
+      tokens,
+      data: {
+        type: "group_invitation",
+        title,
+        body,
+        groupId: invitation.groupId,
+        invitationId: event.params.invitationId
+      },
+      android: { priority: "high", ttl: 24 * 60 * 60 * 1000 }
+    });
+    const stale = [];
+    result.responses.forEach((response, index) => {
+      if (!response.success && [
+        "messaging/registration-token-not-registered",
+        "messaging/invalid-registration-token"
+      ].includes(response.error?.code)) stale.push(tokenSnapshot.docs[index].ref.delete());
+    });
+    await Promise.all(stale);
+    if (result.successCount === 0) {
+      throw new Error("Group invitation push delivery failed for all tokens; retrying.");
+    }
+    await finishPushDelivery(markerRef, claimId, {
+      successCount: result.successCount,
+      failureCount: result.failureCount
+    });
+    console.info("Group invitation push result", {
       invitationId: event.params.invitationId,
-      senderUid: invitation.inviterUid,
-      read: false,
-      createdAt: FieldValue.serverTimestamp()
-    }, { merge: true });
-
-  const tokenSnapshot = await db.collection("users").doc(recipientUid).collection("fcmTokens").get();
-  const tokens = tokenSnapshot.docs.map((doc) => doc.id).filter(Boolean);
-  if (!tokens.length) return;
-  const result = await getMessaging().sendEachForMulticast({
-    tokens,
-    data: {
-      type: "group_invitation",
-      title,
-      body,
-      groupId: invitation.groupId,
-      invitationId: event.params.invitationId
-    },
-    android: { priority: "high", ttl: 24 * 60 * 60 * 1000 }
-  });
-  const stale = [];
-  result.responses.forEach((response, index) => {
-    if (!response.success && [
-      "messaging/registration-token-not-registered",
-      "messaging/invalid-registration-token"
-    ].includes(response.error?.code)) stale.push(tokenSnapshot.docs[index].ref.delete());
-  });
-  await Promise.all(stale);
-  console.info("Group invitation push result", {
-    invitationId: event.params.invitationId,
-    successCount: result.successCount,
-    failureCount: result.failureCount
-  });
+      successCount: result.successCount,
+      failureCount: result.failureCount
+    });
+  } catch (error) {
+    await releasePushDelivery(markerRef, claimId);
+    throw error;
+  }
 });
 
 // Mint short-lived LiveKit room tokens only for authenticated participants in an active PPA Talk call.
