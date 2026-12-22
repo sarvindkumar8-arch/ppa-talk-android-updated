@@ -992,6 +992,7 @@ internal fun LiveArenaVideoRoom(
                                         giftBusy = false
                                         showGiftConfirm = false
                                         refreshGiftActivity()
+                                        onGiftSent()
                                     }
                                     .addOnFailureListener { error ->
                                         giftMessage = error.localizedMessage ?: "Gift could not be sent."
