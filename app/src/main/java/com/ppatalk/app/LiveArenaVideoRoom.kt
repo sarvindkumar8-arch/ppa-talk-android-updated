@@ -133,6 +133,14 @@ internal fun LiveArenaVideoRoom(
     var guestInviteBusy by remember(roomId) { mutableStateOf(false) }
     var guestInviteMessage by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var giftActivity by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    fun refreshGiftActivity() {
+        functions.getHttpsCallable("listLiveArenaRoomGiftActivity").call(hashMapOf("roomId" to roomId))
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                giftActivity = (data?.get("activity") as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
+            }
+    }
     fun refreshLivePolls() {
         functions.getHttpsCallable("listLiveArenaPolls").call(hashMapOf("roomId" to roomId))
             .addOnSuccessListener { result ->
@@ -151,9 +159,11 @@ internal fun LiveArenaVideoRoom(
 
     LaunchedEffect(roomId) {
         refreshLivePolls()
+        refreshGiftActivity()
         while (true) {
             delay(5000)
             refreshLivePolls()
+            refreshGiftActivity()
         }
     }
 
@@ -623,6 +633,18 @@ internal fun LiveArenaVideoRoom(
                                 progress = { if (target > 0) (progress.toFloat() / target).coerceIn(0f, 1f) else 0f },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
+                    }
+                    if (giftActivity.isNotEmpty()) {
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Recent Live Gifts", color = Color.White, fontWeight = FontWeight.Bold)
+                            giftActivity.take(8).forEach { gift ->
+                                val quantity = (gift["quantity"] as? Number)?.toInt() ?: 1
+                                val coins = (gift["coins"] as? Number)?.toInt() ?: 0
+                                Text("🎁 ${gift["senderName"] ?: "Viewer"} sent ${gift["giftName"] ?: "a gift"} ×$quantity to ${gift["receiverName"] ?: "Creator"} • $coins coins",
+                                    color = Color.White, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                     if (livePolls.isNotEmpty()) {
