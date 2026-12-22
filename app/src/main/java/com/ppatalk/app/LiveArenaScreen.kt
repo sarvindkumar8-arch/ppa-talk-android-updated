@@ -290,6 +290,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             battleId = activeBattleId,
             isBattleRoom = activeBattleId.isNotBlank(),
             battleOpponentUid = activeBattleOpponentUid,
+            onBattleEnded = { clearLiveRoom() },
             onExit = {
                 val roomId = activeRoomId
                 if (activeIsHost && roomId != null) {
