@@ -275,7 +275,17 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(section, registered) { if (section == "Wallet" && registered == true) refreshWallet() }
-    LaunchedEffect(section, registered) { if (section == "Discover" && registered == true) refreshGuestInvitations() }
+    LaunchedEffect(section, registered) {
+        if (section == "Discover" && registered == true) {
+            refreshRooms()
+            refreshGuestInvitations()
+            while (true) {
+                delay(15_000)
+                refreshRooms()
+                refreshGuestInvitations()
+            }
+        }
+    }
     LaunchedEffect(section, registered) { if (section == "Leaderboard" && registered == true) refreshLeaderboard() }
     LaunchedEffect(section, registered) {
         if (section == "Battle" && registered == true) {
