@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
+import coil.compose.AsyncImage
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import java.util.UUID
 import kotlinx.coroutines.delay
 
@@ -400,10 +403,18 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 FilterChip(gender == v, { gender = v }, label = { Text(label) })
                             }
                         }
+                        if (photoUri != null) {
+                            AsyncImage(
+                                model = photoUri,
+                                contentDescription = "Live profile photo preview",
+                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                         OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.AddPhotoAlternate, null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (photoUri == null) "Choose profile photo" else "Photo selected")
+                            Text(if (photoUri == null) "Add profile photo (optional)" else "Change profile photo")
                         }
                         Button(
                             enabled = !busy,
@@ -411,43 +422,49 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 val ageValue = age.toIntOrNull()
                                 if (name.trim().length < 2) message = "Enter a display name."
                                 else if (ageValue == null || ageValue !in 1..120) message = "Enter a valid age from 1 to 120."
-                                else if (photoUri == null) message = "Choose a profile photo."
                                 else {
                                     busy = true
-                                    val photoRef = FirebaseStorage.getInstance().reference
-                                        .child("profile_photos/" + uid + "/live_arena_" + System.currentTimeMillis() + ".jpg")
-                                    photoRef.putFile(photoUri!!)
-                                        .continueWithTask { task ->
-                                            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Photo upload failed."))
-                                            photoRef.downloadUrl
-                                        }
-                                        .addOnSuccessListener { url ->
-                                            val payload = hashMapOf(
-                                                "name" to name.trim(), "age" to ageValue,
-                                                "gender" to gender, "profilePhotoUrl" to url.toString()
-                                            )
-                                            functions.getHttpsCallable("registerLiveArenaUser").call(payload)
-                                                .addOnSuccessListener {
-                                                    registered = true
-                                                    busy = false
-                                                    message = "Live ID created successfully."
-                                                    functions.getHttpsCallable("getLiveArenaUserProfile").call()
-                                                        .addOnSuccessListener { profileResult ->
-                                                            val profileData = profileResult.data as? Map<*, *>
-                                                            val liveProfile = profileData?.get("profile") as? Map<*, *>
-                                                            ownLiveId = liveProfile?.get("liveId") as? String ?: ""
-                                                        }
-                                                    refreshRooms()
-                                                }
-                                                .addOnFailureListener {
-                                                    busy = false
-                                                    message = it.localizedMessage ?: "Live ID registration failed."
-                                                }
-                                        }
-                                        .addOnFailureListener {
-                                            busy = false
-                                            message = it.localizedMessage ?: "Photo upload failed."
-                                        }
+                                    fun registerProfile(profilePhotoUrl: String?) {
+                                        val payload = hashMapOf(
+                                            "name" to name.trim(), "age" to ageValue,
+                                            "gender" to gender
+                                        )
+                                        if (!profilePhotoUrl.isNullOrBlank()) payload["profilePhotoUrl"] = profilePhotoUrl
+                                        functions.getHttpsCallable("registerLiveArenaUser").call(payload)
+                                            .addOnSuccessListener {
+                                                registered = true
+                                                busy = false
+                                                message = "Live ID created successfully."
+                                                functions.getHttpsCallable("getLiveArenaUserProfile").call()
+                                                    .addOnSuccessListener { profileResult ->
+                                                        val profileData = profileResult.data as? Map<*, *>
+                                                        val liveProfile = profileData?.get("profile") as? Map<*, *>
+                                                        ownLiveId = liveProfile?.get("liveId") as? String ?: ""
+                                                    }
+                                                refreshRooms()
+                                            }
+                                            .addOnFailureListener {
+                                                busy = false
+                                                message = it.localizedMessage ?: "Live ID registration failed."
+                                            }
+                                    }
+                                    val selectedPhoto = photoUri
+                                    if (selectedPhoto == null) {
+                                        registerProfile(null)
+                                    } else {
+                                        val photoRef = FirebaseStorage.getInstance().reference
+                                            .child("profile_photos/" + uid + "/live_arena_" + System.currentTimeMillis() + ".jpg")
+                                        photoRef.putFile(selectedPhoto)
+                                            .continueWithTask { task ->
+                                                if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Photo upload failed."))
+                                                photoRef.downloadUrl
+                                            }
+                                            .addOnSuccessListener { url -> registerProfile(url.toString()) }
+                                            .addOnFailureListener {
+                                                busy = false
+                                                message = it.localizedMessage ?: "Photo upload failed."
+                                            }
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
