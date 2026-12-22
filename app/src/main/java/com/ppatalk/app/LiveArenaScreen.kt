@@ -65,6 +65,9 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var walletDiamonds by remember { mutableStateOf(0) }
     var walletLoading by remember { mutableStateOf(false) }
     var walletMessage by remember { mutableStateOf("") }
+    var walletTransactions by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var walletHistoryLoading by remember { mutableStateOf(false) }
+    var walletHistoryMessage by remember { mutableStateOf("") }
     var battleOpponentUid by remember { mutableStateOf("") }
     var battleOpponentLiveId by remember { mutableStateOf("") }
     var battleTopic by remember { mutableStateOf("") }
@@ -180,6 +183,22 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
+    fun refreshWalletHistory() {
+        if (registered != true || walletHistoryLoading) return
+        walletHistoryLoading = true
+        walletHistoryMessage = ""
+        functions.getHttpsCallable("listLiveArenaWalletTransactions").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                walletTransactions = (data?.get("transactions") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                walletHistoryLoading = false
+            }
+            .addOnFailureListener { error ->
+                walletHistoryLoading = false
+                walletHistoryMessage = error.localizedMessage ?: "Wallet history could not be loaded."
+            }
+    }
+
     fun refreshLeaderboard() {
         if (registered != true || leaderboardLoading) return
         leaderboardLoading = true
@@ -274,7 +293,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
-    LaunchedEffect(section, registered) { if (section == "Wallet" && registered == true) refreshWallet() }
+    LaunchedEffect(section, registered) {
+        if (section == "Wallet" && registered == true) {
+            refreshWallet()
+            refreshWalletHistory()
+        }
+    }
     LaunchedEffect(section, registered) {
         if (section == "Discover" && registered == true) {
             refreshRooms()
@@ -902,7 +926,37 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             }
                             if (walletMessage.isNotBlank()) Text(walletMessage, color = MaterialTheme.colorScheme.error)
                             Text("Coin top-ups and creator withdrawals are currently disabled until payment, business and KYC onboarding are completed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedButton(onClick = { refreshWallet() }, enabled = !walletLoading, modifier = Modifier.fillMaxWidth()) { Text("Refresh balance") }
+                            OutlinedButton(onClick = {
+                                refreshWallet()
+                                refreshWalletHistory()
+                            }, enabled = !walletLoading && !walletHistoryLoading, modifier = Modifier.fillMaxWidth()) { Text("Refresh balance & history") }
+                            Divider()
+                            Text("Recent Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            if (walletHistoryLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (walletHistoryMessage.isNotBlank()) {
+                                Text(walletHistoryMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (!walletHistoryLoading && walletTransactions.isEmpty() && walletHistoryMessage.isBlank()) {
+                                Text("No wallet transactions yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            walletTransactions.forEach { transaction ->
+                                val type = transaction["type"] as? String ?: "wallet_update"
+                                val currency = transaction["currency"] as? String ?: ""
+                                val delta = (transaction["delta"] as? Number)?.toInt() ?: 0
+                                val createdAt = (transaction["createdAt"] as? String)?.replace("T", " ")?.take(16) ?: "Date unavailable"
+                                val label = type.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                                val sign = if (delta > 0) "+" else ""
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(label, fontWeight = FontWeight.SemiBold)
+                                        Text(createdAt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text("$sign$delta $currency",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (delta >= 0) Color(0xFF16834A) else MaterialTheme.colorScheme.error)
+                                }
+                                Divider()
+                            }
                         }
                     }
                 }
