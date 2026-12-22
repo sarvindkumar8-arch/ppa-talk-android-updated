@@ -93,6 +93,7 @@ internal fun LiveArenaVideoRoom(
     var chatVisible by remember { mutableStateOf(true) }
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
+    var giftQuantity by remember { mutableStateOf(1) }
     var giftMessage by remember { mutableStateOf("") }
     var battleScoreText by remember(battleId) { mutableStateOf("0 - 0") }
     var battleEndBusy by remember { mutableStateOf(false) }
@@ -736,6 +737,15 @@ internal fun LiveArenaVideoRoom(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Text("Qty", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            listOf(1, 5, 10).forEach { quantity ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = giftQuantity == quantity,
+                                    onClick = { giftQuantity = quantity },
+                                    enabled = !giftBusy,
+                                    label = { Text(quantity.toString()) }
+                                )
+                            }
                             if (giftCatalog.isEmpty()) {
                                 Text("Gifts unavailable", color = Color.LightGray)
                             } else {
@@ -752,7 +762,7 @@ internal fun LiveArenaVideoRoom(
                                                     .call(hashMapOf(
                                                         "receiverUid" to if (isBattleRoom) battleOpponentUid else creatorUid,
                                                         "giftId" to giftId,
-                                                        "quantity" to 1,
+                                                        "quantity" to giftQuantity,
                                                         "idempotencyKey" to UUID.randomUUID().toString(),
                                                         "roomId" to roomId,
                                                         "battleId" to battleId
@@ -761,7 +771,7 @@ internal fun LiveArenaVideoRoom(
                                                         val data = result.data as? Map<*, *>
                                                         val spent = (data?.get("coinsSpent") as? Number)?.toInt() ?: 0
                                                         giftMessage = if (data?.get("duplicate") == true) "Gift already processed."
-                                                            else "Sent $giftName • $spent coins"
+                                                            else "Sent $giftQuantity × $giftName • $spent coins"
                                                         giftBusy = false
                                                     }
                                                     .addOnFailureListener { error ->
@@ -774,7 +784,7 @@ internal fun LiveArenaVideoRoom(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(Icons.Default.CardGiftcard, contentDescription = null)
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("$giftName • $price")
+                                                Text("$giftName • $price × $giftQuantity = ${price.toLong() * giftQuantity} coins")
                                             }
                                         },
                                         enabled = !giftBusy && (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank())
