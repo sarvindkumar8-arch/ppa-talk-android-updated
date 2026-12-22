@@ -272,7 +272,11 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const uid = requireUid(request);
     await requireLiveUser(uid);
     const battleId = request.data && request.data.battleId;
-    if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid debate.");
+    const expectedTurnNumber = request.data && request.data.expectedTurnNumber;
+    if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId) ||
+        !Number.isSafeInteger(expectedTurnNumber) || expectedTurnNumber < 1) {
+      fail("invalid-argument", "Invalid debate turn request.");
+    }
     const ref = db.collection("liveArenaBattles").doc(battleId);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -283,11 +287,18 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const now = Date.now();
       const deadline = debate.turnEndsAt && typeof debate.turnEndsAt.toMillis === "function"
         ? debate.turnEndsAt.toMillis() : 0;
+      const currentTurnNumber = Number.isSafeInteger(debate.turnNumber) ? debate.turnNumber : 0;
+      // Both clients may attempt the automatic timeout transition. A stale request
+      // returns the already-advanced turn instead of advancing it a second time.
+      if (expectedTurnNumber !== currentTurnNumber) {
+        return { success: true, stale: true, currentTurnUid: debate.currentTurnUid || "",
+          turnNumber: currentTurnNumber, turnEndsAt: deadline };
+      }
       if (debate.currentTurnUid !== uid && deadline > now) {
         fail("failed-precondition", "Wait for the current speaker's turn to finish.");
       }
       const nextUid = debate.currentTurnUid === debate.hostAUid ? debate.hostBUid : debate.hostAUid;
-      const turnNumber = (Number.isSafeInteger(debate.turnNumber) ? debate.turnNumber : 0) + 1;
+      const turnNumber = currentTurnNumber + 1;
       const turnEndsAt = new Date(now + 60 * 1000);
       tx.update(ref, {
         currentTurnUid: nextUid, turnNumber,
