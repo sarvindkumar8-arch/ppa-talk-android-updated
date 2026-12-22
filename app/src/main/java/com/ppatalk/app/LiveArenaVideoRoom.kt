@@ -68,7 +68,7 @@ internal fun LiveArenaVideoRoom(
     battleId: String = "",
     isBattleRoom: Boolean = false,
     battleOpponentUid: String = "",
-    onBattleEnded: () -> Unit = onExit,
+    onBattleEnded: () -> Unit = {},
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
