@@ -1,0 +1,43 @@
+name: Deploy PPA CONNECT Firebase Functions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout phase-1-final
+        uses: actions/checkout@v4
+        with:
+          ref: phase-1-final
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install Firebase Functions dependencies
+        working-directory: functions
+        run: npm ci
+
+      - name: Validate Firebase Functions
+        working-directory: functions
+        run: npm test
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PPA_TALK }}
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Deploy Firebase Functions to PPA Talk
+        run: firebase deploy --only functions --project ppa-talk --non-interactive
