@@ -236,7 +236,9 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         turnEndsAt: b.turnEndsAt && typeof b.turnEndsAt.toMillis === "function" ? b.turnEndsAt.toMillis() : null,
         status: String(b.status || "unknown"),
         createdAt: b.createdAt && typeof b.createdAt.toMillis === "function" ? b.createdAt.toMillis() : 0,
+        endedAt: b.endedAt && typeof b.endedAt.toMillis === "function" ? b.endedAt.toMillis() : null,
         expiresAt: b.expiresAt && typeof b.expiresAt.toMillis === "function" ? b.expiresAt.toMillis() : null,
+        winnerUid: typeof b.winnerUid === "string" ? b.winnerUid : null,
         scoreA: Number.isSafeInteger(b.scoreA) ? b.scoreA : 0,
         scoreB: Number.isSafeInteger(b.scoreB) ? b.scoreB : 0,
         roomId: typeof b.roomId === "string" ? b.roomId : ""
