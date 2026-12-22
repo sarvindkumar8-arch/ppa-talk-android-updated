@@ -763,6 +763,46 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       createdAt: doc.get("createdAt") && doc.get("createdAt").toMillis ? doc.get("createdAt").toMillis() : null })) };
   });
 
+  const reportLiveArenaContent = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const reporterUid = requireUid(request);
+    await requireLiveUser(reporterUid);
+    await consumeRateLimit("live-arena-report", reporterUid, 10, 60 * 60 * 1000);
+    const data = request.data || {};
+    const roomId = data.roomId;
+    const targetUid = data.targetUid;
+    const messageId = data.messageId || null;
+    const reason = data.reason;
+    const details = typeof data.details === "string" ? data.details.trim() : "";
+    const allowedReasons = ["Spam", "Harassment or bullying", "Hate speech", "Inappropriate content", "Threats or violence", "Other"];
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof targetUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(targetUid) ||
+        targetUid === reporterUid || (messageId !== null &&
+        (typeof messageId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(messageId))) ||
+        !allowedReasons.includes(reason) || details.length > 500) {
+      fail("invalid-argument", "Invalid Live Arena report.");
+    }
+    const room = await roomRef(roomId).get();
+    if (!room.exists) fail("not-found", "Live room not found.");
+    const isHost = room.get("hostUid") === reporterUid;
+    if (!isHost) {
+      const access = await db.collection("liveArenaRoomAccess").doc(requestId(reporterUid, roomId)).get();
+      if (!access.exists) fail("permission-denied", "You must have joined this Live to report content.");
+    }
+    let reportedMessage = null;
+    if (messageId) {
+      const message = await roomRef(roomId).collection("chatMessages").doc(messageId).get();
+      if (!message.exists) fail("not-found", "Reported chat message was not found.");
+      if (message.get("uid") !== targetUid) fail("invalid-argument", "Reported user does not match the chat message.");
+      reportedMessage = { messageId, messageText: String(message.get("text") || "").slice(0, 500) };
+    }
+    const reportRef = db.collection("liveArenaReports").doc();
+    await reportRef.create({
+      roomId, reporterUid, targetUid, ...(reportedMessage || {}),
+      reason, details, status: "open", createdAt: FieldValue.serverTimestamp()
+    });
+    return { submitted: true, reportId: reportRef.id, status: "open" };
+  });
+
   const setLiveArenaModerator = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -910,7 +950,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
