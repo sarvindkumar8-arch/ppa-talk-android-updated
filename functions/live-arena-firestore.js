@@ -1118,6 +1118,116 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
+  const inviteLiveArenaGuest = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-guest-invite", uid, 10, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    const guestUid = request.data && request.data.guestUid;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof guestUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(guestUid) || guestUid === uid) {
+      fail("invalid-argument", "Choose a valid Live creator to invite.");
+    }
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live host can invite guests.");
+    const guestProfile = await requireLiveUser(guestUid);
+    const activeGuests = await roomRef(roomId).collection("guests").where("status", "==", "accepted").limit(3).get();
+    const existing = await roomRef(roomId).collection("guests").doc(guestUid).get();
+    if (existing.exists && ["invited", "accepted"].includes(existing.get("status"))) {
+      fail("already-exists", "This creator already has an active guest invitation.");
+    }
+    if (activeGuests.size >= 3) fail("resource-exhausted", "A Live room can have up to three invited guests.");
+    const invitationRef = db.collection("liveArenaGuestInvitations").doc();
+    const guestRef = roomRef(roomId).collection("guests").doc(guestUid);
+    await db.runTransaction(async (tx) => {
+      const [freshRoom, freshGuest] = await Promise.all([tx.get(roomRef(roomId)), tx.get(guestRef)]);
+      if (!freshRoom.exists || freshRoom.get("status") !== "live" || freshRoom.get("hostUid") !== uid) {
+        fail("failed-precondition", "The Live room changed. Refresh and try again.");
+      }
+      if (freshGuest.exists && ["invited", "accepted"].includes(freshGuest.get("status"))) {
+        fail("already-exists", "This creator already has an active guest invitation.");
+      }
+      tx.set(guestRef, { uid: guestUid, displayName: String(guestProfile.name || "Live Creator").slice(0, 60),
+        status: "invited", invitedBy: uid, invitationId: invitationRef.id,
+        createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      tx.create(invitationRef, { roomId, hostUid: uid, invitedUid: guestUid, status: "invited",
+        createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(Date.now() + 5 * 60 * 1000) });
+    });
+    return { success: true, invitationId: invitationRef.id, guestName: String(guestProfile.name || "Live Creator") };
+  });
+
+  const listLiveArenaGuestInvitations = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-guest-invitations", uid, 30, 60 * 60 * 1000);
+    const snap = await db.collection("liveArenaGuestInvitations").where("invitedUid", "==", uid)
+      .where("status", "==", "invited").orderBy("createdAt", "desc").limit(20).get();
+    const invitations = await Promise.all(snap.docs.map(async (doc) => {
+      const d = doc.data();
+      const [room, host] = await Promise.all([roomRef(d.roomId).get(), liveUserRef(d.hostUid).get()]);
+      if (!room.exists || room.get("status") !== "live" ||
+          (d.expiresAt && typeof d.expiresAt.toMillis === "function" && d.expiresAt.toMillis() <= Date.now())) return null;
+      return { invitationId: doc.id, roomId: d.roomId, roomTitle: String(room.get("title") || "Live").slice(0, 100),
+        hostUid: d.hostUid, hostName: String(host.get("name") || "Live Creator").slice(0, 60) };
+    }));
+    return { invitations: invitations.filter(Boolean) };
+  });
+
+  const respondToLiveArenaGuestInvite = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const invitationId = request.data && request.data.invitationId;
+    const decision = request.data && request.data.decision;
+    if (typeof invitationId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(invitationId) ||
+        !["accept", "decline"].includes(decision)) fail("invalid-argument", "Invalid guest invitation response.");
+    const invitationRef = db.collection("liveArenaGuestInvitations").doc(invitationId);
+    return db.runTransaction(async (tx) => {
+      const invitation = await tx.get(invitationRef);
+      if (!invitation.exists || invitation.get("invitedUid") !== uid) fail("permission-denied", "This invitation is not for you.");
+      if (invitation.get("status") !== "invited") fail("failed-precondition", "This invitation has already been answered.");
+      const roomId = invitation.get("roomId");
+      const room = await tx.get(roomRef(roomId));
+      const guestRef = roomRef(roomId).collection("guests").doc(uid);
+      const guest = await tx.get(guestRef);
+      const expiresAt = invitation.get("expiresAt");
+      if (!room.exists || room.get("status") !== "live" ||
+          (expiresAt && typeof expiresAt.toMillis === "function" && expiresAt.toMillis() <= Date.now())) {
+        tx.update(invitationRef, { status: "expired", updatedAt: FieldValue.serverTimestamp() });
+        if (guest.exists) tx.update(guestRef, { status: "expired", updatedAt: FieldValue.serverTimestamp() });
+        return { success: false, status: "expired" };
+      }
+      if (!guest.exists || guest.get("invitationId") !== invitationId || guest.get("status") !== "invited") {
+        fail("failed-precondition", "The guest invitation is no longer active.");
+      }
+      if (decision === "accept") {
+        const activeGuests = await tx.get(roomRef(roomId).collection("guests").where("status", "==", "accepted"));
+        if (activeGuests.size >= 3) fail("resource-exhausted", "This Live already has three guests.");
+      }
+      const status = decision === "accept" ? "accepted" : "declined";
+      tx.update(invitationRef, { status, respondedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      tx.update(guestRef, { status, respondedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return { success: true, status, roomId };
+    });
+  });
+
+  const removeLiveArenaGuest = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    const guestUid = request.data && request.data.guestUid;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof guestUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(guestUid)) fail("invalid-argument", "Invalid guest removal request.");
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live host can remove guests.");
+    const guestRef = roomRef(roomId).collection("guests").doc(guestUid);
+    const guest = await guestRef.get();
+    if (!guest.exists || !["invited", "accepted"].includes(guest.get("status"))) fail("not-found", "Active guest not found.");
+    await guestRef.update({ status: "removed", removedBy: uid, updatedAt: FieldValue.serverTimestamp() });
+    return { success: true, guestUid };
+  });
+
   const getLiveArenaLeaderboard = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -1143,7 +1253,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, setLiveArenaModerator,
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
