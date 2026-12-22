@@ -94,6 +94,9 @@ internal fun LiveArenaVideoRoom(
     var taskTarget by remember(roomId) { mutableStateOf("100") }
     var taskBusy by remember(roomId) { mutableStateOf(false) }
     var liveTask by remember(roomId) { mutableStateOf<Map<*, *>?>(null) }
+    var taskHistory by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var taskHistoryLoading by remember(roomId) { mutableStateOf(false) }
+    var showTaskHistory by remember(roomId) { mutableStateOf(false) }
     var taskMessage by remember(roomId) { mutableStateOf("") }
     var reportTargetUid by remember { mutableStateOf("") }
     var reportMessageId by remember { mutableStateOf<String?>(null) }
@@ -200,6 +203,22 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                 }
+    fun refreshTaskHistory() {
+        if (taskHistoryLoading) return
+        taskHistoryLoading = true
+        functions.getHttpsCallable("listLiveArenaTaskHistory")
+            .call(hashMapOf("roomId" to roomId))
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                taskHistory = (data?.get("tasks") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                taskHistoryLoading = false
+            }
+            .addOnFailureListener { error ->
+                taskHistoryLoading = false
+                taskMessage = error.localizedMessage ?: "Task history could not be loaded."
+            }
+    }
+
                 LaunchedEffect(roomId) {
                     while (true) {
                         functions.getHttpsCallable("getLiveArenaTask")
@@ -297,12 +316,34 @@ internal fun LiveArenaVideoRoom(
                                     .addOnSuccessListener {
                                         taskBusy = false
                                         taskMessage = "Task started. Viewer gifts will count toward its target."
+                                        if (showTaskHistory) refreshTaskHistory()
                                     }
                                     .addOnFailureListener { error ->
                                         taskBusy = false
                                         taskMessage = error.localizedMessage ?: "Could not start Live task."
                                     }
                             }, modifier = Modifier.fillMaxWidth()) { Text(if (taskBusy) "Starting task…" else "Start / Replace Task") }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(enabled = !taskBusy && !taskHistoryLoading, onClick = {
+                                    showTaskHistory = !showTaskHistory
+                                    if (showTaskHistory) refreshTaskHistory()
+                                }) { Text(if (showTaskHistory) "Hide task history" else "View task history", color = Color(0xFF9FC5FF)) }
+                                Spacer(Modifier.weight(1f))
+                                if (taskHistoryLoading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            }
+                            if (showTaskHistory) {
+                                if (taskHistory.isEmpty() && !taskHistoryLoading) Text("No completed or ended tasks yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                taskHistory.take(20).forEach { historyItem ->
+                                    val historyTarget = (historyItem["targetCoins"] as? Number)?.toInt() ?: 0
+                                    val historyProgress = (historyItem["progressCoins"] as? Number)?.toInt() ?: 0
+                                    Column(Modifier.fillMaxWidth().background(Color(0xFF303030), RoundedCornerShape(8.dp)).padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(historyItem["title"] as? String ?: "Live task", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(historyItem["description"] as? String ?: "", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        val reason = (historyItem["endedReason"] as? String)?.replace('_', ' ')
+                                        Text("$historyProgress / $historyTarget coins • " + (historyItem["status"] as? String ?: "ended") + (reason?.let { " • $it" } ?: ""), color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                             if (liveTask?.get("status") as? String == "active") {
                                 TextButton(enabled = !taskBusy, onClick = {
                                     taskBusy = true
@@ -312,6 +353,7 @@ internal fun LiveArenaVideoRoom(
                                             taskBusy = false
                                             taskMessage = "Live task ended."
                                             liveTask = liveTask?.toMutableMap()?.apply { put("status", "ended") }
+                                            if (showTaskHistory) refreshTaskHistory()
                                         }
                                         .addOnFailureListener { error ->
                                             taskBusy = false
