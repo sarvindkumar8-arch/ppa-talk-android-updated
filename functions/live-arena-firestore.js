@@ -865,7 +865,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
-    const room = await roomRef(roomId).get();
+    const ref = roomRef(roomId);
+    const room = await ref.get();
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
     const isHost = room.get("hostUid") === uid;
     const moderator = isHost ? null : await ref.collection("moderators").doc(uid).get();
