@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,6 +90,8 @@ internal fun LiveArenaVideoRoom(
     }
     var permissionDenied by remember { mutableStateOf(false) }
     val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
+    var liveConnectionError by remember(roomId) { mutableStateOf("") }
+    var reconnectAttempt by remember(roomId) { mutableStateOf(0) }
     var chatMessages by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var chatText by remember { mutableStateOf("") }
     var chatBusy by remember { mutableStateOf(false) }
@@ -387,13 +390,17 @@ internal fun LiveArenaVideoRoom(
                 }
             }
         } else {
+            key(reconnectAttempt) {
             RoomScope(
                 url = serverUrl,
                 token = token,
                 audio = canPublish,
                 video = canPublish,
                 connect = true,
-                onError = { _, error -> android.util.Log.e("LiveArena", "LiveKit room error", error) }
+                onError = { _, error ->
+                    android.util.Log.e("LiveArena", "LiveKit room error", error)
+                    liveConnectionError = error.localizedMessage ?: "Live connection interrupted. Check your internet and reconnect."
+                }
             ) {
                 val tracks by rememberTracks()
                 LaunchedEffect(roomId, isHost) {
@@ -501,6 +508,18 @@ internal fun LiveArenaVideoRoom(
                         Text("LIVE", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(12.dp))
                         Text("👥 $viewerCount watching", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (liveConnectionError.isNotBlank()) {
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF5A1D1D)).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(liveConnectionError, color = Color.White, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                liveConnectionError = ""
+                                reconnectAttempt += 1
+                            }) { Text("Reconnect", color = Color(0xFFFFC46B)) }
+                        }
                     }
                     if (isHost) {
                         Column(
@@ -1155,6 +1174,7 @@ internal fun LiveArenaVideoRoom(
                         dismissButton = { TextButton(enabled = !reportBusy, onClick = { reportTargetUid = "" }) { Text("Cancel") } }
                     )
                 }
+            }
             }
         }
     }
