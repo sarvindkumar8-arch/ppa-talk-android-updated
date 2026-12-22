@@ -67,7 +67,7 @@ function calculateCreatorRoomAnalytics(rooms, nowMs = Date.now()) {
     liveSessionsAllTime += 1;
     const startedAt = toMillis(room.createdAt);
     const endedAt = toMillis(room.endedAt);
-    if (startedAt > 0 && startedAt >= cutoff) liveSessions7d += 1;
+    if (startedAt > 0 && startedAt >= cutoff && startedAt <= nowMs) liveSessions7d += 1;
     if (startedAt > 0) {
       const durationMinutes = Math.floor(Math.max(0, (endedAt > 0 ? endedAt : nowMs) - startedAt) / 60000);
       liveMinutesAllTime += durationMinutes;
