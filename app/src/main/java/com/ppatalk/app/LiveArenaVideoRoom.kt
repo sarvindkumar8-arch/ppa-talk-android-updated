@@ -759,10 +759,12 @@ internal fun LiveArenaVideoRoom(
                                                     val updatedCounts = response?.get("counts") as? List<*>
                                                     val updatedTotal = (response?.get("totalVotes") as? Number)?.toInt() ?: total + 1
                                                     livePolls = livePolls.map { current ->
-                                                        if (current["pollId"] == pollId) current.toMutableMap().apply {
-                                                            put("myVote", index)
-                                                            if (updatedCounts != null) put("counts", updatedCounts)
-                                                            put("totalVotes", updatedTotal)
+                                                        if (current["pollId"] == pollId) {
+                                                            val updatedPoll = current.entries.associate { it.key to it.value }.toMutableMap()
+                                                            updatedPoll["myVote"] = index
+                                                            if (updatedCounts != null) updatedPoll["counts"] = updatedCounts
+                                                            updatedPoll["totalVotes"] = updatedTotal
+                                                            updatedPoll
                                                         } else current
                                                     }
                                                     pollBusy = false
