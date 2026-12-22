@@ -205,7 +205,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     fun refreshWallet() {
-        if (registered != true) return
+        if (registered != true || walletLoading) return
         walletLoading = true
         walletMessage = ""
         functions.getHttpsCallable("getLiveArenaWallet").call()
@@ -348,10 +348,17 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
-    LaunchedEffect(section, registered) {
-        if (section == "Wallet" && registered == true) {
+    LaunchedEffect(section, registered, isAppForeground) {
+        if (section == "Wallet" && registered == true && isAppForeground) {
             refreshWallet()
             refreshWalletHistory()
+            while (true) {
+                delay(60_000)
+                if (isAppForeground) {
+                    refreshWallet()
+                    refreshWalletHistory()
+                }
+            }
         }
     }
     LaunchedEffect(section, registered, isAppForeground) {
