@@ -140,12 +140,15 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const uid = requireUid(request);
     await requireLiveUser(uid);
     await consumeRateLimit("live-arena-create-battle", uid, 10, 60 * 60 * 1000);
-    const opponentUid = request.data && request.data.opponentUid;
+    const opponentLiveId = typeof (request.data && request.data.opponentLiveId) === "string"
+      ? request.data.opponentLiveId.trim().toUpperCase() : "";
     const topic = typeof (request.data && request.data.topic) === "string" ? request.data.topic.trim().slice(0, 160) : "";
-    if (typeof opponentUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(opponentUid) || opponentUid === uid) {
-      fail("invalid-argument", "Choose a valid opponent.");
-    }
+    if (!/^PPA[0-9A-F]{8}$/.test(opponentLiveId)) fail("invalid-argument", "Enter a valid PPA Live ID.");
     if (!topic) fail("invalid-argument", "Enter a debate or battle topic.");
+    const opponentQuery = await db.collection("liveArenaUsers").where("liveId", "==", opponentLiveId).limit(2).get();
+    if (opponentQuery.size !== 1) fail("not-found", "No unique active creator was found for this PPA Live ID.");
+    const opponentUid = opponentQuery.docs[0].id;
+    if (opponentUid === uid) fail("invalid-argument", "You cannot invite yourself.");
     await requireLiveUser(opponentUid);
     const ref = db.collection("liveArenaBattles").doc();
     await ref.create({
