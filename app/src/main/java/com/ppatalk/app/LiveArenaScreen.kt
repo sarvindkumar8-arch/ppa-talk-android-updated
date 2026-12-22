@@ -56,6 +56,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var activeIsHost by remember { mutableStateOf(false) }
     var activeHostUid by remember { mutableStateOf("") }
     var activeRoomTitle by remember { mutableStateOf("") }
+    var activeBattleId by remember { mutableStateOf("") }
+    var activeBattleOpponentUid by remember { mutableStateOf("") }
     var walletCoins by remember { mutableStateOf(0) }
     var walletDiamonds by remember { mutableStateOf(0) }
     var walletLoading by remember { mutableStateOf(false) }
@@ -94,7 +96,10 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
-    fun connectToLiveRoom(roomId: String, roomTitle: String, host: Boolean, hostUid: String = uid) {
+    fun connectToLiveRoom(
+        roomId: String, roomTitle: String, host: Boolean, hostUid: String = uid,
+        battleIdForRoom: String = "", battleOpponentForRoom: String = ""
+    ) {
         if (busy || roomId.isBlank()) return
         busy = true
         message = if (host) "Starting your Live camera…" else "Joining Live room…"
@@ -115,6 +120,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             activeIsHost = host
                             activeCanPublish = host || (data?.get("role") as? String) == "guest"
                             activeHostUid = hostUid
+                            activeBattleId = battleIdForRoom
+                            activeBattleOpponentUid = battleOpponentForRoom
                             activeServerUrl = server
                             activeToken = token
                             busy = false
@@ -231,6 +238,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
         activeCanPublish = false
         activeHostUid = ""
         activeRoomTitle = ""
+        activeBattleId = ""
+        activeBattleOpponentUid = ""
         busy = false
         refreshRooms()
     }
@@ -278,6 +287,9 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             title = activeRoomTitle,
             roomId = activeRoomId.orEmpty(),
             creatorUid = activeHostUid,
+            battleId = activeBattleId,
+            isBattleRoom = activeBattleId.isNotBlank(),
+            battleOpponentUid = activeBattleOpponentUid,
             onExit = {
                 val roomId = activeRoomId
                 if (activeIsHost && roomId != null) {
@@ -578,14 +590,26 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                                     ((battle["scoreB"] as? Number)?.toInt() ?: 0),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
+                                            val listedBattleId = battle["battleId"] as? String ?: ""
+                                            val listedRoomId = battle["roomId"] as? String ?: ""
                                             if (battle["hostAUid"] == uid && battle["status"] == "accepted") {
                                                 TextButton(onClick = {
-                                                    battleId = battle["battleId"] as? String ?: ""
+                                                    battleId = listedBattleId
                                                     battleOpponentUid = battle["hostBUid"] as? String ?: ""
                                                     battleTopic = battle["topic"] as? String ?: ""
                                                     battleStatus = "accepted"
                                                     giftMessage = "Accepted invitation selected. You can start the battle."
                                                 }) { Text("Select to start") }
+                                            }
+                                            if (battle["hostBUid"] == uid && battle["status"] == "live" && listedRoomId.isNotBlank()) {
+                                                TextButton(enabled = !busy, onClick = {
+                                                    battleId = listedBattleId
+                                                    battleOpponentUid = battle["hostAUid"] as? String ?: ""
+                                                    battleTopic = battle["topic"] as? String ?: ""
+                                                    battleStatus = "live"
+                                                    connectToLiveRoom(listedRoomId, "Battle: $battleTopic", false,
+                                                        battleOpponentUid, battleId, battleOpponentUid)
+                                                }) { Text("Join Battle Live") }
                                             }
                                         }
                                     }
@@ -643,10 +667,18 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                             battleBusy = true
                                             functions.getHttpsCallable("startLiveArenaBattle")
                                                 .call(hashMapOf("battleId" to battleId))
-                                                .addOnSuccessListener {
+                                                .addOnSuccessListener { result ->
+                                                    val data = result.data as? Map<*, *>
+                                                    val roomId = data?.get("roomId") as? String ?: ""
                                                     battleStatus = "live"
                                                     battleBusy = false
-                                                    giftMessage = "Battle started. Send battle gifts below to add score."
+                                                    if (roomId.isBlank()) {
+                                                        giftMessage = "Battle started, but the shared video room ID was not returned."
+                                                    } else {
+                                                        giftMessage = "Connecting both creators to the same Battle Live room…"
+                                                        connectToLiveRoom(roomId, "Battle: $battleTopic", true, uid, battleId, battleOpponentUid)
+                                                    }
+                                                    refreshBattleInvitations()
                                                 }
                                                 .addOnFailureListener { error ->
                                                     battleBusy = false
