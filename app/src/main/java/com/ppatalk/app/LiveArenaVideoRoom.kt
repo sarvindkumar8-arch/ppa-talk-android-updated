@@ -127,6 +127,8 @@ internal fun LiveArenaVideoRoom(
     var pollQuestion by remember(roomId) { mutableStateOf("") }
     var pollOptionA by remember(roomId) { mutableStateOf("") }
     var pollOptionB by remember(roomId) { mutableStateOf("") }
+    var pollOptionC by remember(roomId) { mutableStateOf("") }
+    var pollOptionD by remember(roomId) { mutableStateOf("") }
     var pollBusy by remember(roomId) { mutableStateOf(false) }
     var pollMessage by remember(roomId) { mutableStateOf("") }
     var guestLiveIdInput by remember(roomId) { mutableStateOf("") }
@@ -535,18 +537,25 @@ internal fun LiveArenaVideoRoom(
                                 label = { Text("Option 1") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             OutlinedTextField(value = pollOptionB, onValueChange = { pollOptionB = it.take(60) },
                                 label = { Text("Option 2") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            Button(enabled = !pollBusy && pollQuestion.trim().length >= 5 &&
-                                pollOptionA.isNotBlank() && pollOptionB.isNotBlank() &&
-                                !pollOptionA.trim().equals(pollOptionB.trim(), ignoreCase = true),
+                            OutlinedTextField(value = pollOptionC, onValueChange = { pollOptionC = it.take(60) },
+                                label = { Text("Option 3 (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = pollOptionD, onValueChange = { pollOptionD = it.take(60) },
+                                label = { Text("Option 4 (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            val draftPollOptions = listOf(pollOptionA, pollOptionB, pollOptionC, pollOptionD)
+                                .map { it.trim() }.filter { it.isNotBlank() }
+                            val pollOptionsAreValid = draftPollOptions.size in 2..4 &&
+                                draftPollOptions.map { it.lowercase() }.distinct().size == draftPollOptions.size
+                            Button(enabled = !pollBusy && pollQuestion.trim().length >= 5 && pollOptionsAreValid,
                                 onClick = {
                                     pollBusy = true
                                     pollMessage = ""
                                     functions.getHttpsCallable("createLiveArenaPoll").call(hashMapOf(
                                         "roomId" to roomId, "question" to pollQuestion.trim(),
-                                        "options" to listOf(pollOptionA.trim(), pollOptionB.trim())
+                                        "options" to draftPollOptions
                                     )).addOnSuccessListener {
                                         pollBusy = false
                                         pollQuestion = ""; pollOptionA = ""; pollOptionB = ""
+                                        pollOptionC = ""; pollOptionD = ""
                                         pollMessage = "Poll published."
                                         refreshLivePolls()
                                     }.addOnFailureListener { error ->
