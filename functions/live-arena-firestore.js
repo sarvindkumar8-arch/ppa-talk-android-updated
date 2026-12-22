@@ -314,8 +314,14 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const battleSnap = battleRef ? await tx.get(battleRef) : null;
       const liveRoomSnap = liveRoomRef ? await tx.get(liveRoomRef) : null;
       if (!giftSnap.exists || giftSnap.get("active") !== true) fail("not-found", "Gift is not available.");
-      if (liveRoomRef && (!liveRoomSnap.exists || liveRoomSnap.get("status") !== "live" || liveRoomSnap.get("hostUid") !== receiverUid)) {
-        fail("failed-precondition", "Gift recipient must be the creator of this active Live.");
+      if (liveRoomRef) {
+        const roomIsBattle = battleRef && liveRoomSnap.exists &&
+          liveRoomSnap.get("battleId") === battleId &&
+          [battleSnap.get("hostAUid"), battleSnap.get("hostBUid")].includes(receiverUid);
+        if (!liveRoomSnap.exists || liveRoomSnap.get("status") !== "live" ||
+            (liveRoomSnap.get("hostUid") !== receiverUid && !roomIsBattle)) {
+          fail("failed-precondition", "Gift recipient must be the creator or an authorized participant in this active Live.");
+        }
       }
       if (battleRef && (!battleSnap.exists || battleSnap.get("status") !== "live" ||
           ![battleSnap.get("hostAUid"), battleSnap.get("hostBUid")].includes(receiverUid))) {
