@@ -55,6 +55,17 @@ function calculateWinner(scoreA, scoreB) {
   return a > b ? "hostA" : b > a ? "hostB" : null;
 }
 
+function buildLiveArenaTaskArchive(task, endedAt, endedReason) {
+  if (!task || !["active", "completed"].includes(task.status)) return null;
+  const wasActive = task.status === "active";
+  return {
+    ...task,
+    status: wasActive ? "ended" : "completed",
+    endedAt: task.endedAt || task.completedAt || endedAt,
+    ...(wasActive ? { endedReason } : {})
+  };
+}
+
 function calculateCreatorRoomAnalytics(rooms, nowMs = Date.now()) {
   const cutoff = nowMs - 7 * 24 * 60 * 60 * 1000;
   const toMillis = (value) => value && typeof value.toMillis === "function" ? value.toMillis() :
@@ -383,11 +394,20 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     // Ending a battle from either creator's control must also close its shared LiveKit room.
     if (result.roomId && /^[A-Za-z0-9_-]{1,150}$/.test(result.roomId)) {
       const liveRoomRef = roomRef(result.roomId);
-      const liveRoomSnap = await liveRoomRef.get();
-      if (liveRoomSnap.exists && liveRoomSnap.get("status") === "live") {
-        await liveRoomRef.update({ status: "ended", viewerCount: 0, endedAt: FieldValue.serverTimestamp(),
+      await db.runTransaction(async (tx) => {
+        const liveRoomSnap = await tx.get(liveRoomRef);
+        if (!liveRoomSnap.exists || liveRoomSnap.get("status") !== "live") return;
+        const endedAt = FieldValue.serverTimestamp();
+        const archivedTask = buildLiveArenaTaskArchive(
+          liveRoomSnap.get("activeTask"), endedAt, "battle_ended"
+        );
+        if (archivedTask) {
+          const taskId = archivedTask.taskId || db.collection("liveArenaTaskIds").doc().id;
+          tx.set(liveRoomRef.collection("taskHistory").doc(taskId), archivedTask, { merge: true });
+        }
+        tx.update(liveRoomRef, { status: "ended", viewerCount: 0, endedAt,
           endedByBattle: true, updatedAt: FieldValue.serverTimestamp() });
-      }
+      });
       const accessSnap = await db.collection("liveArenaRoomAccess").where("roomId", "==", result.roomId).get();
       const activeSessions = accessSnap.docs.filter((doc) => doc.get("activeInRoom") !== false);
       for (let offset = 0; offset < activeSessions.length; offset += 400) {
@@ -1590,6 +1610,7 @@ module.exports.isValidLiveArenaProfileAge = isValidLiveArenaProfileAge;
 module.exports.calculateGiftEconomics = calculateGiftEconomics;
 module.exports.calculateWinner = calculateWinner;
 module.exports.calculateCreatorRoomAnalytics = calculateCreatorRoomAnalytics;
+module.exports.buildLiveArenaTaskArchive = buildLiveArenaTaskArchive;
 module.exports.calculateLiveEntryEconomics = (coins) => {
   safePositiveInt(coins, "Private Live entry fee", 100000);
   const creatorDiamonds = Math.floor((coins * CREATOR_SHARE_BPS) / 10000);
