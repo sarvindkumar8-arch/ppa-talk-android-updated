@@ -143,6 +143,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const opponentLiveId = typeof (request.data && request.data.opponentLiveId) === "string"
       ? request.data.opponentLiveId.trim().toUpperCase() : "";
     const topic = typeof (request.data && request.data.topic) === "string" ? request.data.topic.trim().slice(0, 160) : "";
+    const mode = request.data && request.data.mode === "debate" ? "debate" : "battle";
     if (!/^PPA[0-9A-F]{8}$/.test(opponentLiveId)) fail("invalid-argument", "Enter a valid PPA Live ID.");
     if (!topic) fail("invalid-argument", "Enter a debate or battle topic.");
     const opponentQuery = await db.collection("liveArenaUsers").where("liveId", "==", opponentLiveId).limit(2).get();
@@ -152,9 +153,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     await requireLiveUser(opponentUid);
     const ref = db.collection("liveArenaBattles").doc();
     await ref.create({
-      hostAUid: uid, hostBUid: opponentUid, topic, status: "pending",
+      hostAUid: uid, hostBUid: opponentUid, topic, mode, status: "pending",
       invitedUid: opponentUid, invitedBy: uid,
-      scoreA: 0, scoreB: 0, durationSeconds: 600,
+      scoreA: 0, scoreB: 0, durationSeconds: mode === "debate" ? 300 : 600,
+      currentTurnUid: mode === "debate" ? uid : null, turnNumber: mode === "debate" ? 1 : 0,
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
     });
@@ -197,7 +199,14 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         status: "accepted", invitedBy: uid, acceptedAt: FieldValue.serverTimestamp(),
         isBattleParticipant: true, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
       });
-      tx.update(ref, { status: "live", roomId: liveRoomRef.id, startedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      tx.update(ref, {
+        status: "live", roomId: liveRoomRef.id, startedAt: FieldValue.serverTimestamp(),
+        ...(b.mode === "debate" ? {
+          currentTurnUid: b.hostAUid, turnNumber: 1,
+          turnStartedAt: FieldValue.serverTimestamp(), turnEndsAt: new Date(Date.now() + 60 * 1000)
+        } : {}),
+        updatedAt: FieldValue.serverTimestamp()
+      });
       return { battleId, status: "live", roomId: liveRoomRef.id };
     });
   });
@@ -216,6 +225,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       byId.set(doc.id, {
         battleId: doc.id, hostAUid: b.hostAUid, hostBUid: b.hostBUid,
         invitedUid: b.invitedUid || b.hostBUid, topic: String(b.topic || "").slice(0, 160),
+        mode: b.mode === "debate" ? "debate" : "battle",
+        currentTurnUid: typeof b.currentTurnUid === "string" ? b.currentTurnUid : "",
+        turnNumber: Number.isSafeInteger(b.turnNumber) ? b.turnNumber : 0,
+        turnEndsAt: b.turnEndsAt && typeof b.turnEndsAt.toMillis === "function" ? b.turnEndsAt.toMillis() : null,
         status: String(b.status || "unknown"),
         createdAt: b.createdAt && typeof b.createdAt.toMillis === "function" ? b.createdAt.toMillis() : 0,
         expiresAt: b.expiresAt && typeof b.expiresAt.toMillis === "function" ? b.expiresAt.toMillis() : null,
@@ -252,6 +265,36 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       tx.update(ref, { status, respondedAt: FieldValue.serverTimestamp(), respondedBy: uid,
         updatedAt: FieldValue.serverTimestamp() });
       return { battleId, status };
+    });
+  });
+
+  const passLiveArenaDebateTurn = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const battleId = request.data && request.data.battleId;
+    if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid debate.");
+    const ref = db.collection("liveArenaBattles").doc(battleId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) fail("not-found", "Debate not found.");
+      const debate = snap.data();
+      if (debate.mode !== "debate" || debate.status !== "live") fail("failed-precondition", "This debate is not live.");
+      if (![debate.hostAUid, debate.hostBUid].includes(uid)) fail("permission-denied", "Only a debate participant can pass the turn.");
+      const now = Date.now();
+      const deadline = debate.turnEndsAt && typeof debate.turnEndsAt.toMillis === "function"
+        ? debate.turnEndsAt.toMillis() : 0;
+      if (debate.currentTurnUid !== uid && deadline > now) {
+        fail("failed-precondition", "Wait for the current speaker's turn to finish.");
+      }
+      const nextUid = debate.currentTurnUid === debate.hostAUid ? debate.hostBUid : debate.hostAUid;
+      const turnNumber = (Number.isSafeInteger(debate.turnNumber) ? debate.turnNumber : 0) + 1;
+      const turnEndsAt = new Date(now + 60 * 1000);
+      tx.update(ref, {
+        currentTurnUid: nextUid, turnNumber,
+        turnStartedAt: FieldValue.serverTimestamp(), turnEndsAt,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { success: true, currentTurnUid: nextUid, turnNumber, turnEndsAt: turnEndsAt.getTime() };
     });
   });
 
@@ -1365,7 +1408,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   });
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
-    createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
+    createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
 
