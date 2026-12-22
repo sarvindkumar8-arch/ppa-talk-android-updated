@@ -190,6 +190,28 @@ internal fun LiveArenaVideoRoom(
         }
     }
 
+    // Advance a timed-out debate turn automatically. The server's expected turn
+    // number makes simultaneous requests from both participants safe.
+    LaunchedEffect(debateTurnEndsAt, debateTurnNumber, battleMode, battleId) {
+        if (battleMode == "debate" && battleId.isNotBlank() &&
+            debateTurnNumber > 0 && debateTurnEndsAt > 0L) {
+            val waitMillis = (debateTurnEndsAt - System.currentTimeMillis()).coerceAtLeast(0L)
+            delay(waitMillis)
+            if (debateTurnEndsAt <= System.currentTimeMillis()) {
+                functions.getHttpsCallable("passLiveArenaDebateTurn")
+                    .call(hashMapOf("battleId" to battleId, "expectedTurnNumber" to debateTurnNumber))
+                    .addOnSuccessListener { result ->
+                        val data = result.data as? Map<*, *>
+                        if ((data?.get("turnNumber") as? Number)?.toInt() ?: 0 >= debateTurnNumber) {
+                            debateCurrentTurnUid = data?.get("currentTurnUid") as? String ?: debateCurrentTurnUid
+                            debateTurnNumber = (data?.get("turnNumber") as? Number)?.toInt() ?: debateTurnNumber
+                            debateTurnEndsAt = (data?.get("turnEndsAt") as? Number)?.toLong() ?: debateTurnEndsAt
+                        }
+                    }
+            }
+        }
+    }
+
     LaunchedEffect(canPublish, permissionGranted) {
         if (canPublish && !permissionGranted && !permissionDenied) {
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
@@ -213,7 +235,9 @@ internal fun LiveArenaVideoRoom(
                         TextButton(enabled = !debateTurnBusy && battleId.isNotBlank() && (myTurn || debateRemainingSeconds == 0L), onClick = {
                             debateTurnBusy = true
                             debateTurnMessage = ""
-                            functions.getHttpsCallable("passLiveArenaDebateTurn").call(hashMapOf("battleId" to battleId))
+                            functions.getHttpsCallable("passLiveArenaDebateTurn").call(hashMapOf(
+                                "battleId" to battleId, "expectedTurnNumber" to debateTurnNumber
+                            ))
                                 .addOnSuccessListener { result ->
                                     val data = result.data as? Map<*, *>
                                     debateCurrentTurnUid = data?.get("currentTurnUid") as? String ?: ""
