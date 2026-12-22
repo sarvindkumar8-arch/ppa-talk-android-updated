@@ -945,21 +945,22 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const ref = roomRef(roomId);
-    const roomSnapshot = await ref.get();
-    if (!roomSnapshot.exists) fail("not-found", "Live room not found.");
-    if (roomSnapshot.get("hostUid") !== uid) fail("permission-denied", "Only the host can end this Live.");
-    if (roomSnapshot.get("status") !== "live") fail("failed-precondition", "Live room is already ended.");
-    const finalTask = roomSnapshot.get("activeTask");
-    if (finalTask && ["active", "completed"].includes(finalTask.status)) {
-      const historyRef = ref.collection("taskHistory").doc(finalTask.taskId || db.collection("liveArenaTaskIds").doc().id);
-      await historyRef.set({ ...finalTask,
-        status: finalTask.status === "active" ? "ended" : "completed",
-        endedAt: finalTask.endedAt || finalTask.completedAt || FieldValue.serverTimestamp(),
-        ...(finalTask.status === "active" ? { endedReason: "live_ended" } : {})
-      }, { merge: true });
-    }
-    await ref.update({ status: "ended", viewerCount: 0, endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-    const linkedBattleId = roomSnapshot.get("battleId");
+    const finalState = await db.runTransaction(async (tx) => {
+      const roomSnapshot = await tx.get(ref);
+      if (!roomSnapshot.exists) fail("not-found", "Live room not found.");
+      if (roomSnapshot.get("hostUid") !== uid) fail("permission-denied", "Only the host can end this Live.");
+      if (roomSnapshot.get("status") !== "live") fail("failed-precondition", "Live room is already ended.");
+      const endedAt = FieldValue.serverTimestamp();
+      const archivedTask = buildLiveArenaTaskArchive(roomSnapshot.get("activeTask"), endedAt, "live_ended");
+      if (archivedTask) {
+        const taskId = archivedTask.taskId || db.collection("liveArenaTaskIds").doc().id;
+        tx.set(ref.collection("taskHistory").doc(taskId), archivedTask, { merge: true });
+      }
+      tx.update(ref, { status: "ended", viewerCount: 0, endedAt,
+        updatedAt: FieldValue.serverTimestamp() });
+      return { linkedBattleId: roomSnapshot.get("battleId") || null };
+    });
+    const linkedBattleId = finalState.linkedBattleId;
     if (typeof linkedBattleId === "string" && linkedBattleId) {
       const battleRef = db.collection("liveArenaBattles").doc(linkedBattleId);
       const battleSnap = await battleRef.get();
