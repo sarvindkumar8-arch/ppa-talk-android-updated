@@ -1006,9 +1006,102 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
+  const createLiveArenaPoll = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-create-poll", uid, 10, 60 * 60 * 1000);
+    const data = request.data || {};
+    const roomId = data.roomId;
+    const question = typeof data.question === "string" ? data.question.trim() : "";
+    const options = Array.isArray(data.options) ? data.options.map((v) => typeof v === "string" ? v.trim() : "") : [];
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    if (question.length < 5 || question.length > 180) fail("invalid-argument", "Poll question must be 5 to 180 characters.");
+    if (options.length < 2 || options.length > 4 || options.some((v) => v.length < 1 || v.length > 60) ||
+        new Set(options.map((v) => v.toLocaleLowerCase("en"))).size !== options.length) {
+      fail("invalid-argument", "Add 2 to 4 unique options, each up to 60 characters.");
+    }
+    const ref = roomRef(roomId);
+    const pollRef = ref.collection("polls").doc();
+    await db.runTransaction(async (tx) => {
+      const room = await tx.get(ref);
+      if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+      if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live creator can create a poll.");
+      tx.create(pollRef, { question, options, counts: options.map(() => 0), totalVotes: 0,
+        status: "open", createdBy: uid, createdAt: FieldValue.serverTimestamp() });
+    });
+    return { pollId: pollRef.id, success: true };
+  });
+
+  const listLiveArenaPolls = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-list-polls", uid, 120, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const ref = roomRef(roomId);
+    const room = await ref.get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    const isHost = room.get("hostUid") === uid;
+    if (!isHost) {
+      const access = await db.collection("liveArenaRoomAccess").where("roomId", "==", roomId)
+        .where("uid", "==", uid).limit(5).get();
+      if (!access.docs.some((doc) => doc.get("activeInRoom") !== false)) fail("permission-denied", "Join this Live before viewing polls.");
+      const moderation = await db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(uid).get();
+      if (moderation.exists && ["blocked", "removed"].includes(moderation.get("status"))) fail("permission-denied", "You cannot access polls in this Live.");
+    }
+    const snap = await ref.collection("polls").orderBy("createdAt", "desc").limit(10).get();
+    const polls = await Promise.all(snap.docs.map(async (doc) => {
+      const d = doc.data();
+      const vote = await doc.ref.collection("votes").doc(uid).get();
+      return { pollId: doc.id, question: String(d.question || "").slice(0, 180),
+        options: Array.isArray(d.options) ? d.options : [], counts: Array.isArray(d.counts) ? d.counts : [],
+        totalVotes: Number.isSafeInteger(d.totalVotes) ? d.totalVotes : 0,
+        status: d.status === "closed" ? "closed" : "open",
+        myVote: vote.exists && Number.isSafeInteger(vote.get("optionIndex")) ? vote.get("optionIndex") : null };
+    }));
+    return { polls };
+  });
+
+  const voteLiveArenaPoll = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-vote-poll", uid, 60, 60 * 60 * 1000);
+    const data = request.data || {};
+    const roomId = data.roomId, pollId = data.pollId, optionIndex = data.optionIndex;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof pollId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(pollId) ||
+        !Number.isSafeInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) fail("invalid-argument", "Invalid poll vote.");
+    const ref = roomRef(roomId);
+    const pollRef = ref.collection("polls").doc(pollId);
+    const voteRef = pollRef.collection("votes").doc(uid);
+    return db.runTransaction(async (tx) => {
+      const room = await tx.get(ref);
+      const poll = await tx.get(pollRef);
+      const previousVote = await tx.get(voteRef);
+      if (!room.exists || room.get("status") !== "live" || !poll.exists) fail("not-found", "Live poll is unavailable.");
+      const isHost = room.get("hostUid") === uid;
+      if (!isHost) {
+        const access = await tx.get(db.collection("liveArenaRoomAccess").where("roomId", "==", roomId).where("uid", "==", uid).limit(5));
+        if (!access.docs.some((doc) => doc.get("activeInRoom") !== false)) fail("permission-denied", "Join this Live before voting.");
+        const moderation = await tx.get(db.collection("liveArenaRoomModeration).doc(roomId).collection("members").doc(uid));
+        if (moderation.exists && ["blocked", "removed"].includes(moderation.get("status"))) fail("permission-denied", "You cannot vote in this Live.");
+      }
+      const p = poll.data();
+      if (p.status !== "open") fail("failed-precondition", "This poll is closed.");
+      if (!Array.isArray(p.options) || optionIndex >= p.options.length) fail("invalid-argument", "Choose a valid poll option.");
+      if (previousVote.exists) fail("already-exists", "You have already voted in this poll.");
+      const counts = Array.isArray(p.counts) ? p.counts.slice() : p.options.map(() => 0);
+      counts[optionIndex] = (Number.isSafeInteger(counts[optionIndex]) ? counts[optionIndex] : 0) + 1;
+      const totalVotes = (Number.isSafeInteger(p.totalVotes) ? p.totalVotes : 0) + 1;
+      tx.create(voteRef, { uid, optionIndex, createdAt: FieldValue.serverTimestamp() });
+      tx.update(pollRef, { counts, totalVotes, updatedAt: FieldValue.serverTimestamp() });
+      return { success: true, counts, totalVotes };
+    });
+  });
+
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, requestCreatorRedeem };
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
