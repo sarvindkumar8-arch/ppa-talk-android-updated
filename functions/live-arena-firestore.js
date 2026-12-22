@@ -1118,7 +1118,32 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, setLiveArenaModerator,
+  const getLiveArenaLeaderboard = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-leaderboard", uid, 30, 60 * 60 * 1000);
+    const wallets = await db.collection("liveArenaWallets")
+      .orderBy("diamondBalance", "desc").limit(25).get();
+    const entries = await Promise.all(wallets.docs.map(async (walletDoc) => {
+      const diamonds = walletDoc.get("diamondBalance");
+      if (!Number.isSafeInteger(diamonds) || diamonds <= 0) return null;
+      const profile = await liveUserRef(walletDoc.id).get();
+      if (!profile.exists || profile.get("status") !== "active") return null;
+      return {
+        uid: walletDoc.id,
+        name: String(profile.get("name") || "Live Creator").slice(0, 60),
+        profilePhotoUrl: typeof profile.get("profilePhotoUrl") === "string" ? profile.get("profilePhotoUrl") : "",
+        diamonds
+      };
+    }));
+    return {
+      period: "all_time",
+      leaderboard: entries.filter(Boolean).sort((a, b) => b.diamonds - a.diamonds)
+        .slice(0, 25).map((entry, index) => ({ rank: index + 1, ...entry }))
+    };
+  });
+
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
