@@ -112,7 +112,7 @@ internal fun LiveArenaVideoRoom(
     var pollOptionB by remember(roomId) { mutableStateOf("") }
     var pollBusy by remember(roomId) { mutableStateOf(false) }
     var pollMessage by remember(roomId) { mutableStateOf("") }
-    var guestUidInput by remember(roomId) { mutableStateOf("") }
+    var guestLiveIdInput by remember(roomId) { mutableStateOf("") }
     var guestInviteBusy by remember(roomId) { mutableStateOf(false) }
     var guestInviteMessage by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
@@ -282,18 +282,19 @@ internal fun LiveArenaVideoRoom(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text("Invite a Live guest", color = Color.White, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(value = guestUidInput, onValueChange = { guestUidInput = it.trim().take(128) },
-                                label = { Text("Creator account UID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            Button(enabled = !guestInviteBusy && guestUidInput.isNotBlank() && guestUidInput != creatorUid,
+                            OutlinedTextField(value = guestLiveIdInput, onValueChange = { guestLiveIdInput = it.trim().uppercase().take(11) },
+                                label = { Text("Creator PPA Live ID") }, placeholder = { Text("PPA1234ABCD") },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Button(enabled = !guestInviteBusy && guestLiveIdInput.matches(Regex("^PPA[0-9A-F]{8}$")),
                                 onClick = {
                                     guestInviteBusy = true
                                     guestInviteMessage = ""
                                     functions.getHttpsCallable("inviteLiveArenaGuest")
-                                        .call(hashMapOf("roomId" to roomId, "guestUid" to guestUidInput))
+                                        .call(hashMapOf("roomId" to roomId, "guestLiveId" to guestLiveIdInput))
                                         .addOnSuccessListener { result ->
                                             val data = result.data as? Map<*, *>
                                             guestInviteMessage = "Invitation sent to " + (data?.get("guestName") as? String ?: "creator") + "."
-                                            guestUidInput = ""
+                                            guestLiveIdInput = ""
                                             guestInviteBusy = false
                                         }
                                         .addOnFailureListener { error ->
