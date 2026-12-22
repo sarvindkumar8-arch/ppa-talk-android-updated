@@ -127,7 +127,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (name.length < 2 || name.length > 60) fail("invalid-argument", "Name must be 2 to 60 characters.");
     if (!isValidLiveArenaProfileAge(age)) fail("invalid-argument", "Enter a valid profile age.");
     if (!["male", "female", "other"].includes(gender)) fail("invalid-argument", "Choose a valid gender.");
-    if (!/^https:\/\//i.test(profilePhotoUrl) || profilePhotoUrl.length > 4096) fail("invalid-argument", "Upload a profile photo first.");
+    if (profilePhotoUrl && (!/^https:\/\//i.test(profilePhotoUrl) || profilePhotoUrl.length > 4096)) fail("invalid-argument", "Profile photo URL is invalid.");
     const ref = liveUserRef(uid);
     await db.runTransaction(async (tx) => {
       const existing = await tx.get(ref);
