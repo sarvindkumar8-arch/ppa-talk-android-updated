@@ -19,6 +19,11 @@ const isLiveChatTextAllowed = (value) => {
   return !LIVE_CHAT_BLOCKED_WORDS.some((word) => normalized.includes(word));
 };
 const CREATOR_SHARE_BPS = 7000; // All eligible Live Arena earnings: 70% creator, 30% platform.
+function isLiveArenaGiftSenderAuthorized({ senderUid, senderHasActiveAccess, isBattleRoom, battleHostAUid, battleHostBUid }) {
+  if (senderHasActiveAccess === true) return true;
+  return isBattleRoom === true && [battleHostAUid, battleHostBUid].includes(senderUid);
+}
+
 function isLiveArenaViewerSessionActive(accessData) {
   // Older access records predate activeInRoom and represent an active session.
   return !accessData || accessData.activeInRoom !== false;
@@ -402,14 +407,29 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const receiverSnap = await tx.get(receiverRef);
       const battleSnap = battleRef ? await tx.get(battleRef) : null;
       const liveRoomSnap = liveRoomRef ? await tx.get(liveRoomRef) : null;
+      const senderAccessSnap = liveRoomRef
+        ? await tx.get(db.collection("liveArenaRoomAccess").doc(requestId(senderUid, roomId))) : null;
       if (!giftSnap.exists || giftSnap.get("active") !== true) fail("not-found", "Gift is not available.");
       if (liveRoomRef) {
-        const roomIsBattle = battleRef && liveRoomSnap.exists &&
-          liveRoomSnap.get("battleId") === battleId &&
+        const isBattleRoom = Boolean(battleRef && liveRoomSnap.exists &&
+          liveRoomSnap.get("battleId") === battleId && battleSnap.exists);
+        const roomIsBattle = isBattleRoom &&
           [battleSnap.get("hostAUid"), battleSnap.get("hostBUid")].includes(receiverUid);
-        if (!liveRoomSnap.exists || liveRoomSnap.get("status") !== "live" ||
-            (liveRoomSnap.get("hostUid") !== receiverUid && !roomIsBattle)) {
-          fail("failed-precondition", "Gift recipient must be the creator or an authorized participant in this active Live.");
+        const senderHasActiveAccess = senderAccessSnap && senderAccessSnap.exists &&
+          isLiveArenaViewerSessionActive(senderAccessSnap.data());
+        const senderIsAuthorized = isLiveArenaGiftSenderAuthorized({
+          senderUid, senderHasActiveAccess, isBattleRoom,
+          battleHostAUid: battleSnap && battleSnap.exists ? battleSnap.get("hostAUid") : "",
+          battleHostBUid: battleSnap && battleSnap.exists ? battleSnap.get("hostBUid") : ""
+        });
+        if (!liveRoomSnap.exists || liveRoomSnap.get("status") !== "live") {
+          fail("failed-precondition", "Gifts can only be sent in an active Live.");
+        }
+        if (!senderIsAuthorized) {
+          fail("permission-denied", "Join this Live before sending a gift.");
+        }
+        if (liveRoomSnap.get("hostUid") !== receiverUid && !roomIsBattle) {
+          fail("failed-precondition", "Gift recipient must be the creator or an authorized battle participant in this active Live.");
         }
       }
       if (battleRef && (!battleSnap.exists || battleSnap.get("status") !== "live" ||
@@ -1424,6 +1444,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
+module.exports.isLiveArenaGiftSenderAuthorized = isLiveArenaGiftSenderAuthorized;
 module.exports.normalizeLiveChatText = normalizeLiveChatText;
 module.exports.isLiveChatTextAllowed = isLiveChatTextAllowed;
 module.exports.isValidLiveArenaProfileAge = isValidLiveArenaProfileAge;
