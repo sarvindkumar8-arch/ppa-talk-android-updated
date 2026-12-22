@@ -561,27 +561,28 @@ internal fun LiveArenaVideoRoom(
                                             Text(if (guestStatus == "accepted") "Guest accepted" else "Invitation pending",
                                                 color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                         }
-                                        if (guestStatus == "accepted") {
-                                            OutlinedButton(
-                                                enabled = removingGuestUid.isBlank(),
-                                                onClick = {
-                                                    removingGuestUid = guest["uid"] as? String ?: ""
-                                                    val guestUid = removingGuestUid
-                                                    functions.getHttpsCallable("removeLiveArenaGuest")
-                                                        .call(hashMapOf("roomId" to roomId, "guestUid" to guestUid))
-                                                        .addOnSuccessListener {
-                                                            liveGuests = liveGuests.filterNot { (it["uid"] as? String) == guestUid }
-                                                            liveGuestsMessage = "Guest removed from Live."
-                                                            removingGuestUid = ""
-                                                        }
-                                                        .addOnFailureListener { error ->
-                                                            liveGuestsMessage = error.localizedMessage ?: "Could not remove guest."
-                                                            removingGuestUid = ""
-                                                        }
-                                                }
-                                            ) { Text(if (removingGuestUid == (guest["uid"] as? String)) "Removing…" else "Remove") }
-                                        } else {
-                                            AssistChip(onClick = {}, label = { Text("Invited") })
+                                        OutlinedButton(
+                                            enabled = removingGuestUid.isBlank(),
+                                            onClick = {
+                                                removingGuestUid = guest["uid"] as? String ?: ""
+                                                val guestUid = removingGuestUid
+                                                functions.getHttpsCallable("removeLiveArenaGuest")
+                                                    .call(hashMapOf("roomId" to roomId, "guestUid" to guestUid))
+                                                    .addOnSuccessListener {
+                                                        liveGuests = liveGuests.filterNot { (it["uid"] as? String) == guestUid }
+                                                        liveGuestsMessage = if (guestStatus == "accepted") "Guest removed from Live." else "Invitation cancelled."
+                                                        removingGuestUid = ""
+                                                    }
+                                                    .addOnFailureListener { error ->
+                                                        liveGuestsMessage = error.localizedMessage ?: "Could not update guest invitation."
+                                                        removingGuestUid = ""
+                                                    }
+                                            }
+                                        ) {
+                                            Text(
+                                                if (removingGuestUid == (guest["uid"] as? String)) "Updating…"
+                                                else if (guestStatus == "accepted") "Remove" else "Cancel"
+                                            )
                                         }
                                     }
                                 }

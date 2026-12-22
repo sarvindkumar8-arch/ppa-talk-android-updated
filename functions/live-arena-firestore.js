@@ -1447,22 +1447,21 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
     if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live host can invite guests.");
     const guestProfile = await requireLiveUser(guestUid);
-    const activeGuests = await roomRef(roomId).collection("guests").where("status", "==", "accepted").limit(3).get();
-    const existing = await roomRef(roomId).collection("guests").doc(guestUid).get();
-    if (existing.exists && ["invited", "accepted"].includes(existing.get("status"))) {
-      fail("already-exists", "This creator already has an active guest invitation.");
-    }
-    if (activeGuests.size >= 3) fail("resource-exhausted", "A Live room can have up to three invited guests.");
     const invitationRef = db.collection("liveArenaGuestInvitations").doc();
     const guestRef = roomRef(roomId).collection("guests").doc(guestUid);
     await db.runTransaction(async (tx) => {
-      const [freshRoom, freshGuest] = await Promise.all([tx.get(roomRef(roomId)), tx.get(guestRef)]);
+      const [freshRoom, freshGuest, activeGuests] = await Promise.all([
+        tx.get(roomRef(roomId)),
+        tx.get(guestRef),
+        tx.get(roomRef(roomId).collection("guests").where("status", "in", ["invited", "accepted"]))
+      ]);
       if (!freshRoom.exists || freshRoom.get("status") !== "live" || freshRoom.get("hostUid") !== uid) {
         fail("failed-precondition", "The Live room changed. Refresh and try again.");
       }
       if (freshGuest.exists && ["invited", "accepted"].includes(freshGuest.get("status"))) {
         fail("already-exists", "This creator already has an active guest invitation.");
       }
+      if (activeGuests.size >= 3) fail("resource-exhausted", "A Live room can have up to three invited guests.");
       tx.set(guestRef, { uid: guestUid, displayName: String(guestProfile.name || "Live Creator").slice(0, 60),
         status: "invited", invitedBy: uid, invitationId: invitationRef.id,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
