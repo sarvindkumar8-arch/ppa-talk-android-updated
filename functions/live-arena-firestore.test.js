@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isLiveArenaViewerSessionActive, isLiveArenaGiftSenderAuthorized, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, calculateCreatorRoomAnalytics, buildLiveArenaTaskArchive, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
+const { isLiveArenaViewerSessionActive, isLiveArenaGiftSenderAuthorized, isValidLiveArenaProfileAge, calculateGiftEconomics, isValidLiveArenaGiftQuantity, calculateWinner, calculateLiveEntryEconomics, calculateCreatorRoomAnalytics, buildLiveArenaTaskArchive, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
 
 test("Live Arena profile accepts self-declared ages without an 18+ onboarding gate", () => {
   assert.equal(isValidLiveArenaProfileAge(1), true);
@@ -16,7 +16,14 @@ test("Live Arena profile accepts self-declared ages without an 18+ onboarding ga
 test("gift economics applies 70 percent creator share using integer arithmetic", () => {
   assert.deepEqual(calculateGiftEconomics(10, 3), { coins: 30, diamonds: 21 });
 });
-test("gift quantity supports quick and custom quantities up to 1000", () => {
+test("gift quantity supports quick and custom quantities up to 1000 in the callable validator", () => {
+  for (const quantity of [1, 3, 5, 10, 15, 20, 25, 30, 50, 100, 500, 1000]) {
+    assert.equal(isValidLiveArenaGiftQuantity(quantity), true);
+  }
+  assert.equal(isValidLiveArenaGiftQuantity(0), false);
+  assert.equal(isValidLiveArenaGiftQuantity(1001), false);
+  assert.equal(isValidLiveArenaGiftQuantity(100), true);
+  assert.equal(isValidLiveArenaGiftQuantity(1000), true);
   assert.deepEqual(calculateGiftEconomics(10, 100), { coins: 1000, diamonds: 700 });
   assert.deepEqual(calculateGiftEconomics(10, 1000), { coins: 10000, diamonds: 7000 });
   assert.throws(() => calculateGiftEconomics(10, 1001));

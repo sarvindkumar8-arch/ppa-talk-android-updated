@@ -364,6 +364,10 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             battleOpponentUid = activeBattleOpponentUid,
             battleMode = activeBattleMode,
             onBattleEnded = { clearLiveRoom() },
+            onGiftSent = {
+                refreshWallet()
+                refreshWalletHistory()
+            },
             onExit = {
                 val roomId = activeRoomId
                 if (activeIsHost && roomId != null) {
