@@ -163,21 +163,42 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const startLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
-    await requireLiveUser(uid);
+    const hostProfile = await requireLiveUser(uid);
     const battleId = request.data && request.data.battleId;
     if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid battle.");
     const ref = db.collection("liveArenaBattles").doc(battleId);
+    const first = await ref.get();
+    if (!first.exists) fail("not-found", "Battle not found.");
+    const initial = first.data();
+    if (initial.hostAUid !== uid) fail("permission-denied", "Only the creator who sent the invitation can start this battle.");
+    if (initial.status === "live" && typeof initial.roomId === "string") return { battleId, status: "live", roomId: initial.roomId };
+    if (initial.status !== "accepted") fail("failed-precondition", "The opponent must accept this invitation before the battle starts.");
+    const opponentProfile = await requireLiveUser(initial.hostBUid);
+    const liveRoomRef = db.collection("liveArenaRooms").doc();
+    const guestRef = liveRoomRef.collection("guests").doc(initial.hostBUid);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) fail("not-found", "Battle not found.");
       const b = snap.data();
-      if (![b.hostAUid, b.hostBUid].includes(uid)) fail("permission-denied", "Only a battle host can start it.");
+      if (b.hostAUid !== uid) fail("permission-denied", "Only the invitation creator can start this battle.");
+      if (b.status === "live" && typeof b.roomId === "string") return { battleId, status: "live", roomId: b.roomId };
       if (b.status !== "accepted") fail("failed-precondition", "The opponent must accept this invitation before the battle starts.");
       if (b.expiresAt && typeof b.expiresAt.toMillis === "function" && b.expiresAt.toMillis() <= Date.now()) {
         fail("deadline-exceeded", "This battle invitation has expired.");
       }
-      tx.update(ref, { status: "live", startedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-      return { battleId, status: "live" };
+      tx.create(liveRoomRef, {
+        hostUid: uid, hostName: String(hostProfile.name || "Live Creator").slice(0, 60),
+        hostPhotoUrl: String(hostProfile.profilePhotoUrl || ""), title: ("Battle: " + String(b.topic || "Live debate")).slice(0, 100),
+        visibility: "public", entryCoins: 0, status: "live", viewerCount: 1, maxViewers: 2,
+        battleId, isBattleRoom: true, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+      });
+      tx.create(guestRef, {
+        uid: b.hostBUid, displayName: String(opponentProfile.name || "Live Creator").slice(0, 60),
+        status: "accepted", invitedBy: uid, acceptedAt: FieldValue.serverTimestamp(),
+        isBattleParticipant: true, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+      });
+      tx.update(ref, { status: "live", roomId: liveRoomRef.id, startedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return { battleId, status: "live", roomId: liveRoomRef.id };
     });
   });
 
@@ -199,7 +220,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         createdAt: b.createdAt && typeof b.createdAt.toMillis === "function" ? b.createdAt.toMillis() : 0,
         expiresAt: b.expiresAt && typeof b.expiresAt.toMillis === "function" ? b.expiresAt.toMillis() : null,
         scoreA: Number.isSafeInteger(b.scoreA) ? b.scoreA : 0,
-        scoreB: Number.isSafeInteger(b.scoreB) ? b.scoreB : 0
+        scoreB: Number.isSafeInteger(b.scoreB) ? b.scoreB : 0,
+        roomId: typeof b.roomId === "string" ? b.roomId : ""
       });
     });
     return { battles: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 50) };
@@ -696,6 +718,18 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       }, { merge: true });
     }
     await ref.update({ status: "ended", viewerCount: 0, endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    const linkedBattleId = roomSnapshot.get("battleId");
+    if (typeof linkedBattleId === "string" && linkedBattleId) {
+      const battleRef = db.collection("liveArenaBattles").doc(linkedBattleId);
+      const battleSnap = await battleRef.get();
+      if (battleSnap.exists && battleSnap.get("status") === "live") {
+        const scoreA = Number.isSafeInteger(battleSnap.get("scoreA")) ? battleSnap.get("scoreA") : 0;
+        const scoreB = Number.isSafeInteger(battleSnap.get("scoreB")) ? battleSnap.get("scoreB") : 0;
+        const winnerUid = scoreA > scoreB ? battleSnap.get("hostAUid") : scoreB > scoreA ? battleSnap.get("hostBUid") : null;
+        await battleRef.update({ status: "ended", winnerUid, endedAt: FieldValue.serverTimestamp(),
+          endedByRoomHost: uid, updatedAt: FieldValue.serverTimestamp() });
+      }
+    }
     const access = await db.collection("liveArenaRoomAccess").where("roomId", "==", roomId).get();
     const activeSessions = access.docs.filter((doc) => doc.get("activeInRoom") !== false);
     for (let offset = 0; offset < activeSessions.length; offset += 400) {
