@@ -251,7 +251,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       tx.create(liveRoomRef, {
         hostUid: uid, hostName: String(hostProfile.name || "Live Creator").slice(0, 60),
         hostPhotoUrl: String(hostProfile.profilePhotoUrl || ""), title: ("Battle: " + String(b.topic || "Live debate")).slice(0, 100),
-        visibility: "public", entryCoins: 0, status: "live", viewerCount: 1, maxViewers: 500,
+        visibility: "public", entryCoins: 0, status: "live", viewerCount: 1,
         battleId, isBattleRoom: true, battleMode: b.mode === "debate" ? "debate" : "battle",
         battleHostAUid: b.hostAUid, battleHostBUid: b.hostBUid,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
@@ -709,7 +709,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!existing.empty) fail("already-exists", "You already have an active Live room.");
     const ref = db.collection("liveArenaRooms").doc();
     await ref.create({ hostUid: uid, hostName: profile.name, hostPhotoUrl: profile.profilePhotoUrl,
-      title, visibility, entryCoins, status: "live", viewerCount: 0, maxViewers: 500,
+      title, visibility, entryCoins, status: "live", viewerCount: 0,
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     return { roomId: ref.id, status: "live", visibility, entryCoins };
   });
@@ -873,14 +873,12 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
           fail("permission-denied", "This room is now Private. A paid session entry is required.");
         }
         if (!isLiveArenaViewerSessionActive(previousAccess)) {
-          if (Number(room.viewerCount || 0) >= Number(room.maxViewers || 500)) fail("resource-exhausted", "This Live room is full.");
           tx.update(accessRef, { activeInRoom: true, rejoinedAt: FieldValue.serverTimestamp() });
           tx.update(ref, { viewerCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
           return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: true, rejoined: true };
         }
         return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: Number(previousAccess.paidCoins || 0) > 0, alreadyJoined: true };
       }
-      if (Number(room.viewerCount || 0) >= Number(room.maxViewers || 500)) fail("resource-exhausted", "This Live room is full.");
       if (isAcceptedGuest) {
         tx.create(accessRef, { roomId, uid, hostUid: room.hostUid, paidCoins: 0, role: "guest",
           activeInRoom: true, createdAt: FieldValue.serverTimestamp() });
