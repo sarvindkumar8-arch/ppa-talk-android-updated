@@ -533,13 +533,20 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 "Discover" -> {
                     val visibleRooms = rooms.filter { room ->
                         val query = discoverSearch.trim()
+                        val roomBattleId = room["battleId"] as? String ?: ""
+                        val roomBattleMode = room["battleMode"] as? String ?: "battle"
+                        val roomType = if (roomBattleId.isNotBlank()) {
+                            if (roomBattleMode == "debate") "Debate" else "Battle"
+                        } else "Live"
                         val searchable = ((room["hostName"] as? String).orEmpty() + " " +
-                            (room["title"] as? String).orEmpty())
+                            (room["title"] as? String).orEmpty() + " " + roomType)
                         val matchesQuery = query.isBlank() || searchable.contains(query, ignoreCase = true)
                         val roomVisibility = room["visibility"] as? String ?: if (room["locked"] == true) "private" else "public"
                         val matchesFilter = when (discoverFilter) {
                             "Public" -> roomVisibility == "public"
                             "Private" -> roomVisibility == "private"
+                            "Battle" -> roomBattleId.isNotBlank() && roomBattleMode != "debate"
+                            "Debate" -> roomBattleId.isNotBlank() && roomBattleMode == "debate"
                             else -> true
                         }
                         matchesQuery && matchesFilter
@@ -607,7 +614,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             }
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            listOf("All", "Public", "Private", "Popular").forEach { filter ->
+                            listOf("All", "Public", "Private", "Popular", "Battle", "Debate").forEach { filter ->
                                 FilterChip(
                                     selected = discoverFilter == filter,
                                     onClick = { discoverFilter = filter },
@@ -632,6 +639,15 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                             Text(" " + ((room["viewerCount"] as? Number)?.toInt() ?: 0))
                                         }
                                         Text(room["hostName"] as? String ?: "Creator", fontWeight = FontWeight.Bold)
+                                        val cardBattleId = room["battleId"] as? String ?: ""
+                                        if (cardBattleId.isNotBlank()) {
+                                            Text(
+                                                if ((room["battleMode"] as? String) == "debate") "DEBATE LIVE" else "BATTLE LIVE",
+                                                color = LiveOrange,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.sp
+                                            )
+                                        }
                                         Text(room["title"] as? String ?: "Live", style = MaterialTheme.typography.bodySmall)
                                         if (room["locked"] == true) {
                                             Icon(Icons.Default.Lock, "Private room")
