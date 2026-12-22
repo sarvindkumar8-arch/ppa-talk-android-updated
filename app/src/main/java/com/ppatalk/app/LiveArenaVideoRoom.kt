@@ -106,12 +106,34 @@ internal fun LiveArenaVideoRoom(
     var reportDetails by remember { mutableStateOf("") }
     var reportBusy by remember { mutableStateOf(false) }
     var reportFeedback by remember { mutableStateOf("") }
+    var pollQuestion by remember(roomId) { mutableStateOf("") }
+    var pollOptionA by remember(roomId) { mutableStateOf("") }
+    var pollOptionB by remember(roomId) { mutableStateOf("") }
+    var pollBusy by remember(roomId) { mutableStateOf(false) }
+    var pollMessage by remember(roomId) { mutableStateOf("") }
+    var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    fun refreshLivePolls() {
+        functions.getHttpsCallable("listLiveArenaPolls").call(hashMapOf("roomId" to roomId))
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                livePolls = (data?.get("polls") as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
+            }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         permissionGranted = result[Manifest.permission.CAMERA] == true &&
             result[Manifest.permission.RECORD_AUDIO] == true
         permissionDenied = !permissionGranted
+    }
+
+    LaunchedEffect(roomId) {
+        refreshLivePolls()
+        while (true) {
+            delay(5000)
+            refreshLivePolls()
+        }
     }
 
     LaunchedEffect(isHost, permissionGranted) {
@@ -302,6 +324,35 @@ internal fun LiveArenaVideoRoom(
                     if (isHost) {
                         Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Live Audience Poll", color = Color.White, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(value = pollQuestion, onValueChange = { pollQuestion = it.take(180) },
+                                label = { Text("Poll question") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = pollOptionA, onValueChange = { pollOptionA = it.take(60) },
+                                label = { Text("Option 1") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = pollOptionB, onValueChange = { pollOptionB = it.take(60) },
+                                label = { Text("Option 2") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Button(enabled = !pollBusy && pollQuestion.trim().length >= 5 &&
+                                pollOptionA.isNotBlank() && pollOptionB.isNotBlank() &&
+                                !pollOptionA.trim().equals(pollOptionB.trim(), ignoreCase = true),
+                                onClick = {
+                                    pollBusy = true
+                                    pollMessage = ""
+                                    functions.getHttpsCallable("createLiveArenaPoll").call(hashMapOf(
+                                        "roomId" to roomId, "question" to pollQuestion.trim(),
+                                        "options" to listOf(pollOptionA.trim(), pollOptionB.trim())
+                                    )).addOnSuccessListener {
+                                        pollBusy = false
+                                        pollQuestion = ""; pollOptionA = ""; pollOptionB = ""
+                                        pollMessage = "Poll published."
+                                        refreshLivePolls()
+                                    }.addOnFailureListener { error ->
+                                        pollBusy = false
+                                        pollMessage = error.localizedMessage ?: "Could not publish poll."
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (pollBusy) "Publishing…" else "Publish poll")
+                            }
+                            if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                             Text("Live Task / Challenge", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(value = taskTitle, onValueChange = { taskTitle = it.take(80) },
                                 label = { Text("Task title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -378,6 +429,48 @@ internal fun LiveArenaVideoRoom(
                                 progress = { if (target > 0) (progress.toFloat() / target).coerceIn(0f, 1f) else 0f },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
+                    }
+                    if (livePolls.isNotEmpty()) {
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF242424)).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("Audience Polls", color = Color.White, fontWeight = FontWeight.Bold)
+                            livePolls.forEach { poll ->
+                                val pollId = poll["pollId"] as? String ?: ""
+                                val question = poll["question"] as? String ?: "Live poll"
+                                val options = poll["options"] as? List<*> ?: emptyList<Any>()
+                                val counts = poll["counts"] as? List<*> ?: emptyList<Any>()
+                                val total = (poll["totalVotes"] as? Number)?.toInt() ?: 0
+                                val myVote = (poll["myVote"] as? Number)?.toInt()
+                                Text(question, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                options.forEachIndexed { index, option ->
+                                    val count = (counts.getOrNull(index) as? Number)?.toInt() ?: 0
+                                    val percent = if (total > 0) count * 100 / total else 0
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(enabled = !isHost && myVote == null && poll["status"] == "open" && !pollBusy,
+                                            onClick = {
+                                                pollBusy = true
+                                                functions.getHttpsCallable("voteLiveArenaPoll").call(hashMapOf(
+                                                    "roomId" to roomId, "pollId" to pollId, "optionIndex" to index
+                                                )).addOnSuccessListener {
+                                                    pollBusy = false
+                                                    refreshLivePolls()
+                                                }.addOnFailureListener { error ->
+                                                    pollBusy = false
+                                                    pollMessage = error.localizedMessage ?: "Vote could not be submitted."
+                                                }
+                                            }) {
+                                            Text((option as? String ?: "Option") + if (myVote == index) " ✓" else "",
+                                                color = if (myVote == index) Color(0xFFFFD27A) else Color.White)
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Text("$count ($percent%)", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                Text("$total votes" + if (myVote != null) " • You voted" else "",
+                                    color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (tracks.isEmpty()) {
