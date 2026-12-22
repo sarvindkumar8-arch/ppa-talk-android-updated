@@ -68,9 +68,9 @@ internal fun LiveArenaVideoRoom(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
-    var permissionGranted by remember(isHost) {
+    var permissionGranted by remember(canPublish) {
         mutableStateOf(
-            !isHost || (
+            !canPublish || (
                 ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             )
