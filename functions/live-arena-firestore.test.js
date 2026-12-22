@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isLiveArenaViewerSessionActive, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
+const { isLiveArenaViewerSessionActive, isLiveArenaGiftSenderAuthorized, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
 
 test("Live Arena profile accepts self-declared ages without an 18+ onboarding gate", () => {
   assert.equal(isValidLiveArenaProfileAge(1), true);
@@ -64,4 +64,25 @@ test("Live Arena viewer session tracking makes leave idempotent and allows recon
   assert.equal(isLiveArenaViewerSessionActive({ paidCoins: 50, activeInRoom: true }), true);
   assert.equal(isLiveArenaViewerSessionActive({ paidCoins: 50, activeInRoom: false }), false);
   assert.equal(isLiveArenaViewerSessionActive({ paidCoins: 0, activeInRoom: false }), false);
+});
+
+test("Live Arena gifts require an active room viewer or a battle participant", () => {
+  assert.equal(isLiveArenaGiftSenderAuthorized({
+    senderUid: "viewer-1", senderHasActiveAccess: true, isBattleRoom: false
+  }), true);
+  assert.equal(isLiveArenaGiftSenderAuthorized({
+    senderUid: "host-a", senderHasActiveAccess: false, isBattleRoom: true,
+    battleHostAUid: "host-a", battleHostBUid: "host-b"
+  }), true);
+  assert.equal(isLiveArenaGiftSenderAuthorized({
+    senderUid: "host-b", senderHasActiveAccess: false, isBattleRoom: true,
+    battleHostAUid: "host-a", battleHostBUid: "host-b"
+  }), true);
+  assert.equal(isLiveArenaGiftSenderAuthorized({
+    senderUid: "outsider", senderHasActiveAccess: false, isBattleRoom: true,
+    battleHostAUid: "host-a", battleHostBUid: "host-b"
+  }), false);
+  assert.equal(isLiveArenaGiftSenderAuthorized({
+    senderUid: "viewer-1", senderHasActiveAccess: false, isBattleRoom: false
+  }), false);
 });
