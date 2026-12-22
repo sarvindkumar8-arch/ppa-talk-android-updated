@@ -68,6 +68,7 @@ internal fun LiveArenaVideoRoom(
     battleId: String = "",
     isBattleRoom: Boolean = false,
     battleOpponentUid: String = "",
+    onBattleEnded: () -> Unit = onExit,
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -92,6 +93,8 @@ internal fun LiveArenaVideoRoom(
     var giftBusy by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
     var battleScoreText by remember(battleId) { mutableStateOf("0 - 0") }
+    var battleEndBusy by remember { mutableStateOf(false) }
+    var battleEndMessage by remember { mutableStateOf("") }
     var roomVisibility by remember(roomId) { mutableStateOf("public") }
     var roomEntryFee by remember(roomId) { mutableStateOf("49") }
     var settingsBusy by remember(roomId) { mutableStateOf(false) }
@@ -176,8 +179,27 @@ internal fun LiveArenaVideoRoom(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (isBattleRoom) Text("Score  $battleScoreText", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelLarge)
+            if (isBattleRoom) {
+                Text("Score  $battleScoreText", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelLarge)
+                TextButton(enabled = !battleEndBusy, onClick = {
+                    battleEndBusy = true
+                    battleEndMessage = ""
+                    functions.getHttpsCallable("endLiveArenaBattle")
+                        .call(hashMapOf("battleId" to battleId))
+                        .addOnSuccessListener {
+                            battleEndBusy = false
+                            onBattleEnded()
+                        }
+                        .addOnFailureListener { error ->
+                            battleEndBusy = false
+                            battleEndMessage = error.localizedMessage ?: "Could not end battle."
+                        }
+                }) { Text(if (battleEndBusy) "Ending…" else "End Battle", color = Color(0xFFFFC46B)) }
+            }
             IconButton(onClick = onExit) { Icon(Icons.Default.Close, contentDescription = "Leave Live", tint = Color.White) }
+        }
+        if (battleEndMessage.isNotBlank()) {
+            Text(battleEndMessage, color = Color(0xFFFFC46B), modifier = Modifier.padding(horizontal = 12.dp))
         }
         if (!permissionGranted) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
