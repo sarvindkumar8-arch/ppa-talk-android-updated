@@ -87,6 +87,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var battleBusy by remember { mutableStateOf(false) }
     var battleInvitations by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var battleInvitationsLoading by remember { mutableStateOf(false) }
+    var battleHistoryFilter by remember { mutableStateOf("All") }
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftsLoading by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
@@ -703,52 +704,84 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                     }
                                     HorizontalDivider()
                                 }
-                                if (otherBattles.isNotEmpty()) {
-                                    Text("Your recent battles", fontWeight = FontWeight.SemiBold)
-                                    otherBattles.take(5).forEach { battle ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            val listedStatus = battle["status"] as? String ?: "unknown"
-                                            val listedWinnerUid = battle["winnerUid"] as? String
-                                            val listedResult = if (listedStatus == "ended") {
-                                                when (listedWinnerUid) {
-                                                    uid -> "You won"
-                                                    null, "" -> "Draw"
-                                                    else -> "You lost"
-                                                }
-                                            } else null
-                                            Text(
-                                                (battle["topic"] as? String ?: "Battle") + " · " +
-                                                    listedStatus + " · " +
-                                                    ((battle["scoreA"] as? Number)?.toInt() ?: 0) + " - " +
-                                                    ((battle["scoreB"] as? Number)?.toInt() ?: 0) +
-                                                    (listedResult?.let { " · $it" } ?: ""),
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            val listedBattleId = battle["battleId"] as? String ?: ""
-                                            val listedRoomId = battle["roomId"] as? String ?: ""
-                                            if (battle["hostAUid"] == uid && battle["status"] == "accepted") {
-                                                TextButton(onClick = {
-                                                    battleId = listedBattleId
-                                                    battleOpponentUid = battle["hostBUid"] as? String ?: ""
-                                                    battleTopic = battle["topic"] as? String ?: ""
-                                                    battleMode = battle["mode"] as? String ?: "battle"
-                                                    battleStatus = "accepted"
-                                                    giftMessage = "Accepted invitation selected. You can start the battle."
-                                                }) { Text("Select to start") }
+                                Text("Battle history", fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                    listOf("All", "Live", "Accepted", "Completed").forEach { filter ->
+                                        FilterChip(
+                                            selected = battleHistoryFilter == filter,
+                                            onClick = { battleHistoryFilter = filter },
+                                            label = { Text(filter) }
+                                        )
+                                    }
+                                }
+                                val filteredBattles = otherBattles.filter { battle ->
+                                    when (battleHistoryFilter) {
+                                        "Live" -> battle["status"] == "live"
+                                        "Accepted" -> battle["status"] == "accepted"
+                                        "Completed" -> battle["status"] == "ended"
+                                        else -> true
+                                    }
+                                }
+                                if (filteredBattles.isEmpty()) {
+                                    Text(
+                                        when (battleHistoryFilter) {
+                                            "Live" -> "No live battles right now."
+                                            "Accepted" -> "No accepted battles waiting to start."
+                                            "Completed" -> "No completed battle results yet."
+                                            else -> "Your battle history will appear here."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                filteredBattles.take(20).forEach { battle ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        val listedStatus = battle["status"] as? String ?: "unknown"
+                                        val listedWinnerUid = battle["winnerUid"] as? String
+                                        val listedResult = if (listedStatus == "ended") {
+                                            when (listedWinnerUid) {
+                                                uid -> "You won"
+                                                null, "" -> "Draw"
+                                                else -> "You lost"
                                             }
-                                            if (battle["hostBUid"] == uid && battle["status"] == "live" && listedRoomId.isNotBlank()) {
-                                                TextButton(enabled = !busy, onClick = {
-                                                    battleId = listedBattleId
-                                                    battleOpponentUid = battle["hostAUid"] as? String ?: ""
-                                                    battleTopic = battle["topic"] as? String ?: ""
-                                                    battleMode = battle["mode"] as? String ?: "battle"
-                                                    battleStatus = "live"
-                                                    connectToLiveRoom(listedRoomId, if (battleMode == "debate") "Debate: $battleTopic" else "Battle: $battleTopic", false,
-                                                        battleOpponentUid, battleId, battleOpponentUid, battleMode)
-                                                }) { Text("Join Battle Live") }
-                                            }
+                                        } else null
+                                        val scoreA = (battle["scoreA"] as? Number)?.toInt() ?: 0
+                                        val scoreB = (battle["scoreB"] as? Number)?.toInt() ?: 0
+                                        Text(
+                                            (battle["topic"] as? String ?: "Battle") + " · " +
+                                                listedStatus.replaceFirstChar { it.uppercase() },
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "Score $scoreA - $scoreB" + (listedResult?.let { " · $it" } ?: ""),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (listedResult == "You won") LiveBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        val listedBattleId = battle["battleId"] as? String ?: ""
+                                        val listedRoomId = battle["roomId"] as? String ?: ""
+                                        if (battle["hostAUid"] == uid && battle["status"] == "accepted") {
+                                            TextButton(onClick = {
+                                                battleId = listedBattleId
+                                                battleOpponentUid = battle["hostBUid"] as? String ?: ""
+                                                battleTopic = battle["topic"] as? String ?: ""
+                                                battleMode = battle["mode"] as? String ?: "battle"
+                                                battleStatus = "accepted"
+                                                giftMessage = "Accepted invitation selected. You can start the battle."
+                                            }) { Text("Select to start") }
+                                        }
+                                        if (battle["hostBUid"] == uid && battle["status"] == "live" && listedRoomId.isNotBlank()) {
+                                            TextButton(enabled = !busy, onClick = {
+                                                battleId = listedBattleId
+                                                battleOpponentUid = battle["hostAUid"] as? String ?: ""
+                                                battleTopic = battle["topic"] as? String ?: ""
+                                                battleMode = battle["mode"] as? String ?: "battle"
+                                                battleStatus = "live"
+                                                connectToLiveRoom(listedRoomId, if (battleMode == "debate") "Debate: $battleTopic" else "Battle: $battleTopic", false,
+                                                    battleOpponentUid, battleId, battleOpponentUid, battleMode)
+                                            }) { Text("Join Battle Live") }
                                         }
                                     }
+                                    HorizontalDivider()
                                 }
                             }
                         }
