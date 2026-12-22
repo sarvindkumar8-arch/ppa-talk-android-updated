@@ -65,6 +65,9 @@ internal fun LiveArenaVideoRoom(
     title: String,
     roomId: String,
     creatorUid: String,
+    battleId: String = "",
+    isBattleRoom: Boolean = false,
+    battleOpponentUid: String = "",
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -179,7 +182,7 @@ internal fun LiveArenaVideoRoom(
             ) {
                 val tracks by rememberTracks()
                 LaunchedEffect(roomId, isHost) {
-                    if (isHost) {
+                    if (isHost && !isBattleRoom) {
                         functions.getHttpsCallable("getLiveArenaRoomSettings")
                             .call(hashMapOf("roomId" to roomId))
                             .addOnSuccessListener { result ->
@@ -533,7 +536,7 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    if (!isHost) {
+                    if (!isHost || isBattleRoom) {
                         Row(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -548,16 +551,17 @@ internal fun LiveArenaVideoRoom(
                                     val price = (gift["coinPrice"] as? Number)?.toInt() ?: 0
                                     AssistChip(
                                         onClick = {
-                                            if (!giftBusy && creatorUid.isNotBlank() && giftId.isNotBlank()) {
+                                            if (!giftBusy && (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank()) && giftId.isNotBlank()) {
                                                 giftBusy = true
                                                 giftMessage = ""
                                                 functions.getHttpsCallable("sendLiveArenaGift")
                                                     .call(hashMapOf(
-                                                        "receiverUid" to creatorUid,
+                                                        "receiverUid" to if (isBattleRoom) battleOpponentUid else creatorUid,
                                                         "giftId" to giftId,
                                                         "quantity" to 1,
                                                         "idempotencyKey" to UUID.randomUUID().toString(),
-                                                        "roomId" to roomId
+                                                        "roomId" to roomId,
+                                                        "battleId" to battleId
                                                     ))
                                                     .addOnSuccessListener { result ->
                                                         val data = result.data as? Map<*, *>
@@ -579,7 +583,7 @@ internal fun LiveArenaVideoRoom(
                                                 Text("$giftName • $price")
                                             }
                                         },
-                                        enabled = !giftBusy && creatorUid.isNotBlank()
+                                        enabled = !giftBusy && (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank())
                                     )
                                 }
                             }
