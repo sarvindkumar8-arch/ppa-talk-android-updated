@@ -566,8 +566,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const room = roomSnap.data();
       if (room.hostUid === uid) return { joined: true, roomId, charged: 0, role: "host" };
       const moderationRef = db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(uid);
-      const moderationSnap = await tx.get(moderationRef);
+      const guestRef = ref.collection("guests").doc(uid);
+      const [moderationSnap, guestSnap] = await Promise.all([tx.get(moderationRef), tx.get(guestRef)]);
       const moderationStatus = moderationSnap.exists ? moderationSnap.get("status") : "active";
+      const isAcceptedGuest = guestSnap.exists && guestSnap.get("status") === "accepted";
       if (["blocked", "removed"].includes(moderationStatus)) {
         fail("permission-denied", moderationStatus === "blocked"
           ? "You are blocked from this Live by the creator."
@@ -576,6 +578,13 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const accessSnap = await tx.get(accessRef);
       if (accessSnap.exists) {
         const previousAccess = accessSnap.data();
+        if (isAcceptedGuest) {
+          if (!isLiveArenaViewerSessionActive(previousAccess)) {
+            tx.update(accessRef, { activeInRoom: true, role: "guest", rejoinedAt: FieldValue.serverTimestamp() });
+            tx.update(ref, { viewerCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+          }
+          return { joined: true, roomId, charged: 0, role: "guest", alreadyPaid: true };
+        }
         if (room.visibility === "private" && !(Number.isSafeInteger(previousAccess.paidCoins) && previousAccess.paidCoins > 0)) {
           fail("permission-denied", "This room is now Private. A paid session entry is required.");
         }
@@ -588,6 +597,12 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         return { joined: true, roomId, charged: 0, role: "viewer", alreadyPaid: Number(previousAccess.paidCoins || 0) > 0, alreadyJoined: true };
       }
       if (Number(room.viewerCount || 0) >= Number(room.maxViewers || 500)) fail("resource-exhausted", "This Live room is full.");
+      if (isAcceptedGuest) {
+        tx.create(accessRef, { roomId, uid, hostUid: room.hostUid, paidCoins: 0, role: "guest",
+          activeInRoom: true, createdAt: FieldValue.serverTimestamp() });
+        tx.update(ref, { viewerCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+        return { joined: true, roomId, charged: 0, role: "guest" };
+      }
       if (room.visibility === "private") {
         const fee = safePositiveInt(room.entryCoins, "Private Live entry fee", 100000);
         const viewerRef = walletRef(uid);
@@ -1161,9 +1176,14 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const uid = requireUid(request);
     await requireLiveUser(uid);
     await consumeRateLimit("live-arena-guest-invitations", uid, 30, 60 * 60 * 1000);
-    const snap = await db.collection("liveArenaGuestInvitations").where("invitedUid", "==", uid)
-      .where("status", "==", "invited").orderBy("createdAt", "desc").limit(20).get();
-    const invitations = await Promise.all(snap.docs.map(async (doc) => {
+    const snap = await db.collection("liveArenaGuestInvitations").where("invitedUid", "==", uid).limit(50).get();
+    const pendingDocs = snap.docs.filter((doc) => doc.get("status") === "invited")
+      .sort((a, b) => {
+        const at = a.get("createdAt") && typeof a.get("createdAt").toMillis === "function" ? a.get("createdAt").toMillis() : 0;
+        const bt = b.get("createdAt") && typeof b.get("createdAt").toMillis === "function" ? b.get("createdAt").toMillis() : 0;
+        return bt - at;
+      }).slice(0, 20);
+    const invitations = await Promise.all(pendingDocs.map(async (doc) => {
       const d = doc.data();
       const [room, host] = await Promise.all([roomRef(d.roomId).get(), liveUserRef(d.hostUid).get()]);
       if (!room.exists || room.get("status") !== "live" ||
