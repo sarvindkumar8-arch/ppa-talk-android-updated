@@ -1019,6 +1019,11 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
       allow create, update, delete: if false;
     }
+    match /liveArenaReports/{reportId} {
+      // Reports contain private user and chat evidence; callable Functions/admin
+      // tooling are the only permitted access path.
+      allow read, create, update, delete: if false;
+    }
     match /liveArenaPlatformRevenue/{entryId} {
       allow read, write: if false;
     }
