@@ -25,6 +25,7 @@ import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import java.util.UUID
+import kotlinx.coroutines.delay
 
 private val LiveBlue = Color(0xFF2457D6)
 private val LiveOrange = Color(0xFFF27A21)
@@ -210,6 +211,15 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 battleInvitationsLoading = false
                 giftMessage = error.localizedMessage ?: "Battle invitations could not be loaded."
             }
+    }
+
+    LaunchedEffect(section, registered) {
+        if (section == "Battle" && registered == true) {
+            while (true) {
+                refreshBattleInvitations()
+                delay(5_000)
+            }
+        }
     }
 
     fun clearLiveRoom() {
@@ -587,7 +597,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 OutlinedTextField(
                                     value = battleOpponentUid,
                                     onValueChange = { battleOpponentUid = it.trim().take(128) },
-                                    label = { Text("Opponent PPA / Live user ID") },
+                                    label = { Text("Opponent PPA Live ID") },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
                                     enabled = battleStatus == "none" || battleStatus == "ended"
@@ -611,7 +621,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                             battleBusy = true
                                             giftMessage = ""
                                             functions.getHttpsCallable("createLiveArenaBattle")
-                                                .call(hashMapOf("opponentUid" to battleOpponentUid, "topic" to battleTopic.trim()))
+                                                .call(hashMapOf("opponentLiveId" to battleOpponentUid.trim().uppercase(), "topic" to battleTopic.trim()))
                                                 .addOnSuccessListener { result ->
                                                     val data = result.data as? Map<*, *>
                                                     battleId = data?.get("battleId") as? String ?: ""
