@@ -154,6 +154,7 @@ internal fun LiveArenaVideoRoom(
     var guestInviteMessage by remember(roomId) { mutableStateOf("") }
     var liveGuests by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var liveGuestsMessage by remember(roomId) { mutableStateOf("") }
+    var removingGuestUid by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftActivity by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftActivityLoading by remember(roomId) { mutableStateOf(false) }
@@ -559,7 +560,28 @@ internal fun LiveArenaVideoRoom(
                                             Text(if (guestStatus == "accepted") "Guest accepted" else "Invitation pending",
                                                 color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                         }
-                                        AssistChip(onClick = {}, label = { Text(if (guestStatus == "accepted") "Joined" else "Invited") })
+                                        if (guestStatus == "accepted") {
+                                            OutlinedButton(
+                                                enabled = removingGuestUid.isBlank(),
+                                                onClick = {
+                                                    removingGuestUid = guest["uid"] as? String ?: ""
+                                                    val guestUid = removingGuestUid
+                                                    functions.getHttpsCallable("removeLiveArenaGuest")
+                                                        .call(hashMapOf("roomId" to roomId, "guestUid" to guestUid))
+                                                        .addOnSuccessListener {
+                                                            liveGuests = liveGuests.filterNot { (it["uid"] as? String) == guestUid }
+                                                            liveGuestsMessage = "Guest removed from Live."
+                                                            removingGuestUid = ""
+                                                        }
+                                                        .addOnFailureListener { error ->
+                                                            liveGuestsMessage = error.localizedMessage ?: "Could not remove guest."
+                                                            removingGuestUid = ""
+                                                        }
+                                                }
+                                            ) { Text(if (removingGuestUid == (guest["uid"] as? String)) "Removing…" else "Remove") }
+                                        } else {
+                                            AssistChip(onClick = {}, label = { Text("Invited") })
+                                        }
                                     }
                                 }
                             }

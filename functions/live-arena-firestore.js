@@ -1531,7 +1531,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
-  const removeLiveArenaGuest = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+  const removeLiveArenaGuest = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
@@ -1544,6 +1544,22 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const guestRef = roomRef(roomId).collection("guests").doc(guestUid);
     const guest = await guestRef.get();
     if (!guest.exists || !["invited", "accepted"].includes(guest.get("status"))) fail("not-found", "Active guest not found.");
+    if (guest.get("status") === "accepted") {
+      const apiKey = LIVEKIT_API_KEY.value();
+      const apiSecret = LIVEKIT_API_SECRET.value();
+      const serverUrl = LIVEKIT_URL.value();
+      if (!apiKey || !apiSecret || !serverUrl || !/^wss:\/\//.test(serverUrl)) {
+        fail("failed-precondition", "LiveKit server configuration is incomplete.");
+      }
+      try {
+        const { RoomServiceClient } = require("livekit-server-sdk");
+        const roomService = new RoomServiceClient(serverUrl, apiKey, apiSecret);
+        await roomService.removeParticipant("live_arena_" + roomId, guestUid);
+      } catch (error) {
+        console.error("Live Arena guest disconnect failed", { roomId, guestUid, message: error && error.message });
+        fail("internal", "Could not disconnect this guest from LiveKit. Please try again.");
+      }
+    }
     await guestRef.update({ status: "removed", removedBy: uid, updatedAt: FieldValue.serverTimestamp() });
     return { success: true, guestUid };
   });
