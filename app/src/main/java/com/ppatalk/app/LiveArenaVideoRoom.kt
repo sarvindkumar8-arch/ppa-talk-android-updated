@@ -55,6 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.livekit.android.compose.local.RoomScope
@@ -81,6 +84,20 @@ internal fun LiveArenaVideoRoom(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppForeground by remember(roomId) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycleOwner, roomId) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> isAppForeground = true
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> isAppForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        isAppForeground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var permissionGranted by remember(canPublish) {
         mutableStateOf(
             !canPublish || (
@@ -195,7 +212,7 @@ internal fun LiveArenaVideoRoom(
     LaunchedEffect(roomId, isHost) {
         if (isHost) {
             while (true) {
-                functions.getHttpsCallable("listLiveArenaGuests")
+                if (isAppForeground) functions.getHttpsCallable("listLiveArenaGuests")
                     .call(hashMapOf("roomId" to roomId))
                     .addOnSuccessListener { result ->
                         val data = result.data as? Map<*, *>
@@ -211,18 +228,18 @@ internal fun LiveArenaVideoRoom(
     }
 
     LaunchedEffect(roomId) {
-        refreshLivePolls()
-        refreshGiftActivity()
         while (true) {
+            if (isAppForeground) {
+                refreshLivePolls()
+                refreshGiftActivity()
+            }
             delay(5000)
-            refreshLivePolls()
-            refreshGiftActivity()
         }
     }
 
     LaunchedEffect(roomId) {
         while (true) {
-            functions.getHttpsCallable("getLiveArenaRoomAudience")
+            if (isAppForeground) functions.getHttpsCallable("getLiveArenaRoomAudience")
                 .call(hashMapOf("roomId" to roomId))
                 .addOnSuccessListener { result ->
                     val data = result.data as? Map<*, *>
@@ -235,7 +252,7 @@ internal fun LiveArenaVideoRoom(
     LaunchedEffect(battleId) {
         if (battleId.isNotBlank()) {
             while (true) {
-                functions.getHttpsCallable("listLiveArenaBattles").call()
+                if (isAppForeground) functions.getHttpsCallable("listLiveArenaBattles").call()
                     .addOnSuccessListener { result ->
                         val data = result.data as? Map<*, *>
                         val battles = data?.get("battles") as? List<*>
@@ -467,7 +484,7 @@ internal fun LiveArenaVideoRoom(
                 LaunchedEffect(roomId, isHost) {
                     if (isHost) {
                         while (true) {
-                            functions.getHttpsCallable("listLiveArenaModeration")
+                            if (isAppForeground) functions.getHttpsCallable("listLiveArenaModeration")
                                 .call(hashMapOf("roomId" to roomId))
                                 .addOnSuccessListener { result ->
                                     val data = result.data as? Map<*, *>
@@ -510,7 +527,7 @@ internal fun LiveArenaVideoRoom(
 
                 LaunchedEffect(roomId) {
                     while (true) {
-                        functions.getHttpsCallable("getLiveArenaTask")
+                        if (isAppForeground) functions.getHttpsCallable("getLiveArenaTask")
                             .call(hashMapOf("roomId" to roomId))
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
@@ -524,7 +541,7 @@ internal fun LiveArenaVideoRoom(
                 }
                 LaunchedEffect(roomId) {
                     while (true) {
-                        functions.getHttpsCallable("listLiveArenaChatMessages")
+                        if (isAppForeground) functions.getHttpsCallable("listLiveArenaChatMessages")
                             .call(hashMapOf("roomId" to roomId))
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
