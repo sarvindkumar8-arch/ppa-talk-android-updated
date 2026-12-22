@@ -16,8 +16,10 @@ test("Live Arena profile accepts self-declared ages without an 18+ onboarding ga
 test("gift economics applies 70 percent creator share using integer arithmetic", () => {
   assert.deepEqual(calculateGiftEconomics(10, 3), { coins: 30, diamonds: 21 });
 });
-test("gift quantity is bounded", () => {
-  assert.throws(() => calculateGiftEconomics(10, 100));
+test("gift quantity supports quick and custom quantities up to 1000", () => {
+  assert.deepEqual(calculateGiftEconomics(10, 100), { coins: 1000, diamonds: 700 });
+  assert.deepEqual(calculateGiftEconomics(10, 1000), { coins: 10000, diamonds: 7000 });
+  assert.throws(() => calculateGiftEconomics(10, 1001));
 });
 test("battle winner is calculated from server scores; tie has no winner", () => {
   assert.equal(calculateWinner(10, 8), "hostA");
