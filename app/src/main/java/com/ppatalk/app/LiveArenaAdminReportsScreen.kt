@@ -39,8 +39,7 @@ internal fun LiveArenaAdminReportsScreen() {
     fun refresh() {
         loading = true
         message = ""
-        functions.getHttpsCallable("listLiveArenaReports")
-            .call(hashMapOf("status" to status))
+        functions.getHttpsCallable("listLiveArenaReports").call(hashMapOf("status" to status))
             .addOnSuccessListener { result ->
                 val data = result.data as? Map<*, *>
                 reports = (data?.get("reports") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
@@ -52,11 +51,28 @@ internal fun LiveArenaAdminReportsScreen() {
             }
     }
 
+    fun review(report: Map<*, *>, newStatus: String) {
+        val id = report["reportId"] as? String ?: return
+        busyReportId = id
+        message = ""
+        functions.getHttpsCallable("reviewLiveArenaReport")
+            .call(hashMapOf("reportId" to id, "status" to newStatus, "reviewNote" to reviewNote.trim()))
+            .addOnSuccessListener {
+                busyReportId = ""
+                selectedReport = null
+                refresh()
+            }
+            .addOnFailureListener { error ->
+                busyReportId = ""
+                message = error.localizedMessage ?: "Could not update report."
+            }
+    }
+
     LaunchedEffect(status) { refresh() }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Live Arena Reports", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Review user and chat reports. Only accounts with the PPA admin claim can access this screen.",
+        Text("Review user and chat reports. Access is restricted to authorized PPA administrators.",
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("open", "resolved", "dismissed", "all").forEach { value ->
@@ -69,11 +85,8 @@ internal fun LiveArenaAdminReportsScreen() {
         }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
         if (loading && reports.isEmpty()) CircularProgressIndicator()
-        if (!loading && reports.isEmpty() && message.isBlank()) {
-            Text("No reports found for this filter.", style = MaterialTheme.typography.bodyMedium)
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(reports,        reports.forEach { report ->
+        if (!loading && reports.isEmpty() && message.isBlank()) Text("No reports found for this filter.")
+        reports.forEach { report ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(report["reason"] as? String ?: "Other", fontWeight = FontWeight.Bold)
@@ -81,12 +94,8 @@ internal fun LiveArenaAdminReportsScreen() {
                     Text("Room: " + (report["roomId"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
                     Text("Reporter: " + (report["reporterUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
                     Text("Reported user: " + (report["targetUid"] as? String ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
-                    (report["messageText"] as? String)?.takeIf { it.isNotBlank() }?.let {
-                        Text("Reported message: $it", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    (report["details"] as? String)?.takeIf { it.isNotBlank() }?.let {
-                        Text("Details: $it", style = MaterialTheme.typography.bodyMedium)
-                    }
+                    (report["messageText"] as? String)?.takeIf { it.isNotBlank() }?.let { Text("Reported message: $it") }
+                    (report["details"] as? String)?.takeIf { it.isNotBlank() }?.let { Text("Details: $it") }
                     (report["reviewNote"] as? String)?.takeIf { it.isNotBlank() }?.let {
                         Text("Review note: $it", style = MaterialTheme.typography.bodySmall)
                     }
@@ -98,7 +107,12 @@ internal fun LiveArenaAdminReportsScreen() {
                     }
                 }
             }
-        } if (busyReportId.isBlank()) selectedReport = null },
+        }
+    }
+
+    selectedReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = { if (busyReportId.isBlank()) selectedReport = null },
             title = { Text("Review report") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,36 +124,8 @@ internal fun LiveArenaAdminReportsScreen() {
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(enabled = busyReportId.isBlank(), onClick = {
-                        val id = report["reportId"] as? String ?: return@TextButton
-                        busyReportId = id
-                        functions.getHttpsCallable("reviewLiveArenaReport")
-                            .call(hashMapOf("reportId" to id, "status" to "resolved", "reviewNote" to reviewNote.trim()))
-                            .addOnSuccessListener {
-                                busyReportId = ""
-                                selectedReport = null
-                                refresh()
-                            }
-                            .addOnFailureListener { error ->
-                                busyReportId = ""
-                                message = error.localizedMessage ?: "Could not resolve report."
-                            }
-                    }) { Text("Resolve") }
-                    TextButton(enabled = busyReportId.isBlank(), onClick = {
-                        val id = report["reportId"] as? String ?: return@TextButton
-                        busyReportId = id
-                        functions.getHttpsCallable("reviewLiveArenaReport")
-                            .call(hashMapOf("reportId" to id, "status" to "dismissed", "reviewNote" to reviewNote.trim()))
-                            .addOnSuccessListener {
-                                busyReportId = ""
-                                selectedReport = null
-                                refresh()
-                            }
-                            .addOnFailureListener { error ->
-                                busyReportId = ""
-                                message = error.localizedMessage ?: "Could not dismiss report."
-                            }
-                    }) { Text("Dismiss") }
+                    TextButton(enabled = busyReportId.isBlank(), onClick = { review(report, "resolved") }) { Text("Resolve") }
+                    TextButton(enabled = busyReportId.isBlank(), onClick = { review(report, "dismissed") }) { Text("Dismiss") }
                 }
             },
             dismissButton = {
