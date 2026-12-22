@@ -1150,7 +1150,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf("All", "Coins", "Diamonds").forEach { filter ->
+                                listOf("All", "Coins", "Diamonds", "Gifts").forEach { filter ->
                                     FilterChip(
                                         selected = walletHistoryFilter == filter,
                                         onClick = { walletHistoryFilter = filter },
@@ -1164,9 +1164,11 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             }
                             val filteredWalletTransactions = walletTransactions.filter { transaction ->
                                 val currency = (transaction["currency"] as? String ?: "").lowercase()
+                                val type = (transaction["type"] as? String ?: "").lowercase()
                                 when (walletHistoryFilter) {
                                     "Coins" -> currency == "coin" || currency == "coins"
                                     "Diamonds" -> currency == "diamond" || currency == "diamonds"
+                                    "Gifts" -> type.contains("gift")
                                     else -> true
                                 }
                             }
@@ -1182,12 +1184,22 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 val currency = transaction["currency"] as? String ?: ""
                                 val delta = (transaction["delta"] as? Number)?.toInt() ?: 0
                                 val createdAt = (transaction["createdAt"] as? String)?.replace("T", " ")?.take(16) ?: "Date unavailable"
-                                val label = type.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                                val label = when (type) {
+                                    "gift_sent" -> "Gift sent"
+                                    "gift_received" -> "Gift received"
+                                    else -> type.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                                }
+                                val balanceAfter = (transaction["balanceAfter"] as? Number)?.toInt()
                                 val sign = if (delta > 0) "+" else ""
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(label, fontWeight = FontWeight.SemiBold)
                                         Text(createdAt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (balanceAfter != null) {
+                                            Text("Balance after: $balanceAfter $currency",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                     Text("$sign$delta $currency",
                                         fontWeight = FontWeight.Bold,
