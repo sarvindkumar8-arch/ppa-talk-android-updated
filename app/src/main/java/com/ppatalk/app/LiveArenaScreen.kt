@@ -61,6 +61,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var walletLoading by remember { mutableStateOf(false) }
     var walletMessage by remember { mutableStateOf("") }
     var battleOpponentUid by remember { mutableStateOf("") }
+    var battleOpponentLiveId by remember { mutableStateOf("") }
     var battleTopic by remember { mutableStateOf("") }
     var battleId by remember { mutableStateOf("") }
     var battleStatus by remember { mutableStateOf("none") }
@@ -595,8 +596,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Create a 1v1 battle", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 OutlinedTextField(
-                                    value = battleOpponentUid,
-                                    onValueChange = { battleOpponentUid = it.trim().take(128) },
+                                    value = battleOpponentLiveId,
+                                    onValueChange = { battleOpponentLiveId = it.trim().uppercase().take(11) },
                                     label = { Text("Opponent PPA Live ID") },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
@@ -615,16 +616,17 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
-                                        enabled = !battleBusy && battleOpponentUid.isNotBlank() && battleTopic.isNotBlank() &&
+                                        enabled = !battleBusy && Regex("^PPA[0-9A-F]{8}$").matches(battleOpponentLiveId) && battleTopic.isNotBlank() &&
                                             (battleStatus == "none" || battleStatus == "ended"),
                                         onClick = {
                                             battleBusy = true
                                             giftMessage = ""
                                             functions.getHttpsCallable("createLiveArenaBattle")
-                                                .call(hashMapOf("opponentLiveId" to battleOpponentUid.trim().uppercase(), "topic" to battleTopic.trim()))
+                                                .call(hashMapOf("opponentLiveId" to battleOpponentLiveId.trim().uppercase(), "topic" to battleTopic.trim()))
                                                 .addOnSuccessListener { result ->
                                                     val data = result.data as? Map<*, *>
                                                     battleId = data?.get("battleId") as? String ?: ""
+                                                    battleOpponentUid = data?.get("opponentUid") as? String ?: ""
                                                     battleStatus = data?.get("status") as? String ?: "pending"
                                                     battleBusy = false
                                                     giftMessage = if (battleId.isBlank()) "Battle ID was not returned." else "Battle invitation created."
