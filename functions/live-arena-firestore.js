@@ -672,9 +672,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
       if (!access.exists || access.get("activeInRoom") === false) fail("permission-denied", "Join this Live to view task history.");
     }
-    // Read a bounded window, then sort using either endedAt or completedAt so
-    // older completed-task records (which predate endedAt) remain visible.
-    const snap = await ref.collection("taskHistory").limit(100).get();
+    // Start with the newest-created task records so the bounded history window
+    // does not get stuck on the first 100 documents. Sort that window by its
+    // actual end/completion time below (older completed records may lack endedAt).
+    const snap = await ref.collection("taskHistory").orderBy("createdAt", "desc").limit(100).get();
     const timestamp = (value) => value && typeof value.toMillis === "function" ? value.toMillis() :
       value instanceof Date ? value.getTime() : Number(value) || 0;
     const tasks = snap.docs.map((doc) => ({ taskId: doc.id, ...doc.data() }));
