@@ -137,8 +137,8 @@ internal fun LiveArenaVideoRoom(
         }
     }
 
-    LaunchedEffect(isHost, permissionGranted) {
-        if (isHost && !permissionGranted && !permissionDenied) {
+    LaunchedEffect(canPublish, permissionGranted) {
+        if (canPublish && !permissionGranted && !permissionDenied) {
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
         }
     }
@@ -169,8 +169,8 @@ internal fun LiveArenaVideoRoom(
             RoomScope(
                 url = serverUrl,
                 token = token,
-                audio = isHost,
-                video = isHost,
+                audio = canPublish,
+                video = canPublish,
                 connect = true,
                 onError = { _, error -> android.util.Log.e("LiveArena", "LiveKit room error", error) }
             ) {
