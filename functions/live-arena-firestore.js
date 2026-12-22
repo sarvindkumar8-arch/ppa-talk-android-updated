@@ -1083,7 +1083,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       if (!isHost) {
         const access = await tx.get(db.collection("liveArenaRoomAccess").where("roomId", "==", roomId).where("uid", "==", uid).limit(5));
         if (!access.docs.some((doc) => doc.get("activeInRoom") !== false)) fail("permission-denied", "Join this Live before voting.");
-        const moderation = await tx.get(db.collection("liveArenaRoomModeration).doc(roomId).collection("members").doc(uid));
+        const moderation = await tx.get(db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(uid));
         if (moderation.exists && ["blocked", "removed"].includes(moderation.get("status"))) fail("permission-denied", "You cannot vote in this Live.");
       }
       const p = poll.data();
