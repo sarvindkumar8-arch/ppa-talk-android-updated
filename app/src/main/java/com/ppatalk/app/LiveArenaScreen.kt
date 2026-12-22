@@ -70,6 +70,10 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var leaderboardLoading by remember { mutableStateOf(false) }
     var leaderboardMessage by remember { mutableStateOf("") }
     var isLiveArenaAdmin by remember { mutableStateOf(false) }
+    var activeCanPublish by remember { mutableStateOf(false) }
+    var guestInvitations by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var guestInvitationsLoading by remember { mutableStateOf(false) }
+    var guestInvitationMessage by remember { mutableStateOf("") }
 
     fun refreshGiftCatalog() {
         giftsLoading = true
@@ -104,6 +108,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             activeRoomId = roomId
                             activeRoomTitle = roomTitle
                             activeIsHost = host
+                            activeCanPublish = host || (data?.get("role") as? String) == "guest"
                             activeHostUid = hostUid
                             activeServerUrl = server
                             activeToken = token
@@ -174,6 +179,21 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
+    fun refreshGuestInvitations() {
+        if (registered != true || guestInvitationsLoading) return
+        guestInvitationsLoading = true
+        functions.getHttpsCallable("listLiveArenaGuestInvitations").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                guestInvitations = (data?.get("invitations") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                guestInvitationsLoading = false
+            }
+            .addOnFailureListener { error ->
+                guestInvitationsLoading = false
+                guestInvitationMessage = error.localizedMessage ?: "Guest invitations could not be loaded."
+            }
+    }
+
     fun refreshBattleInvitations() {
         if (registered != true) return
         battleInvitationsLoading = true
@@ -194,6 +214,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
         activeServerUrl = ""
         activeToken = ""
         activeIsHost = false
+        activeCanPublish = false
         activeHostUid = ""
         activeRoomTitle = ""
         busy = false
@@ -224,6 +245,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(section, registered) { if (section == "Wallet" && registered == true) refreshWallet() }
+    LaunchedEffect(section, registered) { if (section == "Discover" && registered == true) refreshGuestInvitations() }
     LaunchedEffect(section, registered) { if (section == "Leaderboard" && registered == true) refreshLeaderboard() }
     LaunchedEffect(section, registered) {
         if (section == "Battle" && registered == true) {
@@ -237,6 +259,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             serverUrl = activeServerUrl,
             token = activeToken,
             isHost = activeIsHost,
+            canPublish = activeCanPublish,
             title = activeRoomTitle,
             roomId = activeRoomId.orEmpty(),
             creatorUid = activeHostUid,
@@ -353,6 +376,46 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             when (section) {
                 "Admin Reports" -> item { LiveArenaAdminReportsScreen() }
                 "Discover" -> {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Guest invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { refreshGuestInvitations() }, enabled = !guestInvitationsLoading) { Icon(Icons.Default.Refresh, "Refresh invitations") }
+                                }
+                                if (guestInvitationsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (guestInvitations.isEmpty() && !guestInvitationsLoading) Text("No pending guest invitations.")
+                                guestInvitations.forEach { invitation ->
+                                    val invitationId = invitation["invitationId"] as? String ?: ""
+                                    val roomId = invitation["roomId"] as? String ?: ""
+                                    val hostUid = invitation["hostUid"] as? String ?: ""
+                                    Text((invitation["hostName"] as? String ?: "Creator") + " invited you to " +
+                                        (invitation["roomTitle"] as? String ?: "Live"))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(enabled = !busy && invitationId.isNotBlank(), onClick = {
+                                            functions.getHttpsCallable("respondToLiveArenaGuestInvite")
+                                                .call(hashMapOf("invitationId" to invitationId, "decision" to "accept"))
+                                                .addOnSuccessListener { result ->
+                                                    val data = result.data as? Map<*, *>
+                                                    if (data?.get("success") == true) {
+                                                        guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId }
+                                                        connectToLiveRoom(roomId, invitation["roomTitle"] as? String ?: "Live", false, hostUid)
+                                                    } else guestInvitationMessage = "This invitation has expired."
+                                                }
+                                                .addOnFailureListener { error -> guestInvitationMessage = error.localizedMessage ?: "Could not accept invitation." }
+                                        }) { Text("Accept & Join") }
+                                        OutlinedButton(enabled = invitationId.isNotBlank(), onClick = {
+                                            functions.getHttpsCallable("respondToLiveArenaGuestInvite")
+                                                .call(hashMapOf("invitationId" to invitationId, "decision" to "decline"))
+                                                .addOnSuccessListener { guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId } }
+                                                .addOnFailureListener { error -> guestInvitationMessage = error.localizedMessage ?: "Could not decline invitation." }
+                                        }) { Text("Decline") }
+                                    }
+                                }
+                                if (guestInvitationMessage.isNotBlank()) Text(guestInvitationMessage, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Live now", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
