@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isLiveArenaViewerSessionActive, isLiveArenaGiftSenderAuthorized, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
+const { isLiveArenaViewerSessionActive, isLiveArenaGiftSenderAuthorized, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, calculateCreatorRoomAnalytics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
 
 test("Live Arena profile accepts self-declared ages without an 18+ onboarding gate", () => {
   assert.equal(isValidLiveArenaProfileAge(1), true);
@@ -85,4 +85,29 @@ test("Live Arena gifts require an active room viewer or a battle participant", (
   assert.equal(isLiveArenaGiftSenderAuthorized({
     senderUid: "viewer-1", senderHasActiveAccess: false, isBattleRoom: false
   }), false);
+});
+
+test("creator analytics calculates real Live session counts and durations for all-time and seven days", () => {
+  const now = Date.UTC(2026, 11, 22, 12, 0, 0);
+  const stats = calculateCreatorRoomAnalytics([
+    { createdAt: new Date(now - 2 * 60 * 60 * 1000), endedAt: new Date(now - 60 * 60 * 1000) },
+    { createdAt: new Date(now - 3 * 24 * 60 * 60 * 1000), endedAt: new Date(now - 3 * 24 * 60 * 60 * 1000 + 30 * 60 * 1000) },
+    { createdAt: new Date(now - 10 * 24 * 60 * 60 * 1000), endedAt: new Date(now - 10 * 24 * 60 * 60 * 1000 + 45 * 60 * 1000) }
+  ], now);
+  assert.deepEqual(stats, {
+    liveSessionsAllTime: 3, liveSessions7d: 2,
+    liveMinutesAllTime: 135, liveMinutes7d: 90
+  });
+});
+
+test("creator analytics counts an active Live session up to now and ignores invalid negative durations", () => {
+  const now = Date.UTC(2026, 11, 22, 12, 0, 0);
+  const stats = calculateCreatorRoomAnalytics([
+    { createdAt: new Date(now - 25 * 60 * 1000) },
+    { createdAt: new Date(now + 10 * 60 * 1000), endedAt: new Date(now) }
+  ], now);
+  assert.deepEqual(stats, {
+    liveSessionsAllTime: 2, liveSessions7d: 1,
+    liveMinutesAllTime: 25, liveMinutes7d: 25
+  });
 });
