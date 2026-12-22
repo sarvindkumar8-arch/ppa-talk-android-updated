@@ -685,6 +685,30 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { roomId, visibility, entryCoins };
   });
 
+  const getLiveArenaRoomAudience = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) {
+      fail("invalid-argument", "Invalid Live room.");
+    }
+    const ref = roomRef(roomId);
+    const [roomSnap, accessSnap] = await Promise.all([
+      ref.get(),
+      db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get()
+    ]);
+    if (!roomSnap.exists || roomSnap.get("status") !== "live") {
+      fail("not-found", "Live room is no longer active.");
+    }
+    const isHost = roomSnap.get("hostUid") === uid;
+    const hasActiveAccess = accessSnap.exists && isLiveArenaViewerSessionActive(accessSnap.data());
+    if (!isHost && !hasActiveAccess) {
+      fail("permission-denied", "Join this Live to view its audience.");
+    }
+    const count = Number.isSafeInteger(roomSnap.get("viewerCount")) ? Math.max(0, roomSnap.get("viewerCount")) : 0;
+    return { roomId, viewerCount: count, status: "live" };
+  });
+
   const listLiveArenaRooms = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -1442,7 +1466,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
