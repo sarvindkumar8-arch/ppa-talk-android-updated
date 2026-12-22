@@ -97,6 +97,7 @@ internal fun LiveArenaVideoRoom(
     var battleScoreText by remember(battleId) { mutableStateOf("0 - 0") }
     var battleEndBusy by remember { mutableStateOf(false) }
     var battleEndMessage by remember { mutableStateOf("") }
+    var battleEndResult by remember { mutableStateOf("") }
     var debateCurrentTurnUid by remember(battleId) { mutableStateOf("") }
     var debateTurnNumber by remember(battleId) { mutableStateOf(0) }
     var debateTurnEndsAt by remember(battleId) { mutableStateOf(0L) }
@@ -257,9 +258,19 @@ internal fun LiveArenaVideoRoom(
                     battleEndMessage = ""
                     functions.getHttpsCallable("endLiveArenaBattle")
                         .call(hashMapOf("battleId" to battleId))
-                        .addOnSuccessListener {
+                        .addOnSuccessListener { result ->
+                            val data = result.data as? Map<*, *>
+                            val scoreA = (data?.get("scoreA") as? Number)?.toInt() ?: 0
+                            val scoreB = (data?.get("scoreB") as? Number)?.toInt() ?: 0
+                            val winnerUid = data?.get("winnerUid") as? String
+                            val myUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                            val outcome = when (winnerUid) {
+                                myUid -> "You won!"
+                                null, "" -> "It's a draw!"
+                                else -> "You lost."
+                            }
+                            battleEndResult = "$outcome  Final score: $scoreA - $scoreB"
                             battleEndBusy = false
-                            onBattleEnded()
                         }
                         .addOnFailureListener { error ->
                             battleEndBusy = false
@@ -271,6 +282,19 @@ internal fun LiveArenaVideoRoom(
         }
         if (battleEndMessage.isNotBlank()) {
             Text(battleEndMessage, color = Color(0xFFFFC46B), modifier = Modifier.padding(horizontal = 12.dp))
+        }
+        if (battleEndResult.isNotBlank()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                    .background(Color(0xEE17263A), shape = RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("BATTLE RESULT", color = Color(0xFFFFC46B), fontWeight = FontWeight.Bold)
+                Text(battleEndResult, color = Color.White, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onBattleEnded) { Text("Close result", color = Color.White) }
+            }
         }
         if (debateTurnMessage.isNotBlank()) {
             Text(debateTurnMessage, color = Color(0xFFFFC46B), modifier = Modifier.padding(horizontal = 12.dp))
