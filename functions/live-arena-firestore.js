@@ -788,6 +788,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const access = await db.collection("liveArenaRoomAccess").doc(requestId(reporterUid, roomId)).get();
       if (!access.exists) fail("permission-denied", "You must have joined this Live to report content.");
     }
+    if (targetUid !== room.get("hostUid")) {
+      const targetAccess = await db.collection("liveArenaRoomAccess").doc(requestId(targetUid, roomId)).get();
+      if (!targetAccess.exists) fail("not-found", "Reported user was not part of this Live.");
+    }
     let reportedMessage = null;
     if (messageId) {
       const message = await roomRef(roomId).collection("chatMessages").doc(messageId).get();
