@@ -55,6 +55,28 @@ function calculateWinner(scoreA, scoreB) {
   return a > b ? "hostA" : b > a ? "hostB" : null;
 }
 
+function calculateCreatorRoomAnalytics(rooms, nowMs = Date.now()) {
+  const cutoff = nowMs - 7 * 24 * 60 * 60 * 1000;
+  const toMillis = (value) => value && typeof value.toMillis === "function" ? value.toMillis() :
+    value instanceof Date ? value.getTime() : Number(value) || 0;
+  let liveSessionsAllTime = 0;
+  let liveSessions7d = 0;
+  let liveMinutesAllTime = 0;
+  let liveMinutes7d = 0;
+  for (const room of rooms) {
+    liveSessionsAllTime += 1;
+    const startedAt = toMillis(room.createdAt);
+    const endedAt = toMillis(room.endedAt);
+    if (startedAt > 0 && startedAt >= cutoff) liveSessions7d += 1;
+    if (startedAt > 0) {
+      const durationMinutes = Math.floor(Math.max(0, (endedAt > 0 ? endedAt : nowMs) - startedAt) / 60000);
+      liveMinutesAllTime += durationMinutes;
+      if (startedAt >= cutoff) liveMinutes7d += durationMinutes;
+    }
+  }
+  return { liveSessionsAllTime, liveSessions7d, liveMinutesAllTime, liveMinutes7d };
+}
+
 function requestId(uid, idemKey) {
   return createHash("sha256").update(uid + ":" + idemKey).digest("hex");
 }
@@ -1502,6 +1524,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     await requireLiveUser(uid);
     await consumeRateLimit("live-arena-creator-analytics", uid, 20, 60 * 60 * 1000);
     const snap = await ledgerCollection.where("uid", "==", uid).where("currency", "==", "diamond").limit(500).get();
+    const roomsSnap = await db.collection("liveArenaRooms").where("hostUid", "==", uid).limit(200).get();
+    const roomAnalytics = calculateCreatorRoomAnalytics(roomsSnap.docs.map((doc) => doc.data()));
     const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
     let diamondsAllTime = 0;
     let diamonds7d = 0;
@@ -1523,7 +1547,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return {
       periodDays: 7, diamondsAllTime, diamonds7d,
       giftsReceivedAllTime, giftsReceived7d,
-      transactionsScanned: snap.size, mayBePartial: snap.size === 500
+      transactionsScanned: snap.size, mayBePartial: snap.size === 500,
+      ...roomAnalytics, roomsScanned: roomsSnap.size, roomsMayBePartial: roomsSnap.size === 200
     };
   });
 
@@ -1564,6 +1589,7 @@ module.exports.isLiveChatTextAllowed = isLiveChatTextAllowed;
 module.exports.isValidLiveArenaProfileAge = isValidLiveArenaProfileAge;
 module.exports.calculateGiftEconomics = calculateGiftEconomics;
 module.exports.calculateWinner = calculateWinner;
+module.exports.calculateCreatorRoomAnalytics = calculateCreatorRoomAnalytics;
 module.exports.calculateLiveEntryEconomics = (coins) => {
   safePositiveInt(coins, "Private Live entry fee", 100000);
   const creatorDiamonds = Math.floor((coins * CREATOR_SHARE_BPS) / 10000);
