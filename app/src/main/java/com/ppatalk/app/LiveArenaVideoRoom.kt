@@ -91,6 +91,7 @@ internal fun LiveArenaVideoRoom(
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
+    var battleScoreText by remember(battleId) { mutableStateOf("0 - 0") }
     var roomVisibility by remember(roomId) { mutableStateOf("public") }
     var roomEntryFee by remember(roomId) { mutableStateOf("49") }
     var settingsBusy by remember(roomId) { mutableStateOf(false) }
@@ -143,6 +144,26 @@ internal fun LiveArenaVideoRoom(
         }
     }
 
+    LaunchedEffect(battleId) {
+        if (battleId.isNotBlank()) {
+            while (true) {
+                functions.getHttpsCallable("listLiveArenaBattles").call()
+                    .addOnSuccessListener { result ->
+                        val data = result.data as? Map<*, *>
+                        val battles = data?.get("battles") as? List<*>
+                        val current = battles.orEmpty().mapNotNull { it as? Map<*, *> }
+                            .firstOrNull { it["battleId"] == battleId }
+                        if (current != null) {
+                            val scoreA = (current["scoreA"] as? Number)?.toInt() ?: 0
+                            val scoreB = (current["scoreB"] as? Number)?.toInt() ?: 0
+                            battleScoreText = "$scoreA - $scoreB"
+                        }
+                    }
+                delay(5000)
+            }
+        }
+    }
+
     LaunchedEffect(canPublish, permissionGranted) {
         if (canPublish && !permissionGranted && !permissionDenied) {
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
@@ -155,6 +176,7 @@ internal fun LiveArenaVideoRoom(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (isBattleRoom) Text("Score  $battleScoreText", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelLarge)
             IconButton(onClick = onExit) { Icon(Icons.Default.Close, contentDescription = "Leave Live", tint = Color.White) }
         }
         if (!permissionGranted) {
