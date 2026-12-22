@@ -883,7 +883,48 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                "Private" -> item { EmptyLiveCard(Icons.Default.Lock, "Private rooms", "Private rooms display a lock and entry coin requirement.") }
+                "Private" -> {
+                    val privateRooms = rooms.filter { room ->
+                        (room["visibility"] as? String ?: if (room["locked"] == true) "private" else "public") == "private"
+                    }
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Private Live Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("Discover locked rooms and their entry requirements.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { refreshRooms() }, enabled = !roomsLoading) {
+                                Icon(Icons.Default.Refresh, "Refresh private rooms")
+                            }
+                        }
+                    }
+                    if (roomsLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (!roomsLoading && privateRooms.isEmpty()) {
+                        item { EmptyLiveCard(Icons.Default.Lock, "No private rooms live", "When a creator starts a private Live room, it will appear here with its entry coin requirement.") }
+                    }
+                    items(privateRooms) { room ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(room["hostName"] as? String ?: "Creator", fontWeight = FontWeight.Bold)
+                                    Text(room["title"] as? String ?: "Private Live", style = MaterialTheme.typography.bodyMedium)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Icon(Icons.Default.Lock, contentDescription = "Private room", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                                        Text("Private", style = MaterialTheme.typography.labelMedium)
+                                        Text("• " + ((room["entryCoins"] as? Number)?.toInt() ?: 0) + " entry coins", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(((room["viewerCount"] as? Number)?.toInt() ?: 0).toString() + " watching", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Button(enabled = !busy, onClick = {
+                                    val privateRoomId = room["roomId"] as? String
+                                    if (privateRoomId.isNullOrBlank()) message = "This private room is missing its ID. Refresh and try again."
+                                    else connectToLiveRoom(privateRoomId, room["title"] as? String ?: "Private Live",
+                                        (room["hostUid"] as? String) == uid, room["hostUid"] as? String ?: "")
+                                }) { Text(if (busy) "Please wait…" else "Open") }
+                            }
+                        }
+                    }
+                }
                 "Analytics" -> {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
