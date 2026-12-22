@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isLiveArenaViewerSessionActive, isLiveArenaGiftSenderAuthorized, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, calculateCreatorRoomAnalytics, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
+const { isLiveArenaViewerSessionActive, isLiveArenaGiftSenderAuthorized, isValidLiveArenaProfileAge, calculateGiftEconomics, calculateWinner, calculateLiveEntryEconomics, calculateCreatorRoomAnalytics, buildLiveArenaTaskArchive, normalizeLiveChatText, isLiveChatTextAllowed } = require("./live-arena-firestore");
 
 test("Live Arena profile accepts self-declared ages without an 18+ onboarding gate", () => {
   assert.equal(isValidLiveArenaProfileAge(1), true);
@@ -110,4 +110,30 @@ test("creator analytics counts an active Live session up to now and ignores inva
     liveSessionsAllTime: 2, liveSessions7d: 1,
     liveMinutesAllTime: 25, liveMinutes7d: 25
   });
+});
+
+test("ending a Battle archives its active Live task with a battle-ended reason", () => {
+  const endedAt = new Date("2026-12-22T12:00:00Z");
+  const archived = buildLiveArenaTaskArchive({
+    taskId: "task-1", title: "Gift goal", status: "active", progressCoins: 40, targetCoins: 100
+  }, endedAt, "battle_ended");
+  assert.deepEqual(archived, {
+    taskId: "task-1", title: "Gift goal", status: "ended", progressCoins: 40,
+    targetCoins: 100, endedAt, endedReason: "battle_ended"
+  });
+});
+
+test("ending a Battle preserves a completed Live task and its completion timestamp", () => {
+  const completedAt = new Date("2026-12-22T11:55:00Z");
+  const archived = buildLiveArenaTaskArchive({
+    taskId: "task-2", status: "completed", completedAt, progressCoins: 100, targetCoins: 100
+  }, new Date("2026-12-22T12:00:00Z"), "battle_ended");
+  assert.equal(archived.status, "completed");
+  assert.equal(archived.endedAt, completedAt);
+  assert.equal(archived.endedReason, undefined);
+});
+
+test("ending a Battle does not create a task history entry when no task is active or completed", () => {
+  assert.equal(buildLiveArenaTaskArchive(null, new Date(), "battle_ended"), null);
+  assert.equal(buildLiveArenaTaskArchive({ status: "ended" }, new Date(), "battle_ended"), null);
 });
