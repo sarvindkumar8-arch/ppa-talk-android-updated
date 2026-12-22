@@ -93,6 +93,7 @@ internal fun LiveArenaVideoRoom(
     val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
     var liveConnectionError by remember(roomId) { mutableStateOf("") }
     var reconnectAttempt by remember(roomId) { mutableStateOf(0) }
+    var automaticReconnectAttempts by remember(roomId) { mutableStateOf(0) }
     var chatMessages by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var chatText by remember { mutableStateOf("") }
     var chatBusy by remember { mutableStateOf(false) }
@@ -302,6 +303,19 @@ internal fun LiveArenaVideoRoom(
     LaunchedEffect(canPublish, permissionGranted) {
         if (canPublish && !permissionGranted && !permissionDenied) {
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+        }
+    }
+
+    // Retry transient LiveKit failures automatically, but keep retries bounded
+    // so a bad token/server outage does not create an endless reconnect loop.
+    LaunchedEffect(roomId, liveConnectionError, automaticReconnectAttempts) {
+        if (liveConnectionError.isNotBlank() && automaticReconnectAttempts < 3) {
+            delay(2500)
+            if (liveConnectionError.isNotBlank()) {
+                automaticReconnectAttempts += 1
+                liveConnectionError = "Connection lost. Reconnecting (${automaticReconnectAttempts}/3)…"
+                reconnectAttempt += 1
+            }
         }
     }
 
@@ -538,6 +552,7 @@ internal fun LiveArenaVideoRoom(
                         ) {
                             Text(liveConnectionError, color = Color.White, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = {
+                                automaticReconnectAttempts = 0
                                 liveConnectionError = ""
                                 reconnectAttempt += 1
                             }) { Text("Reconnect", color = Color(0xFFFFC46B)) }
