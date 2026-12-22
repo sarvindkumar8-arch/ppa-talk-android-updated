@@ -251,8 +251,10 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       tx.create(liveRoomRef, {
         hostUid: uid, hostName: String(hostProfile.name || "Live Creator").slice(0, 60),
         hostPhotoUrl: String(hostProfile.profilePhotoUrl || ""), title: ("Battle: " + String(b.topic || "Live debate")).slice(0, 100),
-        visibility: "public", entryCoins: 0, status: "live", viewerCount: 1, maxViewers: 2,
-        battleId, isBattleRoom: true, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+        visibility: "public", entryCoins: 0, status: "live", viewerCount: 1, maxViewers: 500,
+        battleId, isBattleRoom: true, battleMode: b.mode === "debate" ? "debate" : "battle",
+        battleHostAUid: b.hostAUid, battleHostBUid: b.hostBUid,
+        createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
       });
       tx.create(guestRef, {
         uid: b.hostBUid, displayName: String(opponentProfile.name || "Live Creator").slice(0, 60),
@@ -820,7 +822,12 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const d = doc.data();
       return { roomId: doc.id, hostUid: d.hostUid, hostName: d.hostName, hostPhotoUrl: d.hostPhotoUrl,
         title: d.title, visibility: d.visibility, entryCoins: d.entryCoins || 0,
-        viewerCount: d.viewerCount || 0, locked: d.visibility === "private" && d.hostUid !== uid };
+        viewerCount: d.viewerCount || 0, locked: d.visibility === "private" && d.hostUid !== uid,
+        battleId: typeof d.battleId === "string" ? d.battleId : "",
+        isBattleRoom: d.isBattleRoom === true,
+        battleMode: d.battleMode === "debate" ? "debate" : "battle",
+        battleHostAUid: typeof d.battleHostAUid === "string" ? d.battleHostAUid : "",
+        battleHostBUid: typeof d.battleHostBUid === "string" ? d.battleHostBUid : "" };
     }) };
   });
 

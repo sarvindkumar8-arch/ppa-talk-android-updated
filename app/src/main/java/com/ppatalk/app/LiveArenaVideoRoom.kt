@@ -72,6 +72,8 @@ internal fun LiveArenaVideoRoom(
     isBattleRoom: Boolean = false,
     battleOpponentUid: String = "",
     battleMode: String = "battle",
+    battleHostAUid: String = "",
+    battleHostBUid: String = "",
     onBattleEnded: () -> Unit = {},
     onGiftSent: () -> Unit = {},
     onExit: () -> Unit
@@ -102,6 +104,9 @@ internal fun LiveArenaVideoRoom(
     var selectedGiftId by remember(roomId) { mutableStateOf("") }
     var selectedGiftName by remember(roomId) { mutableStateOf("") }
     var selectedGiftPrice by remember(roomId) { mutableStateOf(0) }
+    var battleGiftRecipientUid by remember(battleId) {
+        mutableStateOf(battleOpponentUid.takeIf { it.isNotBlank() } ?: battleHostAUid)
+    }
     var showGiftConfirm by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
     var battleScoreText by remember(battleId) { mutableStateOf("0 - 0") }
@@ -204,6 +209,17 @@ internal fun LiveArenaVideoRoom(
                             val scoreA = (current["scoreA"] as? Number)?.toInt() ?: 0
                             val scoreB = (current["scoreB"] as? Number)?.toInt() ?: 0
                             battleScoreText = "$scoreA - $scoreB"
+                            if (current["status"] == "ended" && battleEndResult.isBlank()) {
+                                val winnerUid = current["winnerUid"] as? String
+                                val myUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                val outcome = when (winnerUid) {
+                                    myUid -> "You won!"
+                                    null, "" -> "It's a draw!"
+                                    else -> "You lost."
+                                }
+                                battleEndResult = "$outcome  Final score: $scoreA - $scoreB"
+                                battleEndMessage = "Battle ended by a participant."
+                            }
                             if (battleMode == "debate") {
                                 debateCurrentTurnUid = current["currentTurnUid"] as? String ?: ""
                                 debateTurnNumber = (current["turnNumber"] as? Number)?.toInt() ?: 0
@@ -741,6 +757,27 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     if (!isHost || isBattleRoom) {
+                        if (isBattleRoom && battleHostAUid.isNotBlank() && battleHostBUid.isNotBlank()) {
+                            Row(
+                                Modifier.fillMaxWidth().background(Color(0xFF202020)).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Gift to", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                androidx.compose.material3.FilterChip(
+                                    selected = battleGiftRecipientUid == battleHostAUid,
+                                    onClick = { battleGiftRecipientUid = battleHostAUid },
+                                    enabled = !giftBusy,
+                                    label = { Text("Creator 1") }
+                                )
+                                androidx.compose.material3.FilterChip(
+                                    selected = battleGiftRecipientUid == battleHostBUid,
+                                    onClick = { battleGiftRecipientUid = battleHostBUid },
+                                    enabled = !giftBusy,
+                                    label = { Text("Creator 2") }
+                                )
+                            }
+                        }
                         Row(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -820,7 +857,9 @@ internal fun LiveArenaVideoRoom(
                             Button(
                                 enabled = !giftBusy && selectedGiftId.isNotBlank() &&
                                     (!giftQuantityCustomMode || (giftQuantityCustomText.toIntOrNull() in 1..1000)) &&
-                                    (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank()),
+                                    (if (isBattleRoom) battleGiftRecipientUid.isNotBlank() &&
+                                        battleGiftRecipientUid in listOf(battleHostAUid, battleHostBUid)
+                                     else creatorUid.isNotBlank()),
                                 onClick = { showGiftConfirm = true }
                             ) { Text("Send gift") }
                         }
@@ -977,7 +1016,7 @@ internal fun LiveArenaVideoRoom(
                                 giftMessage = ""
                                 functions.getHttpsCallable("sendLiveArenaGift")
                                     .call(hashMapOf(
-                                        "receiverUid" to if (isBattleRoom) battleOpponentUid else creatorUid,
+                                        "receiverUid" to if (isBattleRoom) battleGiftRecipientUid else creatorUid,
                                         "giftId" to selectedGiftId,
                                         "quantity" to giftQuantity,
                                         "idempotencyKey" to UUID.randomUUID().toString(),
