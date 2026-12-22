@@ -129,6 +129,26 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
+  const listLiveArenaWalletTransactions = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const snap = await ledgerCollection.where("uid", "==", uid).limit(100).get();
+    const transactions = snap.docs.map((doc) => {
+      const data = doc.data();
+      const createdAt = data.createdAt && typeof data.createdAt.toDate === "function"
+        ? data.createdAt.toDate().toISOString() : null;
+      return {
+        transactionId: doc.id,
+        type: typeof data.type === "string" ? data.type : "wallet_update",
+        currency: typeof data.currency === "string" ? data.currency : "",
+        delta: Number.isSafeInteger(data.delta) ? data.delta : 0,
+        balanceAfter: Number.isSafeInteger(data.balanceAfter) ? data.balanceAfter : 0,
+        createdAt
+      };
+    }).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")).slice(0, 30);
+    return { transactions };
+  });
+
   const getLiveArenaGiftCatalog = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -1464,7 +1484,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
