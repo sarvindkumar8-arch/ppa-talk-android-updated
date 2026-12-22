@@ -277,57 +277,69 @@ internal fun LiveArenaVideoRoom(
         ) {
             Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (isBattleRoom) {
+                val myUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                val isBattleParticipant = myUid.isNotBlank() &&
+                    (myUid == battleHostAUid || myUid == battleHostBUid)
                 Text("Score  $battleScoreText", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelLarge)
                 if (battleMode == "debate") {
-                    val myUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-                    val myTurn = debateCurrentTurnUid == myUid
+                    val myTurn = isBattleParticipant && debateCurrentTurnUid == myUid
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Turn $debateTurnNumber · " + if (myTurn) "Your turn" else "Opponent speaking", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        val turnLabel = when {
+                            !isBattleParticipant -> "Audience · Turn $debateTurnNumber"
+                            myTurn -> "Turn $debateTurnNumber · Your turn"
+                            else -> "Turn $debateTurnNumber · Opponent speaking"
+                        }
+                        Text(turnLabel, color = Color.White, style = MaterialTheme.typography.labelSmall)
                         Text(if (debateRemainingSeconds > 0) "${debateRemainingSeconds}s" else "Time up", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelSmall)
-                        TextButton(enabled = !debateTurnBusy && battleId.isNotBlank() && (myTurn || debateRemainingSeconds == 0L), onClick = {
-                            debateTurnBusy = true
-                            debateTurnMessage = ""
-                            functions.getHttpsCallable("passLiveArenaDebateTurn").call(hashMapOf(
-                                "battleId" to battleId, "expectedTurnNumber" to debateTurnNumber
-                            ))
-                                .addOnSuccessListener { result ->
-                                    val data = result.data as? Map<*, *>
-                                    debateCurrentTurnUid = data?.get("currentTurnUid") as? String ?: ""
-                                    debateTurnNumber = (data?.get("turnNumber") as? Number)?.toInt() ?: debateTurnNumber + 1
-                                    debateTurnEndsAt = (data?.get("turnEndsAt") as? Number)?.toLong() ?: 0L
-                                    debateTurnBusy = false
-                                }
-                                .addOnFailureListener { error ->
-                                    debateTurnBusy = false
-                                    debateTurnMessage = error.localizedMessage ?: "Could not pass debate turn."
-                                }
-                        }) { Text(if (debateTurnBusy) "Passing…" else "Pass turn", color = Color(0xFFFFC46B)) }
+                        if (isBattleParticipant) {
+                            TextButton(enabled = !debateTurnBusy && battleId.isNotBlank() && (myTurn || debateRemainingSeconds == 0L), onClick = {
+                                debateTurnBusy = true
+                                debateTurnMessage = ""
+                                functions.getHttpsCallable("passLiveArenaDebateTurn").call(hashMapOf(
+                                    "battleId" to battleId, "expectedTurnNumber" to debateTurnNumber
+                                ))
+                                    .addOnSuccessListener { result ->
+                                        val data = result.data as? Map<*, *>
+                                        debateCurrentTurnUid = data?.get("currentTurnUid") as? String ?: ""
+                                        debateTurnNumber = (data?.get("turnNumber") as? Number)?.toInt() ?: debateTurnNumber + 1
+                                        debateTurnEndsAt = (data?.get("turnEndsAt") as? Number)?.toLong() ?: 0L
+                                        debateTurnBusy = false
+                                    }
+                                    .addOnFailureListener { error ->
+                                        debateTurnBusy = false
+                                        debateTurnMessage = error.localizedMessage ?: "Could not pass debate turn."
+                                    }
+                            }) { Text(if (debateTurnBusy) "Passing…" else "Pass turn", color = Color(0xFFFFC46B)) }
+                        }
                     }
                 }
-                TextButton(enabled = !battleEndBusy, onClick = {
-                    battleEndBusy = true
-                    battleEndMessage = ""
-                    functions.getHttpsCallable("endLiveArenaBattle")
-                        .call(hashMapOf("battleId" to battleId))
-                        .addOnSuccessListener { result ->
-                            val data = result.data as? Map<*, *>
-                            val scoreA = (data?.get("scoreA") as? Number)?.toInt() ?: 0
-                            val scoreB = (data?.get("scoreB") as? Number)?.toInt() ?: 0
-                            val winnerUid = data?.get("winnerUid") as? String
-                            val myUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-                            val outcome = when (winnerUid) {
-                                myUid -> "You won!"
-                                null, "" -> "It's a draw!"
-                                else -> "You lost."
+                if (isBattleParticipant) {
+                    TextButton(enabled = !battleEndBusy, onClick = {
+                        battleEndBusy = true
+                        battleEndMessage = ""
+                        functions.getHttpsCallable("endLiveArenaBattle")
+                            .call(hashMapOf("battleId" to battleId))
+                            .addOnSuccessListener { result ->
+                                val data = result.data as? Map<*, *>
+                                val scoreA = (data?.get("scoreA") as? Number)?.toInt() ?: 0
+                                val scoreB = (data?.get("scoreB") as? Number)?.toInt() ?: 0
+                                val winnerUid = data?.get("winnerUid") as? String
+                                val outcome = when (winnerUid) {
+                                    myUid -> "You won!"
+                                    null, "" -> "It's a draw!"
+                                    else -> "You lost."
+                                }
+                                battleEndResult = "$outcome  Final score: $scoreA - $scoreB"
+                                battleEndBusy = false
                             }
-                            battleEndResult = "$outcome  Final score: $scoreA - $scoreB"
-                            battleEndBusy = false
-                        }
-                        .addOnFailureListener { error ->
-                            battleEndBusy = false
-                            battleEndMessage = error.localizedMessage ?: "Could not end battle."
-                        }
-                }) { Text(if (battleEndBusy) "Ending…" else "End Battle", color = Color(0xFFFFC46B)) }
+                            .addOnFailureListener { error ->
+                                battleEndBusy = false
+                                battleEndMessage = error.localizedMessage ?: "Could not end battle."
+                            }
+                    }) { Text(if (battleEndBusy) "Ending…" else "End Battle", color = Color(0xFFFFC46B)) }
+                } else {
+                    Text("Live audience", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                }
             }
             IconButton(onClick = onExit) { Icon(Icons.Default.Close, contentDescription = "Leave Live", tint = Color.White) }
         }
