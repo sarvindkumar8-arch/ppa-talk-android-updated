@@ -105,6 +105,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var guestInvitations by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var guestInvitationsLoading by remember { mutableStateOf(false) }
     var guestInvitationMessage by remember { mutableStateOf("") }
+    var guestInvitationBusyId by remember { mutableStateOf("") }
 
     fun refreshGiftCatalog() {
         giftsLoading = true
@@ -281,10 +282,13 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(section, registered) {
-        if (section == "Battle" && registered == true) {
+        if (registered == true) {
+            if (section == "Discover") refreshGuestInvitations()
+            if (section == "Battle") refreshBattleInvitations()
             while (true) {
-                refreshBattleInvitations()
-                delay(5_000)
+                delay(if (section == "Discover") 60_000 else 5_000)
+                if (section == "Discover") refreshGuestInvitations()
+                if (section == "Battle") refreshBattleInvitations()
             }
         }
     }
@@ -571,24 +575,43 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                     Text((invitation["hostName"] as? String ?: "Creator") + " invited you to " +
                                         (invitation["roomTitle"] as? String ?: "Live"))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(enabled = !busy && invitationId.isNotBlank(), onClick = {
+                                        Button(enabled = !busy && invitationId.isNotBlank() && guestInvitationBusyId.isBlank(), onClick = {
+                                            guestInvitationBusyId = invitationId
+                                            guestInvitationMessage = ""
                                             functions.getHttpsCallable("respondToLiveArenaGuestInvite")
                                                 .call(hashMapOf("invitationId" to invitationId, "decision" to "accept"))
                                                 .addOnSuccessListener { result ->
                                                     val data = result.data as? Map<*, *>
+                                                    guestInvitationBusyId = ""
                                                     if (data?.get("success") == true) {
                                                         guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId }
                                                         connectToLiveRoom(roomId, invitation["roomTitle"] as? String ?: "Live", false, hostUid)
-                                                    } else guestInvitationMessage = "This invitation has expired."
+                                                    } else {
+                                                        guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId }
+                                                        guestInvitationMessage = "This invitation has expired."
+                                                    }
                                                 }
-                                                .addOnFailureListener { error -> guestInvitationMessage = error.localizedMessage ?: "Could not accept invitation." }
-                                        }) { Text("Accept & Join") }
-                                        OutlinedButton(enabled = invitationId.isNotBlank(), onClick = {
+                                                .addOnFailureListener { error ->
+                                                    guestInvitationBusyId = ""
+                                                    guestInvitationMessage = error.localizedMessage ?: "Could not accept invitation."
+                                                }
+                                        }) { Text(if (guestInvitationBusyId == invitationId) "Joining…" else "Accept & Join") }
+                                        OutlinedButton(enabled = invitationId.isNotBlank() && guestInvitationBusyId.isBlank(), onClick = {
+                                            guestInvitationBusyId = invitationId
+                                            guestInvitationMessage = ""
                                             functions.getHttpsCallable("respondToLiveArenaGuestInvite")
                                                 .call(hashMapOf("invitationId" to invitationId, "decision" to "decline"))
-                                                .addOnSuccessListener { guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId } }
-                                                .addOnFailureListener { error -> guestInvitationMessage = error.localizedMessage ?: "Could not decline invitation." }
-                                        }) { Text("Decline") }
+                                                .addOnSuccessListener { result ->
+                                                    guestInvitationBusyId = ""
+                                                    guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId }
+                                                    val data = result.data as? Map<*, *>
+                                                    if (data?.get("success") != true) guestInvitationMessage = "This invitation has expired."
+                                                }
+                                                .addOnFailureListener { error ->
+                                                    guestInvitationBusyId = ""
+                                                    guestInvitationMessage = error.localizedMessage ?: "Could not decline invitation."
+                                                }
+                                        }) { Text(if (guestInvitationBusyId == invitationId) "Please wait…" else "Decline") }
                                     }
                                 }
                                 if (guestInvitationMessage.isNotBlank()) Text(guestInvitationMessage, color = MaterialTheme.colorScheme.error)
