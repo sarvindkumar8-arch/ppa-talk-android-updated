@@ -937,7 +937,8 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                 Text("Showing the latest 500 eligible ledger entries; older totals may be incomplete.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                        } else if (!creatorAnalyticsLoading && creatorAnalyticsMessage.isBlank()) {
+                        }
+                        if (creatorAnalytics == null && !creatorAnalyticsLoading && creatorAnalyticsMessage.isBlank()) {
                             EmptyLiveCard(Icons.Default.Insights, "No gift analytics yet", "Your received-gift statistics will appear here when viewers send eligible gifts.")
                         }
                         Text("Analytics show received creator diamonds, not withdrawable cash. Withdrawals remain disabled until payment and KYC onboarding.",
