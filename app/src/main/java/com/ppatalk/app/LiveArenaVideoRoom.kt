@@ -95,6 +95,12 @@ internal fun LiveArenaVideoRoom(
     var taskBusy by remember(roomId) { mutableStateOf(false) }
     var liveTask by remember(roomId) { mutableStateOf<Map<*, *>?>(null) }
     var taskMessage by remember(roomId) { mutableStateOf("") }
+    var reportTargetUid by remember { mutableStateOf("") }
+    var reportMessageId by remember { mutableStateOf<String?>(null) }
+    var reportReason by remember { mutableStateOf("Spam") }
+    var reportDetails by remember { mutableStateOf("") }
+    var reportBusy by remember { mutableStateOf(false) }
+    var reportFeedback by remember { mutableStateOf("") }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -430,6 +436,15 @@ internal fun LiveArenaVideoRoom(
                                         Text(sender, color = Color(0xFFFFC46B), fontWeight = FontWeight.SemiBold)
                                         Text(chat["text"] as? String ?: "", color = Color.White)
                                     }
+                                    if (senderUid.isNotBlank() && senderUid != creatorUid) {
+                                        TextButton(onClick = {
+                                            reportTargetUid = senderUid
+                                            reportMessageId = chat["messageId"] as? String ?: chat["id"] as? String
+                                            reportReason = "Spam"
+                                            reportDetails = ""
+                                            reportFeedback = ""
+                                        }) { Text("Report", color = Color(0xFFFF8A80)) }
+                                    }
                                     if (isHost && senderUid.isNotBlank()) {
                                         TextButton(onClick = {
                                             val currentlyMuted = senderUid in mutedViewerIds
@@ -487,6 +502,43 @@ internal fun LiveArenaVideoRoom(
                             TextButton(onClick = { chatVisible = true }) { Text("Show chat") }
                         }
                     }
+                }
+                if (reportTargetUid.isNotBlank()) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { if (!reportBusy) reportTargetUid = "" },
+                        title = { Text("Report Live content") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Choose a reason. The report is sent privately to PPA moderation.")
+                                listOf("Spam", "Harassment or bullying", "Hate speech", "Inappropriate content", "Threats or violence", "Other").forEach { reason ->
+                                    androidx.compose.material3.FilterChip(selected = reportReason == reason, onClick = { reportReason = reason }, label = { Text(reason) })
+                                }
+                                OutlinedTextField(value = reportDetails, onValueChange = { reportDetails = it.take(500) },
+                                    label = { Text("Additional details (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
+                                if (reportFeedback.isNotBlank()) Text(reportFeedback, color = Color(0xFFB3261E))
+                            }
+                        },
+                        confirmButton = {
+                            Button(enabled = !reportBusy, onClick = {
+                                reportBusy = true
+                                reportFeedback = ""
+                                val payload = hashMapOf<String, Any>("roomId" to roomId, "targetUid" to reportTargetUid,
+                                    "reason" to reportReason, "details" to reportDetails.trim())
+                                reportMessageId?.let { payload["messageId"] = it }
+                                functions.getHttpsCallable("reportLiveArenaContent").call(payload)
+                                    .addOnSuccessListener {
+                                        reportBusy = false
+                                        reportTargetUid = ""
+                                        chatError = "Report submitted. Thank you for helping keep Live Arena safe."
+                                    }
+                                    .addOnFailureListener { error ->
+                                        reportBusy = false
+                                        reportFeedback = error.localizedMessage ?: "Report could not be submitted."
+                                    }
+                            }) { Text(if (reportBusy) "Submitting…" else "Submit report") }
+                        },
+                        dismissButton = { TextButton(enabled = !reportBusy, onClick = { reportTargetUid = "" }) { Text("Cancel") } }
+                    )
                 }
             }
         }
