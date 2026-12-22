@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import java.util.UUID
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ internal fun LiveArenaVideoRoom(
     battleId: String = "",
     isBattleRoom: Boolean = false,
     battleOpponentUid: String = "",
+    battleMode: String = "battle",
     onBattleEnded: () -> Unit = {},
     onExit: () -> Unit
 ) {
@@ -95,6 +97,12 @@ internal fun LiveArenaVideoRoom(
     var battleScoreText by remember(battleId) { mutableStateOf("0 - 0") }
     var battleEndBusy by remember { mutableStateOf(false) }
     var battleEndMessage by remember { mutableStateOf("") }
+    var debateCurrentTurnUid by remember(battleId) { mutableStateOf("") }
+    var debateTurnNumber by remember(battleId) { mutableStateOf(0) }
+    var debateTurnEndsAt by remember(battleId) { mutableStateOf(0L) }
+    var debateRemainingSeconds by remember(battleId) { mutableStateOf(0L) }
+    var debateTurnBusy by remember(battleId) { mutableStateOf(false) }
+    var debateTurnMessage by remember(battleId) { mutableStateOf("") }
     var roomVisibility by remember(roomId) { mutableStateOf("public") }
     var roomEntryFee by remember(roomId) { mutableStateOf("49") }
     var settingsBusy by remember(roomId) { mutableStateOf(false) }
@@ -160,9 +168,24 @@ internal fun LiveArenaVideoRoom(
                             val scoreA = (current["scoreA"] as? Number)?.toInt() ?: 0
                             val scoreB = (current["scoreB"] as? Number)?.toInt() ?: 0
                             battleScoreText = "$scoreA - $scoreB"
+                            if (battleMode == "debate") {
+                                debateCurrentTurnUid = current["currentTurnUid"] as? String ?: ""
+                                debateTurnNumber = (current["turnNumber"] as? Number)?.toInt() ?: 0
+                                debateTurnEndsAt = (current["turnEndsAt"] as? Number)?.toLong() ?: 0L
+                            }
                         }
                     }
                 delay(5000)
+            }
+        }
+    }
+
+    LaunchedEffect(debateTurnEndsAt, battleMode) {
+        if (battleMode == "debate" && debateTurnEndsAt > 0L) {
+            while (true) {
+                debateRemainingSeconds = ((debateTurnEndsAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L
+                if (debateRemainingSeconds == 0L) break
+                delay(1000)
             }
         }
     }
@@ -181,6 +204,30 @@ internal fun LiveArenaVideoRoom(
             Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (isBattleRoom) {
                 Text("Score  $battleScoreText", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelLarge)
+                if (battleMode == "debate") {
+                    val myUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                    val myTurn = debateCurrentTurnUid == myUid
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Turn $debateTurnNumber · " + if (myTurn) "Your turn" else "Opponent speaking", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        Text(if (debateRemainingSeconds > 0) "${debateRemainingSeconds}s" else "Time up", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelSmall)
+                        TextButton(enabled = !debateTurnBusy && battleId.isNotBlank() && (myTurn || debateRemainingSeconds == 0L), onClick = {
+                            debateTurnBusy = true
+                            debateTurnMessage = ""
+                            functions.getHttpsCallable("passLiveArenaDebateTurn").call(hashMapOf("battleId" to battleId))
+                                .addOnSuccessListener { result ->
+                                    val data = result.data as? Map<*, *>
+                                    debateCurrentTurnUid = data?.get("currentTurnUid") as? String ?: ""
+                                    debateTurnNumber = (data?.get("turnNumber") as? Number)?.toInt() ?: debateTurnNumber + 1
+                                    debateTurnEndsAt = (data?.get("turnEndsAt") as? Number)?.toLong() ?: 0L
+                                    debateTurnBusy = false
+                                }
+                                .addOnFailureListener { error ->
+                                    debateTurnBusy = false
+                                    debateTurnMessage = error.localizedMessage ?: "Could not pass debate turn."
+                                }
+                        }) { Text(if (debateTurnBusy) "Passing…" else "Pass turn", color = Color(0xFFFFC46B)) }
+                    }
+                }
                 TextButton(enabled = !battleEndBusy, onClick = {
                     battleEndBusy = true
                     battleEndMessage = ""
@@ -200,6 +247,9 @@ internal fun LiveArenaVideoRoom(
         }
         if (battleEndMessage.isNotBlank()) {
             Text(battleEndMessage, color = Color(0xFFFFC46B), modifier = Modifier.padding(horizontal = 12.dp))
+        }
+        if (debateTurnMessage.isNotBlank()) {
+            Text(debateTurnMessage, color = Color(0xFFFFC46B), modifier = Modifier.padding(horizontal = 12.dp))
         }
         if (!permissionGranted) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
