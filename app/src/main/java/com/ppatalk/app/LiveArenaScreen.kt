@@ -66,6 +66,9 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftsLoading by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
+    var leaderboard by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var leaderboardLoading by remember { mutableStateOf(false) }
+    var leaderboardMessage by remember { mutableStateOf("") }
     var isLiveArenaAdmin by remember { mutableStateOf(false) }
 
     fun refreshGiftCatalog() {
@@ -155,6 +158,22 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             }
     }
 
+    fun refreshLeaderboard() {
+        if (registered != true || leaderboardLoading) return
+        leaderboardLoading = true
+        leaderboardMessage = ""
+        functions.getHttpsCallable("getLiveArenaLeaderboard").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                leaderboard = (data?.get("leaderboard") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                leaderboardLoading = false
+            }
+            .addOnFailureListener { error ->
+                leaderboardLoading = false
+                leaderboardMessage = error.localizedMessage ?: "Leaderboard could not be loaded."
+            }
+    }
+
     fun refreshBattleInvitations() {
         if (registered != true) return
         battleInvitationsLoading = true
@@ -205,6 +224,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(section, registered) { if (section == "Wallet" && registered == true) refreshWallet() }
+    LaunchedEffect(section, registered) { if (section == "Leaderboard" && registered == true) refreshLeaderboard() }
     LaunchedEffect(section, registered) {
         if (section == "Battle" && registered == true) {
             refreshGiftCatalog()
@@ -325,7 +345,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
         } else {
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf("Discover", "Go Live", "Battle", "Private", "Wallet") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()).forEach {
+                    (listOf("Discover", "Go Live", "Battle", "Private", "Wallet", "Leaderboard") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()).forEach {
                         FilterChip(section == it, { section = it }, label = { Text(it) })
                     }
                 }
@@ -610,6 +630,42 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                     }
                 }
                 "Private" -> item { EmptyLiveCard(Icons.Default.Lock, "Private rooms", "Private rooms display a lock and entry coin requirement.") }
+                "Leaderboard" -> {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Creator Leaderboard", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("All-time gift earnings • ranked by creator diamonds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { refreshLeaderboard() }, enabled = !leaderboardLoading) {
+                                Icon(Icons.Default.Refresh, "Refresh leaderboard")
+                            }
+                        }
+                        if (leaderboardLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (leaderboardMessage.isNotBlank()) Text(leaderboardMessage, color = MaterialTheme.colorScheme.error)
+                        if (!leaderboardLoading && leaderboard.isEmpty() && leaderboardMessage.isBlank()) {
+                            EmptyLiveCard(Icons.Default.EmojiEvents, "No leaderboard entries yet", "Creator rankings will appear after eligible gifts are received.")
+                        }
+                    }
+                    items(leaderboard) { entry ->
+                        val rank = (entry["rank"] as? Number)?.toInt() ?: 0
+                        val creatorName = entry["name"] as? String ?: "Live Creator"
+                        val diamonds = (entry["diamonds"] as? Number)?.toInt() ?: 0
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (rank in 1..3) listOf("🥇", "🥈", "🥉")[rank - 1] else "#$rank",
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(creatorName, fontWeight = FontWeight.SemiBold)
+                                    Text("Live Arena creator", style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text("$diamonds diamonds", fontWeight = FontWeight.Bold, color = LiveOrange)
+                            }
+                        }
+                    }
+                }
                 "Wallet" -> item {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
