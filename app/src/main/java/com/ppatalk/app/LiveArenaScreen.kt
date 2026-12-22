@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import coil.compose.AsyncImage
@@ -37,6 +38,12 @@ private val LiveOrange = Color(0xFFF27A21)
 fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
+    fun liveArenaError(error: Exception, fallback: String): String {
+        if (error is FirebaseFunctionsException && error.code == FirebaseFunctionsException.Code.NOT_FOUND) {
+            return "Live ID service is not available on Firebase yet. Deploy the PPA CONNECT Firebase Functions, then try again."
+        }
+        return error.localizedMessage ?: fallback
+    }
     var registered by remember { mutableStateOf<Boolean?>(null) }
     var loading by remember { mutableStateOf(true) }
     var name by remember { mutableStateOf("") }
@@ -309,7 +316,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
             .addOnFailureListener {
                 registered = false
                 loading = false
-                message = it.localizedMessage ?: "Could not check Live ID."
+                message = liveArenaError(it, "Could not check Live ID.")
             }
     }
 
@@ -441,7 +448,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                             }
                                             .addOnFailureListener {
                                                 busy = false
-                                                message = it.localizedMessage ?: "Live ID registration failed."
+                                                message = liveArenaError(it, "Live ID registration failed.")
                                             }
                                     }
                                     val selectedPhoto = photoUri
