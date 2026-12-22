@@ -111,7 +111,10 @@ internal fun LiveArenaVideoRoom(
     var pollOptionA by remember(roomId) { mutableStateOf("") }
     var pollOptionB by remember(roomId) { mutableStateOf("") }
     var pollBusy by remember(roomId) { mutableStateOf(false) }
-    var pollMessage by remember(roomId) { mutableStateOf("") }\n    var guestUidInput by remember(roomId) { mutableStateOf("") }\n    var guestInviteBusy by remember(roomId) { mutableStateOf(false) }\n    var guestInviteMessage by remember(roomId) { mutableStateOf("") }
+    var pollMessage by remember(roomId) { mutableStateOf("") }
+    var guestUidInput by remember(roomId) { mutableStateOf("") }
+    var guestInviteBusy by remember(roomId) { mutableStateOf(false) }
+    var guestInviteMessage by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     fun refreshLivePolls() {
         functions.getHttpsCallable("listLiveArenaPolls").call(hashMapOf("roomId" to roomId))
