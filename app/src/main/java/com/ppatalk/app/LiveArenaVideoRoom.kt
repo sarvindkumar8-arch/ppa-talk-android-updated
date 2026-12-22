@@ -788,6 +788,41 @@ internal fun LiveArenaVideoRoom(
                                 modifier = Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 10.dp, vertical = 3.dp))
                         }
                     }
+                    if (giftActivity.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().background(Color(0xFF202020), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = Color(0xFFFFC46B), modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Live Gift Activity", color = Color.White, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f))
+                                Text("LIVE", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelSmall)
+                            }
+                            giftActivity.take(5).forEach { entry ->
+                                val sender = entry["senderName"] as? String ?: "Viewer"
+                                val receiver = entry["receiverName"] as? String ?: "Creator"
+                                val giftName = entry["giftName"] as? String ?: "Gift"
+                                val quantity = (entry["quantity"] as? Number)?.toInt()?.coerceAtLeast(1) ?: 1
+                                val coins = (entry["coins"] as? Number)?.toInt() ?: 0
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("$sender → $receiver", color = Color.White, style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold)
+                                        Text("$giftName × $quantity", color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Text("$coins coins", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    } else if (isHost || isBattleRoom) {
+                        Text("Gift activity will appear here when viewers send gifts.",
+                            color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth().background(Color(0xFF202020), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp))
+                    }
                     if (chatVisible) {
                     var horizontalDrag by remember { mutableStateOf(0f) }
                     Column(
