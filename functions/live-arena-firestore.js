@@ -255,25 +255,60 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
-  const endLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+  const endLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10,
+    secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
     const battleId = request.data && request.data.battleId;
     if (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId)) fail("invalid-argument", "Invalid battle.");
     const ref = db.collection("liveArenaBattles").doc(battleId);
-    return db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) fail("not-found", "Battle not found.");
       const b = snap.data();
       if (![b.hostAUid, b.hostBUid].includes(uid)) fail("permission-denied", "Only a battle host can end it.");
-      if (b.status === "ended") return { battleId, status: "ended", winnerUid: b.winnerUid || null };
+      if (b.status === "ended") return { battleId, status: "ended", winnerUid: b.winnerUid || null,
+        roomId: b.roomId || null, scoreA: b.scoreA || 0, scoreB: b.scoreB || 0 };
       if (b.status !== "live") fail("failed-precondition", "Battle is not live.");
       const scoreA = Number.isSafeInteger(b.scoreA) && b.scoreA >= 0 ? b.scoreA : 0;
       const scoreB = Number.isSafeInteger(b.scoreB) && b.scoreB >= 0 ? b.scoreB : 0;
       const winnerUid = scoreA > scoreB ? b.hostAUid : scoreB > scoreA ? b.hostBUid : null;
       tx.update(ref, { status: "ended", winnerUid, endedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-      return { battleId, status: "ended", winnerUid, scoreA, scoreB };
+      return { battleId, status: "ended", winnerUid, scoreA, scoreB, roomId: b.roomId || null };
     });
+
+    // Ending a battle from either creator's control must also close its shared LiveKit room.
+    if (result.roomId && /^[A-Za-z0-9_-]{1,150}$/.test(result.roomId)) {
+      const liveRoomRef = roomRef(result.roomId);
+      const liveRoomSnap = await liveRoomRef.get();
+      if (liveRoomSnap.exists && liveRoomSnap.get("status") === "live") {
+        await liveRoomRef.update({ status: "ended", viewerCount: 0, endedAt: FieldValue.serverTimestamp(),
+          endedByBattle: true, updatedAt: FieldValue.serverTimestamp() });
+      }
+      const accessSnap = await db.collection("liveArenaRoomAccess").where("roomId", "==", result.roomId).get();
+      const activeSessions = accessSnap.docs.filter((doc) => doc.get("activeInRoom") !== false);
+      for (let offset = 0; offset < activeSessions.length; offset += 400) {
+        const batch = db.batch();
+        activeSessions.slice(offset, offset + 400).forEach((doc) => batch.update(doc.ref, {
+          activeInRoom: false, revokedReason: "battle_ended", leftAt: FieldValue.serverTimestamp()
+        }));
+        await batch.commit();
+      }
+      const apiKey = LIVEKIT_API_KEY.value();
+      const apiSecret = LIVEKIT_API_SECRET.value();
+      const serverUrl = LIVEKIT_URL.value();
+      if (activeSessions.length && apiKey && apiSecret && serverUrl && serverUrl.startsWith("wss://")) {
+        const roomService = new RoomServiceClient("https://" + serverUrl.slice("wss://".length), apiKey, apiSecret);
+        for (let offset = 0; offset < activeSessions.length; offset += 25) {
+          await Promise.allSettled(activeSessions.slice(offset, offset + 25).map(async (doc) => {
+            const participantUid = doc.get("uid");
+            if (typeof participantUid !== "string" || !participantUid) throw new Error("Invalid participant identity");
+            await roomService.removeParticipant("live_arena_" + result.roomId, participantUid);
+          }));
+        }
+      }
+    }
+    return result;
   });
 
   const sendLiveArenaGift = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
