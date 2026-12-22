@@ -1062,6 +1062,25 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { polls };
   });
 
+  const closeLiveArenaPoll = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    const pollId = request.data && request.data.pollId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof pollId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(pollId)) fail("invalid-argument", "Invalid poll.");
+    const ref = roomRef(roomId);
+    const pollRef = ref.collection("polls").doc(pollId);
+    return db.runTransaction(async (tx) => {
+      const [room, poll] = await Promise.all([tx.get(ref), tx.get(pollRef)]);
+      if (!room.exists || room.get("status") !== "live" || !poll.exists) fail("not-found", "Live poll is unavailable.");
+      if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live creator can close a poll.");
+      if (poll.get("status") === "closed") return { success: true, status: "closed" };
+      tx.update(pollRef, { status: "closed", closedAt: FieldValue.serverTimestamp(), closedBy: uid });
+      return { success: true, status: "closed" };
+    });
+  });
+
   const voteLiveArenaPoll = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -1101,7 +1120,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
