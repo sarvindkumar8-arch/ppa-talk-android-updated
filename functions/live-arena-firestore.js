@@ -469,8 +469,9 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const coinsAfter = coinsBefore - economics.coins;
       const diamondsAfter = diamondsBefore + economics.diamonds;
       if (!Number.isSafeInteger(diamondsAfter) || diamondsAfter > MAX_BALANCE) fail("resource-exhausted", "Wallet balance limit reached.");
-      const common = { giftId, quantity, coins: economics.coins, diamonds: economics.diamonds,
-        senderUid, receiverUid, battleId, createdAt: FieldValue.serverTimestamp() };
+      const common = { giftId, giftName: String(giftSnap.get("name") || "Virtual gift").slice(0, 60),
+        quantity, coins: economics.coins, diamonds: economics.diamonds,
+        senderUid, receiverUid, battleId, roomId, createdAt: FieldValue.serverTimestamp() };
       tx.set(senderRef, { coinBalance: coinsAfter, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       tx.set(receiverRef, { diamondBalance: diamondsAfter, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       tx.create(giftTxRef, common);
@@ -513,6 +514,43 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       return { duplicate: false, giftTransactionId: giftTxRef.id, coinsSpent: economics.coins,
         diamondsEarned: economics.diamonds, coinsLeft: coinsAfter };
     });
+  });
+
+  const listLiveArenaRoomGiftActivity = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-gift-activity", uid, 60, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    const battleId = room.get("battleId");
+    const battle = typeof battleId === "string" ? await db.collection("liveArenaBattles").doc(battleId).get() : null;
+    const battleHost = battle && battle.exists && [battle.get("hostAUid"), battle.get("hostBUid")].includes(uid);
+    const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
+    const activeViewer = access.exists && isLiveArenaViewerSessionActive(access.data());
+    if (room.get("hostUid") !== uid && !battleHost && !activeViewer) fail("permission-denied", "Join this Live to view gift activity.");
+    const snap = await db.collection("liveArenaGiftTransactions").where("roomId", "==", roomId).limit(50).get();
+    const entries = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+      .sort((x, y) => {
+        const xt = x.createdAt && typeof x.createdAt.toMillis === "function" ? x.createdAt.toMillis() : 0;
+        const yt = y.createdAt && typeof y.createdAt.toMillis === "function" ? y.createdAt.toMillis() : 0;
+        return yt - xt;
+      }).slice(0, 20);
+    const users = await Promise.all([...new Set(entries.flatMap((entry) => [entry.senderUid, entry.receiverUid]))]
+      .map(async (userUid) => {
+        const profile = await liveUserRef(userUid).get();
+        return [userUid, String(profile.get("name") || "Live creator").slice(0, 60)];
+      }));
+    const names = Object.fromEntries(users);
+    return { activity: entries.map((entry) => ({
+      transactionId: entry.id, giftName: String(entry.giftName || "Virtual gift"),
+      quantity: Number.isSafeInteger(entry.quantity) ? entry.quantity : 1,
+      coins: Number.isSafeInteger(entry.coins) ? entry.coins : 0,
+      senderName: names[entry.senderUid] || "Viewer",
+      receiverName: names[entry.receiverUid] || "Creator",
+      createdAt: entry.createdAt && typeof entry.createdAt.toDate === "function" ? entry.createdAt.toDate().toISOString() : null
+    })) };
   });
 
   const updateLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
@@ -1484,7 +1522,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
