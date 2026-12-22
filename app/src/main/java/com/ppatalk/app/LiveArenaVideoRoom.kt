@@ -94,6 +94,10 @@ internal fun LiveArenaVideoRoom(
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
     var giftQuantity by remember { mutableStateOf(1) }
+    var selectedGiftId by remember(roomId) { mutableStateOf("") }
+    var selectedGiftName by remember(roomId) { mutableStateOf("") }
+    var selectedGiftPrice by remember(roomId) { mutableStateOf(0) }
+    var showGiftConfirm by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
     var battleScoreText by remember(battleId) { mutableStateOf("0 - 0") }
     var battleEndBusy by remember { mutableStateOf(false) }
@@ -753,44 +757,46 @@ internal fun LiveArenaVideoRoom(
                                     val giftId = gift["giftId"] as? String ?: ""
                                     val giftName = gift["name"] as? String ?: "Gift"
                                     val price = (gift["coinPrice"] as? Number)?.toInt() ?: 0
-                                    AssistChip(
+                                    androidx.compose.material3.FilterChip(
+                                        selected = selectedGiftId == giftId,
                                         onClick = {
-                                            if (!giftBusy && (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank()) && giftId.isNotBlank()) {
-                                                giftBusy = true
-                                                giftMessage = ""
-                                                functions.getHttpsCallable("sendLiveArenaGift")
-                                                    .call(hashMapOf(
-                                                        "receiverUid" to if (isBattleRoom) battleOpponentUid else creatorUid,
-                                                        "giftId" to giftId,
-                                                        "quantity" to giftQuantity,
-                                                        "idempotencyKey" to UUID.randomUUID().toString(),
-                                                        "roomId" to roomId,
-                                                        "battleId" to battleId
-                                                    ))
-                                                    .addOnSuccessListener { result ->
-                                                        val data = result.data as? Map<*, *>
-                                                        val spent = (data?.get("coinsSpent") as? Number)?.toInt() ?: 0
-                                                        giftMessage = if (data?.get("duplicate") == true) "Gift already processed."
-                                                            else "Sent $giftQuantity × $giftName • $spent coins"
-                                                        giftBusy = false
-                                                    }
-                                                    .addOnFailureListener { error ->
-                                                        giftMessage = error.localizedMessage ?: "Gift could not be sent."
-                                                        giftBusy = false
-                                                    }
-                                            }
+                                            selectedGiftId = giftId
+                                            selectedGiftName = giftName
+                                            selectedGiftPrice = price
+                                            giftMessage = ""
                                         },
+                                        enabled = !giftBusy && giftId.isNotBlank(),
                                         label = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(Icons.Default.CardGiftcard, contentDescription = null)
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("$giftName • $price × $giftQuantity = ${price.toLong() * giftQuantity} coins")
+                                                Text("$giftName • $price")
                                             }
-                                        },
-                                        enabled = !giftBusy && (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank())
+                                        }
                                     )
                                 }
                             }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (selectedGiftId.isBlank()) "Select a gift" else "$selectedGiftName × $giftQuantity",
+                                    color = Color.White, fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (selectedGiftId.isBlank()) "Choose a gift above before sending"
+                                    else "Total: ${selectedGiftPrice.toLong() * giftQuantity} coins",
+                                    color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Button(
+                                enabled = !giftBusy && selectedGiftId.isNotBlank() &&
+                                    (if (isBattleRoom) battleOpponentUid.isNotBlank() else creatorUid.isNotBlank()),
+                                onClick = { showGiftConfirm = true }
+                            ) { Text("Send gift") }
                         }
                         if (giftBusy || giftMessage.isNotBlank()) {
                             Text(if (giftBusy) "Sending gift…" else giftMessage,
@@ -927,6 +933,51 @@ internal fun LiveArenaVideoRoom(
                             TextButton(onClick = { chatVisible = true }) { Text("Show chat") }
                         }
                     }
+                }
+                if (showGiftConfirm && selectedGiftId.isNotBlank()) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { if (!giftBusy) showGiftConfirm = false },
+                        title = { Text("Confirm gift") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("$selectedGiftName × $giftQuantity")
+                                Text("Total cost: ${selectedGiftPrice.toLong() * giftQuantity} coins")
+                                Text("This amount will be deducted from your coin wallet.")
+                            }
+                        },
+                        confirmButton = {
+                            Button(enabled = !giftBusy, onClick = {
+                                giftBusy = true
+                                giftMessage = ""
+                                functions.getHttpsCallable("sendLiveArenaGift")
+                                    .call(hashMapOf(
+                                        "receiverUid" to if (isBattleRoom) battleOpponentUid else creatorUid,
+                                        "giftId" to selectedGiftId,
+                                        "quantity" to giftQuantity,
+                                        "idempotencyKey" to UUID.randomUUID().toString(),
+                                        "roomId" to roomId,
+                                        "battleId" to battleId
+                                    ))
+                                    .addOnSuccessListener { result ->
+                                        val data = result.data as? Map<*, *>
+                                        val spent = (data?.get("coinsSpent") as? Number)?.toInt() ?: 0
+                                        giftMessage = if (data?.get("duplicate") == true) "Gift already processed."
+                                            else "Sent $giftQuantity × $selectedGiftName • $spent coins"
+                                        giftBusy = false
+                                        showGiftConfirm = false
+                                        refreshGiftActivity()
+                                    }
+                                    .addOnFailureListener { error ->
+                                        giftMessage = error.localizedMessage ?: "Gift could not be sent."
+                                        giftBusy = false
+                                        showGiftConfirm = false
+                                    }
+                            }) { Text(if (giftBusy) "Sending…" else "Confirm & send") }
+                        },
+                        dismissButton = {
+                            TextButton(enabled = !giftBusy, onClick = { showGiftConfirm = false }) { Text("Cancel") }
+                        }
+                    )
                 }
                 if (reportTargetUid.isNotBlank()) {
                     androidx.compose.material3.AlertDialog(
