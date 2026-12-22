@@ -152,6 +152,8 @@ internal fun LiveArenaVideoRoom(
     var guestLiveIdInput by remember(roomId) { mutableStateOf("") }
     var guestInviteBusy by remember(roomId) { mutableStateOf(false) }
     var guestInviteMessage by remember(roomId) { mutableStateOf("") }
+    var liveGuests by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var liveGuestsMessage by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftActivity by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftActivityLoading by remember(roomId) { mutableStateOf(false) }
@@ -185,6 +187,24 @@ internal fun LiveArenaVideoRoom(
         permissionGranted = result[Manifest.permission.CAMERA] == true &&
             result[Manifest.permission.RECORD_AUDIO] == true
         permissionDenied = !permissionGranted
+    }
+
+    LaunchedEffect(roomId, isHost) {
+        if (isHost) {
+            while (true) {
+                functions.getHttpsCallable("listLiveArenaGuests")
+                    .call(hashMapOf("roomId" to roomId))
+                    .addOnSuccessListener { result ->
+                        val data = result.data as? Map<*, *>
+                        liveGuests = (data?.get("guests") as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
+                        liveGuestsMessage = ""
+                    }
+                    .addOnFailureListener { error ->
+                        liveGuestsMessage = error.localizedMessage ?: "Guest list could not be refreshed."
+                    }
+                delay(15000)
+            }
+        }
     }
 
     LaunchedEffect(roomId) {
@@ -526,6 +546,26 @@ internal fun LiveArenaVideoRoom(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Text("Live guests", color = Color.White, fontWeight = FontWeight.Bold)
+                            if (liveGuests.isEmpty()) {
+                                Text("No active guest invitations or guests yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                liveGuests.forEach { guest ->
+                                    val guestName = guest["name"] as? String ?: "Live Creator"
+                                    val guestStatus = guest["status"] as? String ?: "invited"
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(guestName, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                                            Text(if (guestStatus == "accepted") "Guest accepted" else "Invitation pending",
+                                                color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        AssistChip(onClick = {}, label = { Text(if (guestStatus == "accepted") "Joined" else "Invited") })
+                                    }
+                                }
+                            }
+                            if (liveGuestsMessage.isNotBlank()) {
+                                Text(liveGuestsMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                            }
                             Text("Invite a Live guest", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(value = guestLiveIdInput, onValueChange = { guestLiveIdInput = it.trim().uppercase().take(11) },
                                 label = { Text("Creator PPA Live ID") }, placeholder = { Text("PPA1234ABCD") },

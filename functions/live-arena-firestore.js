@@ -1548,6 +1548,28 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { success: true, guestUid };
   });
 
+  const listLiveArenaGuests = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-list-guests", uid, 300, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) {
+      fail("invalid-argument", "Invalid Live room.");
+    }
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live host can view the guest roster.");
+    const snap = await roomRef(roomId).collection("guests").limit(20).get();
+    const guests = snap.docs
+      .filter((doc) => ["invited", "accepted"].includes(doc.get("status")))
+      .map((doc) => ({
+        uid: doc.id,
+        name: String(doc.get("displayName") || "Live Creator").slice(0, 60),
+        status: doc.get("status")
+      }));
+    return { guests };
+  });
+
   const getLiveArenaCreatorAnalytics = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -1606,7 +1628,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, listLiveArenaGuests, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
