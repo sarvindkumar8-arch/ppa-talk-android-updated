@@ -34,6 +34,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var registered by remember { mutableStateOf<Boolean?>(null) }
     var loading by remember { mutableStateOf(true) }
     var name by remember { mutableStateOf("") }
+    var ownLiveId by remember { mutableStateOf("") }
     var age by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("other") }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
@@ -231,6 +232,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 val profile = data?.get("profile") as? Map<*, *>
                 if (profile != null) {
                     name = profile["name"] as? String ?: ""
+                    ownLiveId = profile["liveId"] as? String ?: ""
                     age = (profile["age"] as? Number)?.toInt()?.toString() ?: ""
                     gender = profile["gender"] as? String ?: "other"
                 }
@@ -341,6 +343,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                                     registered = true
                                                     busy = false
                                                     message = "Live ID created successfully."
+                                                    functions.getHttpsCallable("getLiveArenaUserProfile").call()
+                                                        .addOnSuccessListener { profileResult ->
+                                                            val profileData = profileResult.data as? Map<*, *>
+                                                            val liveProfile = profileData?.get("profile") as? Map<*, *>
+                                                            ownLiveId = liveProfile?.get("liveId") as? String ?: ""
+                                                        }
                                                     refreshRooms()
                                                 }
                                                 .addOnFailureListener {
@@ -370,6 +378,22 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf("Discover", "Go Live", "Battle", "Private", "Wallet", "Leaderboard") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()).forEach {
                         FilterChip(section == it, { section = it }, label = { Text(it) })
+                    }
+                }
+            }
+            if (ownLiveId.isNotBlank()) item {
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Your PPA Live ID", fontWeight = FontWeight.SemiBold)
+                            Text(ownLiveId, color = LiveOrange, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                            Text("Share this ID so creators can invite you as a guest.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { android.content.ClipData.newPlainText("PPA Live ID", ownLiveId).let { clip ->
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(clip)
+                            message = "Live ID copied."
+                        } }) { Icon(Icons.Default.ContentCopy, "Copy Live ID") }
                     }
                 }
             }
