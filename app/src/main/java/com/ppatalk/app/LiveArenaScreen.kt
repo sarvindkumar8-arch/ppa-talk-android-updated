@@ -930,7 +930,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Creator Analytics", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text("Your received-gift performance • last 7 days and all time",
+                                Text("Gift performance and Live streaming activity • last 7 days and all time",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { refreshCreatorAnalytics() }, enabled = !creatorAnalyticsLoading) {
@@ -973,9 +973,45 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                         }
                                     }
                                 }
+                                val sessions7d = (stats["liveSessions7d"] as? Number)?.toInt() ?: 0
+                                val minutes7d = (stats["liveMinutes7d"] as? Number)?.toInt() ?: 0
+                                val sessionsAll = (stats["liveSessionsAllTime"] as? Number)?.toInt() ?: 0
+                                val minutesAll = (stats["liveMinutesAllTime"] as? Number)?.toInt() ?: 0
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("Live sessions • 7 days", style = MaterialTheme.typography.bodySmall)
+                                            Text(sessions7d.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("Streaming • 7 days", style = MaterialTheme.typography.bodySmall)
+                                            Text(minutes7d.toString() + " min", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LiveOrange)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("All-time Live sessions", style = MaterialTheme.typography.bodySmall)
+                                            Text(sessionsAll.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("All-time streaming", style = MaterialTheme.typography.bodySmall)
+                                            Text(minutesAll.toString() + " min", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = LiveOrange)
+                                        }
+                                    }
+                                }
                             }
                             if (stats["mayBePartial"] == true) {
-                                Text("Showing the latest 500 eligible ledger entries; older totals may be incomplete.",
+                                Text("Showing the latest 500 eligible ledger entries; older gift totals may be incomplete.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (stats["roomsMayBePartial"] == true) {
+                                Text("Live session totals use the latest 200 room records and may be incomplete.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
