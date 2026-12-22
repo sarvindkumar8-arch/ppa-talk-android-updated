@@ -151,11 +151,21 @@ internal fun LiveArenaVideoRoom(
     var guestInviteMessage by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftActivity by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var giftActivityLoading by remember(roomId) { mutableStateOf(false) }
+    var giftActivityMessage by remember(roomId) { mutableStateOf("") }
     fun refreshGiftActivity() {
+        if (giftActivityLoading) return
+        giftActivityLoading = true
         functions.getHttpsCallable("listLiveArenaRoomGiftActivity").call(hashMapOf("roomId" to roomId))
             .addOnSuccessListener { result ->
                 val data = result.data as? Map<*, *>
                 giftActivity = (data?.get("activity") as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
+                giftActivityMessage = ""
+                giftActivityLoading = false
+            }
+            .addOnFailureListener { error ->
+                giftActivityMessage = error.localizedMessage ?: "Gift activity could not be loaded."
+                giftActivityLoading = false
             }
     }
     fun refreshLivePolls() {
@@ -924,19 +934,25 @@ internal fun LiveArenaVideoRoom(
                                 modifier = Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 10.dp, vertical = 3.dp))
                         }
                     }
-                    if (giftActivity.isNotEmpty()) {
-                        Column(
-                            Modifier.fillMaxWidth().background(Color(0xFF202020), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = Color(0xFFFFC46B), modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Live Gift Activity", color = Color.White, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f))
-                                Text("LIVE", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelSmall)
+                    Column(
+                        Modifier.fillMaxWidth().background(Color(0xFF202020), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = Color(0xFFFFC46B), modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Live Gift Activity", color = Color.White, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f))
+                            if (giftActivityLoading) {
+                                CircularProgressIndicator(Modifier.size(15.dp), color = Color(0xFFFFC46B), strokeWidth = 2.dp)
+                            } else {
+                                TextButton(onClick = { refreshGiftActivity() }) {
+                                    Text("Refresh", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelSmall)
+                                }
                             }
+                        }
+                        if (giftActivity.isNotEmpty()) {
                             giftActivity.take(5).forEach { entry ->
                                 val sender = entry["senderName"] as? String ?: "Viewer"
                                 val receiver = entry["receiverName"] as? String ?: "Creator"
@@ -952,12 +968,14 @@ internal fun LiveArenaVideoRoom(
                                     Text("$coins coins", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
+                        } else if (giftActivityMessage.isNotBlank()) {
+                            Text(giftActivityMessage, color = Color(0xFFFFA3A3), style = MaterialTheme.typography.bodySmall)
+                        } else if (giftActivityLoading) {
+                            Text("Loading recent gifts…", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("No gifts yet. Recent viewer gifts will appear here for everyone in this Live room.",
+                                color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
-                    } else if (isHost || isBattleRoom) {
-                        Text("Gift activity will appear here when viewers send gifts.",
-                            color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFF202020), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 7.dp))
                     }
                     if (chatVisible) {
                     var horizontalDrag by remember { mutableStateOf(0f) }
