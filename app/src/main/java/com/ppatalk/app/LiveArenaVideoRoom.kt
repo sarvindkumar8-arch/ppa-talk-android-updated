@@ -671,15 +671,28 @@ internal fun LiveArenaVideoRoom(
                     liveTask?.let { task ->
                         val target = (task["targetCoins"] as? Number)?.toInt() ?: 0
                         val progress = (task["progressCoins"] as? Number)?.toInt() ?: 0
-                        Column(Modifier.fillMaxWidth().background(Color(0xFF3A2B13)).padding(10.dp)) {
-                            Text("🎯 " + (task["title"] as? String ?: "Live Challenge"), color = Color.White, fontWeight = FontWeight.Bold)
+                        val progressRatio = if (target > 0) (progress.toFloat() / target).coerceIn(0f, 1f) else 0f
+                        val progressPercent = (progressRatio * 100).toInt()
+                        val taskStatus = task["status"] as? String ?: "active"
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF3A2B13), RoundedCornerShape(10.dp)).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("🎯 " + (task["title"] as? String ?: "Live Challenge"), color = Color.White,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text(if (taskStatus == "completed") "GOAL REACHED" else taskStatus.uppercase(),
+                                    color = if (taskStatus == "completed") Color(0xFF9FE3A5) else Color(0xFFFFD27A),
+                                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
                             Text(task["description"] as? String ?: "", color = Color.White)
-                            Text("$progress / $target gift coins • " + (task["status"] as? String ?: "active"),
+                            Text("$progress / $target gift coins • $progressPercent%",
                                 color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodySmall)
                             androidx.compose.material3.LinearProgressIndicator(
-                                progress = { if (target > 0) (progress.toFloat() / target).coerceIn(0f, 1f) else 0f },
+                                progress = { progressRatio },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Text(if (taskStatus == "active") "Send gifts to help complete this creator challenge."
+                                else "This Live challenge has ended.",
+                                color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (giftActivity.isNotEmpty()) {
@@ -694,46 +707,66 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    if (livePolls.isNotEmpty()) {
-                        Column(Modifier.fillMaxWidth().background(Color(0xFF242424)).padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("Audience Polls", color = Color.White, fontWeight = FontWeight.Bold)
-                            livePolls.forEach { poll ->
-                                val pollId = poll["pollId"] as? String ?: ""
-                                val question = poll["question"] as? String ?: "Live poll"
-                                val options = poll["options"] as? List<*> ?: emptyList<Any>()
-                                val counts = poll["counts"] as? List<*> ?: emptyList<Any>()
-                                val total = (poll["totalVotes"] as? Number)?.toInt() ?: 0
-                                val myVote = (poll["myVote"] as? Number)?.toInt()
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(question, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    if (isHost && poll["status"] == "open") {
-                                        TextButton(enabled = !pollBusy, onClick = {
-                                            pollBusy = true
-                                            functions.getHttpsCallable("closeLiveArenaPoll").call(hashMapOf(
-                                                "roomId" to roomId, "pollId" to pollId
-                                            )).addOnSuccessListener {
-                                                pollBusy = false
-                                                pollMessage = "Poll closed."
-                                                refreshLivePolls()
-                                            }.addOnFailureListener { error ->
-                                                pollBusy = false
-                                                pollMessage = error.localizedMessage ?: "Could not close poll."
-                                            }
-                                        }) { Text("Close", color = Color(0xFFFFC46B)) }
-                                    }
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF242424), RoundedCornerShape(10.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Audience Polls", color = Color.White, fontWeight = FontWeight.Bold)
+                        if (livePolls.isEmpty()) {
+                            Text("No poll is live yet. The creator can publish one for the audience.",
+                                color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        }
+                        livePolls.forEach { poll ->
+                            val pollId = poll["pollId"] as? String ?: ""
+                            val question = poll["question"] as? String ?: "Live poll"
+                            val options = poll["options"] as? List<*> ?: emptyList<Any>()
+                            val counts = poll["counts"] as? List<*> ?: emptyList<Any>()
+                            val total = (poll["totalVotes"] as? Number)?.toInt() ?: 0
+                            val myVote = (poll["myVote"] as? Number)?.toInt()
+                            val pollOpen = poll["status"] == "open"
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(question, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text(if (pollOpen) "LIVE" else "CLOSED",
+                                    color = if (pollOpen) Color(0xFF9FE3A5) else Color.LightGray,
+                                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                if (isHost && pollOpen) {
+                                    TextButton(enabled = !pollBusy, onClick = {
+                                        pollBusy = true
+                                        functions.getHttpsCallable("closeLiveArenaPoll").call(hashMapOf(
+                                            "roomId" to roomId, "pollId" to pollId
+                                        )).addOnSuccessListener {
+                                            pollBusy = false
+                                            pollMessage = "Poll closed."
+                                            refreshLivePolls()
+                                        }.addOnFailureListener { error ->
+                                            pollBusy = false
+                                            pollMessage = error.localizedMessage ?: "Could not close poll."
+                                        }
+                                    }) { Text("Close", color = Color(0xFFFFC46B)) }
                                 }
-                                options.forEachIndexed { index, option ->
-                                    val count = (counts.getOrNull(index) as? Number)?.toInt() ?: 0
-                                    val percent = if (total > 0) count * 100 / total else 0
+                            }
+                            options.forEachIndexed { index, option ->
+                                val count = (counts.getOrNull(index) as? Number)?.toInt() ?: 0
+                                val percent = if (total > 0) count * 100 / total else 0
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton(enabled = !isHost && myVote == null && poll["status"] == "open" && !pollBusy,
+                                        TextButton(enabled = !isHost && myVote == null && pollOpen && !pollBusy,
                                             onClick = {
                                                 pollBusy = true
+                                                pollMessage = ""
                                                 functions.getHttpsCallable("voteLiveArenaPoll").call(hashMapOf(
                                                     "roomId" to roomId, "pollId" to pollId, "optionIndex" to index
-                                                )).addOnSuccessListener {
+                                                )).addOnSuccessListener { result ->
+                                                    val response = result.data as? Map<*, *>
+                                                    val updatedCounts = response?.get("counts") as? List<*>
+                                                    val updatedTotal = (response?.get("totalVotes") as? Number)?.toInt() ?: total + 1
+                                                    livePolls = livePolls.map { current ->
+                                                        if (current["pollId"] == pollId) current.toMutableMap().apply {
+                                                            put("myVote", index)
+                                                            if (updatedCounts != null) put("counts", updatedCounts)
+                                                            put("totalVotes", updatedTotal)
+                                                        } else current
+                                                    }
                                                     pollBusy = false
+                                                    pollMessage = "Your vote has been submitted."
                                                     refreshLivePolls()
                                                 }.addOnFailureListener { error ->
                                                     pollBusy = false
@@ -744,14 +777,22 @@ internal fun LiveArenaVideoRoom(
                                                 color = if (myVote == index) Color(0xFFFFD27A) else Color.White)
                                         }
                                         Spacer(Modifier.weight(1f))
-                                        Text("$count ($percent%)", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        Text("$count votes • $percent%", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                     }
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { if (total > 0) (count.toFloat() / total).coerceIn(0f, 1f) else 0f },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
-                                Text("$total votes" + if (myVote != null) " • You voted" else "",
-                                    color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodySmall)
                             }
-                            if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                            Text(when {
+                                myVote != null -> "You voted • $total total votes"
+                                !pollOpen -> "$total total votes • Poll closed"
+                                isHost -> "$total total votes • Waiting for audience"
+                                else -> "$total total votes • Select one option to vote"
+                            }, color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodySmall)
                         }
+                        if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                     }
                     if (tracks.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
