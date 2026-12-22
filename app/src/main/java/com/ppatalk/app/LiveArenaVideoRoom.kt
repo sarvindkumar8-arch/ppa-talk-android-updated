@@ -442,7 +442,24 @@ internal fun LiveArenaVideoRoom(
                                 val counts = poll["counts"] as? List<*> ?: emptyList<Any>()
                                 val total = (poll["totalVotes"] as? Number)?.toInt() ?: 0
                                 val myVote = (poll["myVote"] as? Number)?.toInt()
-                                Text(question, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(question, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    if (isHost && poll["status"] == "open") {
+                                        TextButton(enabled = !pollBusy, onClick = {
+                                            pollBusy = true
+                                            functions.getHttpsCallable("closeLiveArenaPoll").call(hashMapOf(
+                                                "roomId" to roomId, "pollId" to pollId
+                                            )).addOnSuccessListener {
+                                                pollBusy = false
+                                                pollMessage = "Poll closed."
+                                                refreshLivePolls()
+                                            }.addOnFailureListener { error ->
+                                                pollBusy = false
+                                                pollMessage = error.localizedMessage ?: "Could not close poll."
+                                            }
+                                        }) { Text("Close", color = Color(0xFFFFC46B)) }
+                                    }
+                                }
                                 options.forEachIndexed { index, option ->
                                     val count = (counts.getOrNull(index) as? Number)?.toInt() ?: 0
                                     val percent = if (total > 0) count * 100 / total else 0
