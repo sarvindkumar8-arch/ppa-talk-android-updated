@@ -847,18 +847,45 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         const previousStatus = memberSnap.exists ? memberSnap.get("status") : "active";
         tx.set(memberRef, { uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         if (roomSnap.exists && roomSnap.get("status") === "live" && accessSnap.exists &&
+            accessSnap.get("activeInRoom") !== false &&
             !["removed", "blocked"].includes(previousStatus)) {
           tx.update(accessRef, { activeInRoom: false, leftAt: FieldValue.serverTimestamp() });
           tx.update(ref, { viewerCount: Math.max(0, Number(roomSnap.get("viewerCount") || 0) - 1),
             updatedAt: FieldValue.serverTimestamp() });
         }
+        const auditRef = ref.collection("moderationAudit").doc();
+        tx.create(auditRef, { actorUid: uid, targetUid, action, status,
+          actorRole: isHost ? "creator" : "moderator",
+          createdAt: FieldValue.serverTimestamp() });
       });
     } else {
-      await memberRef.set({ uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      const auditRef = ref.collection("moderationAudit").doc();
+      await db.runTransaction(async (tx) => {
+        tx.set(memberRef, { uid: targetUid, status, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        tx.create(auditRef, { actorUid: uid, targetUid, action, status,
+          actorRole: isHost ? "creator" : "moderator",
+          createdAt: FieldValue.serverTimestamp() });
+      });
     }
     return { success: true, action, targetUid, liveKitDisconnected };
   });
 
+
+  const listLiveArenaModerationAudit = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-moderation-audit", uid, 30, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const ref = roomRef(roomId);
+    const room = await ref.get();
+    if (!room.exists) fail("not-found", "Live room not found.");
+    if (room.get("hostUid") !== uid) fail("permission-denied", "Only the creator can view the moderation audit history.");
+    const snap = await ref.collection("moderationAudit").orderBy("createdAt", "desc").limit(100).get();
+    return { events: snap.docs.map((doc) => ({ eventId: doc.id, ...doc.data(),
+      createdAt: doc.get("createdAt") && typeof doc.get("createdAt").toMillis === "function"
+        ? doc.get("createdAt").toMillis() : null })) };
+  });
 
   const listLiveArenaModeration = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
@@ -883,7 +910,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, getLiveArenaGiftCatalog, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
+    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, requestCreatorRedeem };
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
