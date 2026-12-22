@@ -399,7 +399,7 @@ internal fun LiveArenaVideoRoom(
                 connect = true,
                 onError = { _, error ->
                     android.util.Log.e("LiveArena", "LiveKit room error", error)
-                    liveConnectionError = error.localizedMessage ?: "Live connection interrupted. Check your internet and reconnect."
+                    liveConnectionError = error?.localizedMessage ?: "Live connection interrupted. Check your internet and reconnect."
                 }
             ) {
                 val tracks by rememberTracks()
