@@ -1497,6 +1497,36 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { success: true, guestUid };
   });
 
+  const getLiveArenaCreatorAnalytics = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-creator-analytics", uid, 20, 60 * 60 * 1000);
+    const snap = await ledgerCollection.where("uid", "==", uid).where("currency", "==", "diamond").limit(500).get();
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    let diamondsAllTime = 0;
+    let diamonds7d = 0;
+    let giftsReceivedAllTime = 0;
+    let giftsReceived7d = 0;
+    for (const doc of snap.docs) {
+      const row = doc.data();
+      const delta = Number.isSafeInteger(row.delta) && row.delta > 0 ? row.delta : 0;
+      const createdAt = row.createdAt && typeof row.createdAt.toMillis === "function" ? row.createdAt.toMillis() : 0;
+      if (delta > 0) {
+        diamondsAllTime += delta;
+        giftsReceivedAllTime += 1;
+        if (createdAt >= cutoff) {
+          diamonds7d += delta;
+          giftsReceived7d += 1;
+        }
+      }
+    }
+    return {
+      periodDays: 7, diamondsAllTime, diamonds7d,
+      giftsReceivedAllTime, giftsReceived7d,
+      transactionsScanned: snap.size, mayBePartial: snap.size === 500
+    };
+  });
+
   const getLiveArenaLeaderboard = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -1522,7 +1552,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
