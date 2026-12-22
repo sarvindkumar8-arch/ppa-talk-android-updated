@@ -42,7 +42,7 @@ function safePositiveInt(value, label, max = 999999) {
 
 function calculateGiftEconomics(coinPrice, quantity) {
   safePositiveInt(coinPrice, "Gift coin price");
-  safePositiveInt(quantity, "Gift quantity", 99);
+  safePositiveInt(quantity, "Gift quantity", 1000);
   const coins = coinPrice * quantity;
   if (!Number.isSafeInteger(coins)) throw new TypeError("Gift total is too large.");
   const diamonds = Math.floor((coins * CREATOR_SHARE_BPS) / 10000);
@@ -448,7 +448,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     }
     if (typeof giftId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(giftId)) fail("invalid-argument", "Invalid gift.");
     if (typeof idemKey !== "string" || !/^[A-Za-z0-9_-]{12,100}$/.test(idemKey)) fail("invalid-argument", "A unique idempotency key is required.");
-    try { safePositiveInt(quantity, "Gift quantity", 99); } catch (_) { fail("invalid-argument", "Gift quantity must be between 1 and 99."); }
+    try { safePositiveInt(quantity, "Gift quantity", 99); } catch (_) { fail("invalid-argument", "Gift quantity must be between 1 and 1000."); }
     if (battleId !== null && (typeof battleId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(battleId))) fail("invalid-argument", "Invalid battle.");
     if (roomId !== null && (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId))) fail("invalid-argument", "Invalid Live room.");
     await requireLiveUser(receiverUid);
