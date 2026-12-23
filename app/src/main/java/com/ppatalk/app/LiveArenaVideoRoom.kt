@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -735,33 +736,6 @@ internal fun LiveArenaVideoRoom(
                 val roomIsConnected = connectionState.name == "CONNECTED"
                 val scope = rememberCoroutineScope()
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    Row(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0xCC111111)).padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.background(
-                                if (roomIsConnected) Color(0xFFD32F2F) else Color(0xFF8A6A20),
-                                RoundedCornerShape(6.dp)
-                            ).padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                if (roomIsConnected) "● LIVE" else when (connectionState.name) {
-                                    "CONNECTING" -> "CONNECTING…"
-                                    "RECONNECTING" -> "RECONNECTING…"
-                                    else -> "NOT LIVE"
-                                },
-                                color = Color.White, fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text("👥 $viewerCount", color = Color.White, style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = onExit) {
-                            Icon(Icons.Default.Close, contentDescription = "Exit Live", tint = Color.White)
-                        }
-                    }
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
                         if (tracks.isEmpty()) {
                             Column(
@@ -842,7 +816,34 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     Row(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().horizontalScroll(rememberScrollState())
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().background(Color(0xCC111111)).padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.background(
+                                if (roomIsConnected) Color(0xFFD32F2F) else Color(0xFF8A6A20),
+                                RoundedCornerShape(6.dp)
+                            ).padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                if (roomIsConnected) "● LIVE" else when (connectionState.name) {
+                                    "CONNECTING" -> "CONNECTING…"
+                                    "RECONNECTING" -> "RECONNECTING…"
+                                    else -> "NOT LIVE"
+                                },
+                                color = Color.White, fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("👥 $viewerCount", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = onExit) {
+                            Icon(Icons.Default.Close, contentDescription = "Exit Live", tint = Color.White)
+                        }
+                    }
+                    Row(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().horizontalScroll(rememberScrollState())
                             .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
