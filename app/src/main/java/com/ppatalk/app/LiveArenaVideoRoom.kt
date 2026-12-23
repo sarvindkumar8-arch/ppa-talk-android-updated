@@ -298,6 +298,14 @@ internal fun LiveArenaVideoRoom(
         permissionDenied = !permissionGranted
     }
 
+    // Ask for camera and microphone as soon as the host enters the Live room.
+    // Without this launch, the screen remains stuck on "Requesting..." forever.
+    LaunchedEffect(roomId, canPublish) {
+        if (canPublish && !permissionGranted) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+        }
+    }
+
     LaunchedEffect(roomId, isHost) {
         if (isHost) {
             while (true) {
@@ -312,7 +320,16 @@ internal fun LiveArenaVideoRoom(
                             guestListRefreshLoading = false
                         }
                         .addOnFailureListener { error ->
-                            liveGuestsMessage = error.localizedMessage ?: "Guest list could not be refreshed."
+                            val detail = error.localizedMessage.orEmpty()
+                            // Guest roster is auxiliary; a missing optional endpoint must
+                            // never cover the live video with a raw NOT_FOUND message.
+                            if (detail.equals("NOT_FOUND", ignoreCase = true) ||
+                                detail.contains("not found", ignoreCase = true)) {
+                                liveGuestsMessage = ""
+                                android.util.Log.w("LiveArena", "Guest roster unavailable for room $roomId", error)
+                            } else {
+                                liveGuestsMessage = detail.ifBlank { "Guest list could not be refreshed." }
+                            }
                             guestListRefreshLoading = false
                         }
                 }
