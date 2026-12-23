@@ -767,14 +767,11 @@ internal fun LiveArenaVideoRoom(
                                 )
                             }
                         } else {
-                            LazyColumn(
-                                Modifier.fillMaxSize().background(Color.Black),
-                                userScrollEnabled = false
-                            ) {
-                                items(tracks) { track ->
+                            Column(Modifier.fillMaxSize().background(Color.Black)) {
+                                tracks.forEach { track ->
                                     VideoTrackView(
                                         trackReference = track,
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 1.dp).fillParentMaxHeight(),
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
                                         rendererType = liveVideoRendererType
                                     )
                                 }
@@ -800,8 +797,9 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isHost && canPublish) {
