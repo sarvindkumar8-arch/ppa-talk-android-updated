@@ -69,7 +69,9 @@ import androidx.core.content.ContextCompat
 import io.livekit.android.compose.local.RoomScope
 import io.livekit.android.compose.state.rememberTracks
 import io.livekit.android.compose.ui.RendererType
-import io.livekit.android.compose.ui.VideoTrackViewimport io.livekit.android.room.track.LocalVideoTrackimport io.livekit.android.room.track.Track
+import io.livekit.android.compose.ui.VideoTrackView
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.Track
 
 
 
@@ -584,7 +586,7 @@ internal fun LiveArenaVideoRoom(
                     isRejoiningLive = false
                     liveConnectionError = error?.localizedMessage ?: "Live connection interrupted. Check your internet and reconnect."
                 }
-            )  room ->
+            ) { room ->
                 // Hosts must render their own locally-published camera track too; viewers render subscribed remote tracks.
                 val tracks by rememberTracks(onlySubscribed = !isHost)
                 LaunchedEffect(roomId, isHost) {
