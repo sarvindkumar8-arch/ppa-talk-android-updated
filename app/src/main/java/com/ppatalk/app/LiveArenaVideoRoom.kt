@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
@@ -733,9 +734,9 @@ internal fun LiveArenaVideoRoom(
                 val connectionState by rememberConnectionState(room)
                 val roomIsConnected = connectionState.name == "CONNECTED"
                 val scope = rememberCoroutineScope()
-                Column(Modifier.fillMaxSize().background(Color.Black)) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
                     Row(
-                        Modifier.fillMaxWidth().background(Color(0xCC111111)).padding(horizontal = 14.dp, vertical = 9.dp),
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0xCC111111)).padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -761,7 +762,7 @@ internal fun LiveArenaVideoRoom(
                             Icon(Icons.Default.Close, contentDescription = "Exit Live", tint = Color.White)
                         }
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
                         if (tracks.isEmpty()) {
                             Column(
                                 Modifier.fillMaxSize().padding(20.dp),
@@ -816,7 +817,7 @@ internal fun LiveArenaVideoRoom(
                                 modifier = Modifier.align(Alignment.BottomStart)
                                     .fillMaxWidth(0.76f)
                                     .heightIn(max = 320.dp)
-                                    .padding(start = 10.dp, end = 6.dp, bottom = 10.dp),
+                                    .padding(start = 10.dp, end = 6.dp, bottom = 76.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 items(chatMessages.reversed()) { chat ->
@@ -841,7 +842,7 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().horizontalScroll(rememberScrollState())
                             .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -960,7 +961,8 @@ internal fun LiveArenaVideoRoom(
                     }
                     if (showControlPanel) {
                         Column(
-                            Modifier.fillMaxWidth().heightIn(max = 270.dp)
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 270.dp)
+                                .padding(bottom = 54.dp)
                                 .verticalScroll(rememberScrollState())
                                 .background(Color(0xFF181818)).padding(8.dp)
                         ) {
@@ -1689,7 +1691,6 @@ internal fun LiveArenaVideoRoom(
                         dismissButton = { TextButton(enabled = !reportBusy, onClick = { reportTargetUid = "" }) { Text("Cancel") } }
                     )
                 }
-            }
             }
         }
     }
