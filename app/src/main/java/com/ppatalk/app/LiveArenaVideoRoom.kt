@@ -1,6 +1,7 @@
 package com.ppatalk.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.content.pm.PackageManager
@@ -91,6 +92,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.livekit.android.compose.local.RoomScope
 import io.livekit.android.compose.state.rememberTracks
 import io.livekit.android.compose.state.rememberConnectionState
@@ -238,6 +241,18 @@ internal fun LiveArenaVideoRoom(
     var mutedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var chatVisible by remember { mutableStateOf(true) }
+    var immersiveVideo by remember(roomId) { mutableStateOf(false) }
+    DisposableEffect(immersiveVideo) {
+        val window = (context as? Activity)?.window
+        val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+        if (immersiveVideo) {
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
     val liveOverlayChatState = rememberLazyListState()
     var showControlPanel by remember(roomId) { mutableStateOf(false) }
     var isMicMuted by remember(roomId) { mutableStateOf(false) }
@@ -736,7 +751,8 @@ internal fun LiveArenaVideoRoom(
                 val connectionState by rememberConnectionState(room)
                 val roomIsConnected = connectionState.name == "CONNECTED"
                 val scope = rememberCoroutineScope()
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                Box(Modifier.fillMaxSize().background(Color.Black)
+                    .clickable(enabled = immersiveVideo) { immersiveVideo = false }) {
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
                         if (tracks.isEmpty()) {
                             Column(
@@ -764,7 +780,7 @@ internal fun LiveArenaVideoRoom(
                                 }
                             }
                         }
-                        if (liveConnectionError.isNotBlank()) {
+                        if (!immersiveVideo && liveConnectionError.isNotBlank()) {
                             Row(
                                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
                                     .background(Color(0xCC5A1D1D)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -782,7 +798,7 @@ internal fun LiveArenaVideoRoom(
                                 ) { Text("Reconnect", color = Color(0xFFFFC46B)) }
                             }
                         }
-                        if (chatVisible && chatMessages.isNotEmpty()) {
+                        if (!immersiveVideo && chatVisible && chatMessages.isNotEmpty()) {
                             LaunchedEffect(chatMessages.size) {
                                 liveOverlayChatState.animateScrollToItem(0)
                             }
@@ -816,7 +832,7 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    Row(
+                    if (!immersiveVideo) Row(
                         Modifier.align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .statusBarsPadding()
@@ -863,8 +879,15 @@ internal fun LiveArenaVideoRoom(
                                 modifier = Modifier.padding(start = 4.dp).size(18.dp)
                             )
                         }
+                        IconButton(
+                            onClick = { immersiveVideo = true },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Text("⛶", color = Color.White, fontSize = 27.sp,
+                                fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Row(
+                    if (!immersiveVideo) Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().horizontalScroll(rememberScrollState())
                             .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -982,7 +1005,7 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    if (showControlPanel) {
+                    if (!immersiveVideo && showControlPanel) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 270.dp)
                                 .padding(bottom = 54.dp)
