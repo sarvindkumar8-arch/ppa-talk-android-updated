@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,14 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material3.Button
@@ -50,6 +59,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.livekit.android.compose.local.RoomScope
 import io.livekit.android.compose.state.rememberTracks
+import io.livekit.android.compose.state.rememberConnectionState
 import io.livekit.android.compose.ui.RendererType
 import io.livekit.android.compose.ui.VideoTrackView
 import io.livekit.android.room.track.LocalVideoTrack
@@ -212,6 +224,9 @@ internal fun LiveArenaVideoRoom(
     var mutedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var chatVisible by remember { mutableStateOf(true) }
+    var showControlPanel by remember(roomId) { mutableStateOf(false) }
+    var isMicMuted by remember(roomId) { mutableStateOf(false) }
+    var isCameraHidden by remember(roomId) { mutableStateOf(false) }
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
     var giftQuantity by remember { mutableStateOf(1) }
@@ -701,83 +716,149 @@ internal fun LiveArenaVideoRoom(
                         delay(3000)
                     }
                 }
-                Column(Modifier.fillMaxSize()) {
+                val connectionState by rememberConnectionState(room)
+                val roomIsConnected = connectionState.name == "CONNECTED"
+                val scope = rememberCoroutineScope()
+                Column(Modifier.fillMaxSize().background(Color.Black)) {
                     Row(
-                        Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().background(Color(0xCC111111)).padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("LIVE", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(12.dp))
-                        Text("👥 $viewerCount watching", color = Color.White, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (isHost && canPublish) {
-                        Row(
-                            Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            Modifier.background(
+                                if (roomIsConnected) Color(0xFFD32F2F) else Color(0xFF8A6A20),
+                                RoundedCornerShape(6.dp)
+                            ).padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
-                            TextButton(onClick = {
+                            Text(
+                                if (roomIsConnected) "● LIVE" else when (connectionState.name) {
+                                    "CONNECTING" -> "CONNECTING…"
+                                    "RECONNECTING" -> "RECONNECTING…"
+                                    else -> "NOT LIVE"
+                                },
+                                color = Color.White, fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("👥 $viewerCount", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = onExit) {
+                            Icon(Icons.Default.Close, contentDescription = "Exit Live", tint = Color.White)
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
+                        if (tracks.isEmpty()) {
+                            Column(
+                                Modifier.fillMaxSize().padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                CircularProgressIndicator(color = Color.White)
+                                Text(
+                                    if (!roomIsConnected) "Connecting to Live Arena…"
+                                    else if (isHost) "Starting your camera…"
+                                    else "Waiting for the creator's video…",
+                                    color = Color.White,
+                                    modifier = Modifier.padding(top = 14.dp)
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                Modifier.fillMaxSize().background(Color.Black),
+                                userScrollEnabled = false
+                            ) {
+                                items(tracks) { track ->
+                                    VideoTrackView(
+                                        trackReference = track,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 1.dp).fillParentMaxHeight(),
+                                        rendererType = liveVideoRendererType
+                                    )
+                                }
+                            }
+                        }
+                        if (liveConnectionError.isNotBlank()) {
+                            Row(
+                                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                                    .background(Color(0xCC5A1D1D)).padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(liveConnectionError, color = Color.White, modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall)
+                                TextButton(
+                                    enabled = networkAvailable,
+                                    onClick = {
+                                        automaticReconnectAttempts = 0
+                                        liveConnectionError = "Rejoining Live…"
+                                        reconnectWithFreshToken()
+                                    }
+                                ) { Text("Reconnect", color = Color(0xFFFFC46B)) }
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isHost && canPublish) {
+                            IconButton(onClick = {
                                 val cameraTrack = room.localParticipant
                                     .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
                                 if (cameraTrack != null) {
                                     runCatching { cameraTrack.switchCamera() }
-                                        .onFailure { error ->
-                                            liveConnectionError = error.localizedMessage ?: "Could not switch camera."
-                                        }
-                                } else {
-                                    liveConnectionError = "Camera is not ready yet. Please try again."
+                                        .onFailure { liveConnectionError = it.localizedMessage ?: "Could not switch camera." }
+                                } else liveConnectionError = "Camera is not ready yet."
+                            }) {
+                                Icon(Icons.Default.FlipCameraAndroid, contentDescription = "Switch camera", tint = Color.White)
+                            }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val changed = room.localParticipant.setMicrophoneEnabled(isMicMuted)
+                                    if (changed) isMicMuted = !isMicMuted
+                                    else liveConnectionError = "Could not change microphone state."
                                 }
                             }) {
-                                Text("Switch camera", color = Color(0xFFFFC46B), fontWeight = FontWeight.SemiBold)
+                                Icon(if (isMicMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                    contentDescription = if (isMicMuted) "Unmute microphone" else "Mute microphone",
+                                    tint = if (isMicMuted) Color(0xFFFF8A80) else Color.White)
                             }
-                        }
-                    }
-                    // Keep the camera renderer in a bounded viewport. An unbounded video
-                    // surface can trigger invalid HWUI texture dimensions on some devices.
-                    if (tracks.isEmpty()) {
-                        Box(
-                            Modifier.fillMaxWidth().height(280.dp).background(Color.Black),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = Color.White)
-                                Text(
-                                    if (isHost) "Connecting your camera to Live Arena…" else "Waiting for the creator's video…",
-                                    color = Color.White,
-                                    modifier = Modifier.padding(top = 12.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        LazyColumn(
-                            Modifier.fillMaxWidth().height(280.dp).background(Color.Black),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            items(tracks) { track ->
-                                VideoTrackView(
-                                    trackReference = track,
-                                    modifier = Modifier.fillMaxWidth().height(280.dp),
-                                    rendererType = liveVideoRendererType
-                                )
-                            }
-                        }
-                    }
-                    if (liveConnectionError.isNotBlank()) {
-                        Row(
-                            Modifier.fillMaxWidth().background(Color(0xFF5A1D1D)).padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(liveConnectionError, color = Color.White, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            TextButton(
-                                enabled = networkAvailable,
-                                onClick = {
-                                    automaticReconnectAttempts = 0
-                                    liveConnectionError = "Rejoining Live…"
-                                    reconnectWithFreshToken()
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val changed = room.localParticipant.setCameraEnabled(isCameraHidden)
+                                    if (changed) isCameraHidden = !isCameraHidden
+                                    else liveConnectionError = "Could not change camera state."
                                 }
-                            ) { Text(if (networkAvailable) "Reconnect" else "Waiting for internet…", color = Color(0xFFFFC46B)) }
+                            }) {
+                                Icon(if (isCameraHidden) Icons.Default.VideocamOff else Icons.Default.Videocam,
+                                    contentDescription = if (isCameraHidden) "Turn camera on" else "Turn camera off",
+                                    tint = if (isCameraHidden) Color(0xFFFF8A80) else Color.White)
+                            }
+                        }
+                        IconButton(onClick = {
+                            chatVisible = !chatVisible
+                            showControlPanel = true
+                        }) {
+                            Icon(Icons.Default.Chat, contentDescription = "Live chat",
+                                tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
+                        }
+                        IconButton(onClick = { showControlPanel = !showControlPanel }) {
+                            Icon(Icons.Default.MoreHoriz, contentDescription = "Live controls", tint = Color.White)
                         }
                     }
+                    if (showControlPanel) {
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 270.dp)
+                                .verticalScroll(rememberScrollState())
+                                .background(Color(0xFF181818)).padding(8.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("LIVE CONTROLS", color = Color.White, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f))
+                                IconButton(onClick = { showControlPanel = false }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close controls", tint = Color.White)
+                                }
+                            }
                     if (isHost) {
                         Column(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1374,6 +1455,7 @@ internal fun LiveArenaVideoRoom(
                             Text("Live chat hidden", color = Color.White, modifier = Modifier.weight(1f))
                             TextButton(onClick = { chatVisible = true }) { Text("Show chat") }
                         }
+                    }
                     }
                 }
                 if (showGiftConfirm && selectedGiftId.isNotBlank()) {
