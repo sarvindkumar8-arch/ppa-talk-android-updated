@@ -58,22 +58,30 @@ internal fun LiveArenaAdminReportsScreen() {
     var selectedReport by remember { mutableStateOf<Map<*, *>?>(null) }
     var reviewNote by remember { mutableStateOf("") }
 
+    var refreshRequestId by remember { mutableStateOf(0) }
+
     fun refresh() {
+        val requestedStatus = status
+        refreshRequestId += 1
+        val requestId = refreshRequestId
         loading = true
         message = ""
-        functions.getHttpsCallable("listLiveArenaReports").call(hashMapOf("status" to status))
+        functions.getHttpsCallable("listLiveArenaReports").call(hashMapOf("status" to requestedStatus))
             .addOnSuccessListener { result ->
+                if (requestId != refreshRequestId) return@addOnSuccessListener
                 val data = result.data as? Map<*, *>
                 reports = (data?.get("reports") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
                 loading = false
             }
             .addOnFailureListener { error ->
+                if (requestId != refreshRequestId) return@addOnFailureListener
                 loading = false
                 message = error.localizedMessage ?: "Could not load reports. Admin access may be required."
             }
     }
 
     fun review(report: Map<*, *>, newStatus: String) {
+        if (busyReportId.isNotBlank()) return
         val id = report["reportId"] as? String ?: return
         busyReportId = id
         message = ""

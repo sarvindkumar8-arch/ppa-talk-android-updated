@@ -616,6 +616,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                                     val data = result.data as? Map<*, *>
                                                     guestInvitationBusyId = ""
                                                     if (data?.get("success") == true) {
+                                                        guestInvitationMessage = ""
                                                         guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId }
                                                         connectToLiveRoom(roomId, invitation["roomTitle"] as? String ?: "Live", false, hostUid)
                                                     } else {
@@ -638,6 +639,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                                     guestInvitations = guestInvitations.filterNot { it["invitationId"] == invitationId }
                                                     val data = result.data as? Map<*, *>
                                                     if (data?.get("success") != true) guestInvitationMessage = "This invitation has expired."
+                                                    else guestInvitationMessage = ""
                                                 }
                                                 .addOnFailureListener { error ->
                                                     guestInvitationBusyId = ""
@@ -790,12 +792,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                                         battleMode = invite["mode"] as? String ?: "battle"
                                                         battleStatus = "accepted"
                                                         battleBusy = false
-                                                        giftMessage = "Invitation accepted. You and the creator can now start the battle."
+                                                        battleInvitationMessage = ""
                                                         refreshBattleInvitations()
                                                     }
                                                     .addOnFailureListener { error ->
                                                         battleBusy = false
-                                                        giftMessage = error.localizedMessage ?: "Could not accept invitation."
+                                                        battleInvitationMessage = error.localizedMessage ?: "Could not accept invitation."
                                                     }
                                             }) { Text("Accept") }
                                             OutlinedButton(enabled = !battleBusy && inviteId.isNotBlank(), onClick = {
@@ -804,12 +806,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                                     .call(hashMapOf("battleId" to inviteId, "response" to "reject"))
                                                     .addOnSuccessListener {
                                                         battleBusy = false
-                                                        giftMessage = "Battle invitation rejected."
+                                                        battleInvitationMessage = ""
                                                         refreshBattleInvitations()
                                                     }
                                                     .addOnFailureListener { error ->
                                                         battleBusy = false
-                                                        giftMessage = error.localizedMessage ?: "Could not reject invitation."
+                                                        battleInvitationMessage = error.localizedMessage ?: "Could not reject invitation."
                                                     }
                                             }) { Text("Reject") }
                                         }
