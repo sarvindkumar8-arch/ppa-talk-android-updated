@@ -2,6 +2,9 @@ package com.ppatalk.app
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -112,6 +115,49 @@ internal fun LiveArenaVideoRoom(
     var liveConnectionError by remember(roomId) { mutableStateOf("") }
     var reconnectAttempt by remember(roomId) { mutableStateOf(0) }
     var automaticReconnectAttempts by remember(roomId) { mutableStateOf(0) }
+    var isRejoiningLive by remember(roomId) { mutableStateOf(false) }
+    var networkAvailable by remember(roomId) { mutableStateOf(true) }
+    DisposableEffect(context, roomId) {
+        val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                networkAvailable = false
+                isRejoiningLive = false
+                liveConnectionError = "Internet connection lost. Live will reconnect when network returns."
+            }
+            override fun onAvailable(network: Network) {
+                val wasUnavailable = !networkAvailable
+                networkAvailable = true
+                if (wasUnavailable) {
+                    automaticReconnectAttempts = 0
+                    isRejoiningLive = true
+                    liveConnectionError = "Internet restored. Rejoining Live…"
+                    reconnectAttempt += 1
+                }
+            }
+        }
+        try {
+            connectivity?.activeNetwork?.let { active ->
+                networkAvailable = connectivity.getNetworkCapabilities(active)
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }
+            connectivity?.registerDefaultNetworkCallback(callback)
+        } catch (error: Exception) {
+            android.util.Log.w("LiveArena", "Could not monitor network changes", error)
+        }
+        onDispose {
+            try { connectivity?.unregisterNetworkCallback(callback) } catch (_: Exception) { }
+        }
+    }
+    LaunchedEffect(reconnectAttempt, isRejoiningLive) {
+        if (isRejoiningLive) {
+            delay(8000)
+            isRejoiningLive = false
+            if (liveConnectionError.startsWith("Internet restored.") || liveConnectionError == "Rejoining Live…") {
+                liveConnectionError = ""
+            }
+        }
+    }
     var chatMessages by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var chatText by remember { mutableStateOf("") }
     var chatBusy by remember { mutableStateOf(false) }
@@ -479,6 +525,7 @@ internal fun LiveArenaVideoRoom(
                 connect = true,
                 onError = { _, error ->
                     android.util.Log.e("LiveArena", "LiveKit room error", error)
+                    isRejoiningLive = false
                     liveConnectionError = error?.localizedMessage ?: "Live connection interrupted. Check your internet and reconnect."
                 }
             ) {
@@ -610,11 +657,15 @@ internal fun LiveArenaVideoRoom(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(liveConnectionError, color = Color.White, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = {
-                                automaticReconnectAttempts = 0
-                                liveConnectionError = ""
-                                reconnectAttempt += 1
-                            }) { Text("Reconnect", color = Color(0xFFFFC46B)) }
+                            TextButton(
+                                enabled = networkAvailable,
+                                onClick = {
+                                    automaticReconnectAttempts = 0
+                                    isRejoiningLive = true
+                                    liveConnectionError = "Rejoining Live…"
+                                    reconnectAttempt += 1
+                                }
+                            ) { Text(if (networkAvailable) "Reconnect" else "Waiting for internet…", color = Color(0xFFFFC46B)) }
                         }
                     }
                     if (isHost) {
