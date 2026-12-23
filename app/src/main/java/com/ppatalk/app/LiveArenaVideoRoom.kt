@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
@@ -228,6 +229,7 @@ internal fun LiveArenaVideoRoom(
     var mutedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var chatVisible by remember { mutableStateOf(true) }
+    val liveOverlayChatState = rememberLazyListState()
     var showControlPanel by remember(roomId) { mutableStateOf(false) }
     var isMicMuted by remember(roomId) { mutableStateOf(false) }
     var isCameraHidden by remember(roomId) { mutableStateOf(false) }
@@ -794,6 +796,39 @@ internal fun LiveArenaVideoRoom(
                                         reconnectWithFreshToken()
                                     }
                                 ) { Text("Reconnect", color = Color(0xFFFFC46B)) }
+                            }
+                        }
+                        if (chatVisible && chatMessages.isNotEmpty()) {
+                            LaunchedEffect(chatMessages.size) {
+                                liveOverlayChatState.animateScrollToItem(0)
+                            }
+                            LazyColumn(
+                                state = liveOverlayChatState,
+                                reverseLayout = true,
+                                modifier = Modifier.align(Alignment.BottomStart)
+                                    .fillMaxWidth(0.76f)
+                                    .heightIn(max = 320.dp)
+                                    .padding(start = 10.dp, end = 6.dp, bottom = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                items(chatMessages.reversed()) { chat ->
+                                    val sender = chat["displayName"] as? String
+                                        ?: chat["name"] as? String ?: "Viewer"
+                                    val message = chat["text"] as? String ?: ""
+                                    if (message.isNotBlank()) {
+                                        Column(
+                                            Modifier.fillMaxWidth()
+                                                .background(Color(0x99000000), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(sender, color = Color(0xFFFFC46B),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold)
+                                            Text(message, color = Color.White,
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
