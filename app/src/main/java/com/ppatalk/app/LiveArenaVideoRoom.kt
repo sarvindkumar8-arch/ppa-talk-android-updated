@@ -864,6 +864,7 @@ internal fun LiveArenaVideoRoom(
                             )
                         }
                     }
+                    Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().horizontalScroll(rememberScrollState())
                             .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
