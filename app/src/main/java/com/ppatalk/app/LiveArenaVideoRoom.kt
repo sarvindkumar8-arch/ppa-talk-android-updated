@@ -181,6 +181,8 @@ internal fun LiveArenaVideoRoom(
     var moderationRefreshLoading by remember(roomId) { mutableStateOf(false) }
     var taskRefreshLoading by remember(roomId) { mutableStateOf(false) }
     var chatRefreshLoading by remember(roomId) { mutableStateOf(false) }
+    var audienceRefreshLoading by remember(roomId) { mutableStateOf(false) }
+    var guestListRefreshLoading by remember(roomId) { mutableStateOf(false) }
     var giftActivity by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftActivityLoading by remember(roomId) { mutableStateOf(false) }
     var giftActivityMessage by remember(roomId) { mutableStateOf("") }
@@ -222,16 +224,21 @@ internal fun LiveArenaVideoRoom(
     LaunchedEffect(roomId, isHost) {
         if (isHost) {
             while (true) {
-                if (isAppForeground) functions.getHttpsCallable("listLiveArenaGuests")
-                    .call(hashMapOf("roomId" to roomId))
-                    .addOnSuccessListener { result ->
-                        val data = result.data as? Map<*, *>
-                        liveGuests = (data?.get("guests") as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
-                        liveGuestsMessage = ""
-                    }
-                    .addOnFailureListener { error ->
-                        liveGuestsMessage = error.localizedMessage ?: "Guest list could not be refreshed."
-                    }
+                if (isAppForeground && !guestListRefreshLoading) {
+                    guestListRefreshLoading = true
+                    functions.getHttpsCallable("listLiveArenaGuests")
+                        .call(hashMapOf("roomId" to roomId))
+                        .addOnSuccessListener { result ->
+                            val data = result.data as? Map<*, *>
+                            liveGuests = (data?.get("guests") as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
+                            liveGuestsMessage = ""
+                            guestListRefreshLoading = false
+                        }
+                        .addOnFailureListener { error ->
+                            liveGuestsMessage = error.localizedMessage ?: "Guest list could not be refreshed."
+                            guestListRefreshLoading = false
+                        }
+                }
                 delay(15000)
             }
         }
@@ -249,12 +256,17 @@ internal fun LiveArenaVideoRoom(
 
     LaunchedEffect(roomId) {
         while (true) {
-            if (isAppForeground) functions.getHttpsCallable("getLiveArenaRoomAudience")
-                .call(hashMapOf("roomId" to roomId))
-                .addOnSuccessListener { result ->
-                    val data = result.data as? Map<*, *>
-                    viewerCount = (data?.get("viewerCount") as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
-                }
+            if (isAppForeground && !audienceRefreshLoading) {
+                audienceRefreshLoading = true
+                functions.getHttpsCallable("getLiveArenaRoomAudience")
+                    .call(hashMapOf("roomId" to roomId))
+                    .addOnSuccessListener { result ->
+                        val data = result.data as? Map<*, *>
+                        viewerCount = (data?.get("viewerCount") as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+                        audienceRefreshLoading = false
+                    }
+                    .addOnFailureListener { audienceRefreshLoading = false }
+            }
             delay(5000)
         }
     }
