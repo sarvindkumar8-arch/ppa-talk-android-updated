@@ -176,6 +176,11 @@ internal fun LiveArenaVideoRoom(
     var liveGuestsMessage by remember(roomId) { mutableStateOf("") }
     var removingGuestUid by remember(roomId) { mutableStateOf("") }
     var livePolls by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var livePollsLoading by remember(roomId) { mutableStateOf(false) }
+    var battleRefreshLoading by remember(battleId) { mutableStateOf(false) }
+    var moderationRefreshLoading by remember(roomId) { mutableStateOf(false) }
+    var taskRefreshLoading by remember(roomId) { mutableStateOf(false) }
+    var chatRefreshLoading by remember(roomId) { mutableStateOf(false) }
     var giftActivity by remember(roomId) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftActivityLoading by remember(roomId) { mutableStateOf(false) }
     var giftActivityMessage by remember(roomId) { mutableStateOf("") }
@@ -195,11 +200,15 @@ internal fun LiveArenaVideoRoom(
             }
     }
     fun refreshLivePolls() {
+        if (livePollsLoading) return
+        livePollsLoading = true
         functions.getHttpsCallable("listLiveArenaPolls").call(hashMapOf("roomId" to roomId))
             .addOnSuccessListener { result ->
                 val data = result.data as? Map<*, *>
                 livePolls = (data?.get("polls") as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
+                livePollsLoading = false
             }
+            .addOnFailureListener { livePollsLoading = false }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -253,7 +262,9 @@ internal fun LiveArenaVideoRoom(
     LaunchedEffect(battleId) {
         if (battleId.isNotBlank()) {
             while (true) {
-                if (isAppForeground) functions.getHttpsCallable("listLiveArenaBattles").call()
+                if (isAppForeground && !battleRefreshLoading) {
+                    battleRefreshLoading = true
+                    functions.getHttpsCallable("listLiveArenaBattles").call()
                     .addOnSuccessListener { result ->
                         val data = result.data as? Map<*, *>
                         val battles = data?.get("battles") as? List<*>
@@ -280,7 +291,10 @@ internal fun LiveArenaVideoRoom(
                                 debateTurnEndsAt = (current["turnEndsAt"] as? Number)?.toLong() ?: 0L
                             }
                         }
+                        battleRefreshLoading = false
                     }
+                    .addOnFailureListener { battleRefreshLoading = false }
+                }
                 delay(5000)
             }
         }
@@ -485,7 +499,9 @@ internal fun LiveArenaVideoRoom(
                 LaunchedEffect(roomId, isHost) {
                     if (isHost) {
                         while (true) {
-                            if (isAppForeground) functions.getHttpsCallable("listLiveArenaModeration")
+                            if (isAppForeground && !moderationRefreshLoading) {
+                                moderationRefreshLoading = true
+                                functions.getHttpsCallable("listLiveArenaModeration")
                                 .call(hashMapOf("roomId" to roomId))
                                 .addOnSuccessListener { result ->
                                     val data = result.data as? Map<*, *>
@@ -502,10 +518,13 @@ internal fun LiveArenaVideoRoom(
                                     }
                                     mutedViewerIds = muted
                                     blockedViewerIds = blocked
+                                    moderationRefreshLoading = false
                                 }
                                 .addOnFailureListener { error ->
                                     chatError = error.localizedMessage ?: "Moderation status could not be refreshed."
+                                    moderationRefreshLoading = false
                                 }
+                            }
                             delay(5000)
                         }
                     }
@@ -528,29 +547,39 @@ internal fun LiveArenaVideoRoom(
 
                 LaunchedEffect(roomId) {
                     while (true) {
-                        if (isAppForeground) functions.getHttpsCallable("getLiveArenaTask")
+                        if (isAppForeground && !taskRefreshLoading) {
+                            taskRefreshLoading = true
+                            functions.getHttpsCallable("getLiveArenaTask")
                             .call(hashMapOf("roomId" to roomId))
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
                                 liveTask = data?.get("task") as? Map<*, *>
+                                taskRefreshLoading = false
                             }
                             .addOnFailureListener { error ->
                                 taskMessage = error.localizedMessage ?: "Live task could not be refreshed."
+                                taskRefreshLoading = false
                             }
+                        }
                         delay(4000)
                     }
                 }
                 LaunchedEffect(roomId) {
                     while (true) {
-                        if (isAppForeground) functions.getHttpsCallable("listLiveArenaChatMessages")
+                        if (isAppForeground && !chatRefreshLoading) {
+                            chatRefreshLoading = true
+                            functions.getHttpsCallable("listLiveArenaChatMessages")
                             .call(hashMapOf("roomId" to roomId))
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
                                 chatMessages = (data?.get("messages") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                                chatRefreshLoading = false
                             }
                             .addOnFailureListener { error ->
                                 chatError = error.localizedMessage ?: "Live chat could not be refreshed."
+                                chatRefreshLoading = false
                             }
+                        }
                         delay(3000)
                     }
                 }
