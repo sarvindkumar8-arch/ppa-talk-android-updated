@@ -577,7 +577,8 @@ internal fun LiveArenaVideoRoom(
                     liveConnectionError = error?.localizedMessage ?: "Live connection interrupted. Check your internet and reconnect."
                 }
             ) {
-                val tracks by rememberTracks()
+                // Hosts must render their own locally-published camera track too; viewers render subscribed remote tracks.
+                val tracks by rememberTracks(onlySubscribed = !isHost)
                 LaunchedEffect(roomId, isHost) {
                     if (isHost && !isBattleRoom) {
                         functions.getHttpsCallable("getLiveArenaRoomSettings")
