@@ -83,7 +83,7 @@ dependencies {
     implementation("com.google.firebase:firebase-functions:21.1.1")
 
     // LiveKit realtime audio/video SDK and Compose renderers for Live Arena.
-    implementation("io.livekit:livekit-android:2.32.0")
+    implementation("io.livekit:livekit-android:2.28.0")
     implementation("io.livekit:livekit-android-compose-components:2.4.2")
 
     implementation("com.razorpay:checkout:1.6.41")
