@@ -1078,7 +1078,11 @@ internal fun LiveArenaVideoRoom(
                     } else {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             items(tracks) { track ->
-                                VideoTrackView(\n                                    trackReference = track,\n                                    modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),\n                                    rendererType = liveVideoRendererType\n                                )
+                                VideoTrackView(
+                                    trackReference = track,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
+                                    rendererType = liveVideoRendererType
+                                )
                             }
                         }
                     }
