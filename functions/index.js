@@ -1107,7 +1107,9 @@ exports.createLiveArenaLiveKitToken = onCall({
   const liveKitRoomName = "live_arena_" + roomId;
   const token = new AccessToken(apiKey, apiSecret, {
     identity: uid,
-    ttl: "10m",
+    // Live Arena sessions can outlast a short-lived token. Android now requests
+    // a fresh token before each reconnect; this longer TTL also covers brief outages.
+    ttl: "30m",
     name: isHost ? String(roomData.hostName || "Live Creator").slice(0, 80) : "Live Viewer"
   });
   token.addGrant({
