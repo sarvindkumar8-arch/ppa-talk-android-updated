@@ -604,6 +604,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const updateLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-update-task", uid, 30, 60 * 60 * 1000);
     const data = request.data || {};
     const roomId = data.roomId;
     const title = typeof data.title === "string" ? data.title.trim().slice(0, 80) : "";
@@ -634,6 +635,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const endLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-end-task", uid, 30, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const ref = roomRef(roomId);
@@ -1176,6 +1178,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const setLiveArenaModerator = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-set-moderator", uid, 30, 60 * 60 * 1000);
     const data = request.data || {};
     const roomId = data.roomId;
     const targetUid = data.targetUid;
@@ -1379,6 +1382,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const closeLiveArenaPoll = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-close-poll", uid, 30, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     const pollId = request.data && request.data.pollId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
@@ -1500,6 +1504,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const respondToLiveArenaGuestInvite = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-guest-response", uid, 30, 60 * 60 * 1000);
     const invitationId = request.data && request.data.invitationId;
     const decision = request.data && request.data.decision;
     if (typeof invitationId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(invitationId) ||
@@ -1537,6 +1542,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const removeLiveArenaGuest = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-remove-guest", uid, 30, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     const guestUid = request.data && request.data.guestUid;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
