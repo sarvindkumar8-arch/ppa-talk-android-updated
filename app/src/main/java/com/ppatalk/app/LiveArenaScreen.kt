@@ -444,11 +444,49 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Sensors, null, tint = LiveOrange, modifier = Modifier.size(30.dp))
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("LIVE ARENA", color = LiveBlue, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                    Text("Go live. Connect. Compete. Earn.", style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.weight(1f)) {
+                    Text("Live Arena", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
+                    Text("Go live. Connect. Compete. Earn.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { refreshRooms() }, enabled = !roomsLoading) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh live streams")
+                }
+                Icon(Icons.Default.AccountCircle, contentDescription = "Live Arena profile",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+            }
+        }
+        if (registered == true) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE83E70)),
+                        onClick = { section = "Go Live"; showRoomDialog = true }
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 17.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Default.Videocam, contentDescription = null, tint = Color.White,
+                                modifier = Modifier.size(27.dp))
+                            Text("Go Live", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text("Apna stream shuru karo", color = Color.White.copy(alpha = .9f),
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF5941C8)),
+                        onClick = { section = "Discover" }
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 17.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Default.Visibility, contentDescription = null, tint = Color.White,
+                                modifier = Modifier.size(27.dp))
+                            Text("Watch", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text("Live streams dekho", color = Color.White.copy(alpha = .9f),
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             }
         }
