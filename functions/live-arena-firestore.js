@@ -1211,6 +1211,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const moderateLiveArenaViewer = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-moderate-viewer", uid, 120, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     const targetUid = request.data && request.data.targetUid;
     const action = request.data && request.data.action;
@@ -1300,6 +1301,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const listLiveArenaModeration = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-list-moderation", uid, 60, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const ref = roomRef(roomId);
@@ -1309,8 +1311,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const moderator = isHost ? null : await ref.collection("moderators").doc(uid).get();
     if (!isHost && !moderator.exists) fail("permission-denied", "Only the creator or an assigned moderator can view moderation state.");
     const [members, moderators] = await Promise.all([
-      db.collection("liveArenaRoomModeration").doc(roomId).collection("members").get(),
-      ref.collection("moderators").get()
+      db.collection("liveArenaRoomModeration").doc(roomId).collection("members").limit(200).get(),
+      ref.collection("moderators").limit(100).get()
     ]);
     return {
       members: members.docs.map((doc) => ({ uid: doc.id, status: doc.get("status") || "active" })),
