@@ -1,6 +1,7 @@
 package com.ppatalk.app
 
 import android.Manifest
+import android.os.Build
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.livekit.android.compose.local.RoomScope
 import io.livekit.android.compose.state.rememberTracks
+import io.livekit.android.compose.ui.RendererType
 import io.livekit.android.compose.ui.VideoTrackView
 
 @Composable
@@ -88,6 +90,15 @@ internal fun LiveArenaVideoRoom(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
+    // Samsung Galaxy M23 (m23xq) Android 14 reports an invalid AHardwareBuffer
+    // height when LiveKit's default TextureView renderer is attached to HWUI.
+    // Use SurfaceView on this affected device family; keep the flexible TextureView
+    // renderer on other devices to preserve their existing composition behavior.
+    val liveVideoRendererType = if (
+        Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+        (Build.DEVICE.equals("m23xq", ignoreCase = true) ||
+            Build.MODEL.contains("M236", ignoreCase = true))
+    ) RendererType.Surface else RendererType.Texture
     val lifecycleOwner = LocalLifecycleOwner.current
     var isAppForeground by remember(roomId) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner, roomId) {
@@ -1067,7 +1078,7 @@ internal fun LiveArenaVideoRoom(
                     } else {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             items(tracks) { track ->
-                                VideoTrackView(trackReference = track, modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
+                                VideoTrackView(\n                                    trackReference = track,\n                                    modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),\n                                    rendererType = liveVideoRendererType\n                                )
                             }
                         }
                     }
