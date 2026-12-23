@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
@@ -816,18 +817,20 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     Row(
-                        Modifier.align(Alignment.TopStart).statusBarsPadding()
-                            .padding(start = 10.dp, top = 8.dp)
-                            .background(Color(0xCC111111), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Modifier.align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .zIndex(20f)
+                            .background(Color(0xE6000000))
+                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                            .heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             Modifier.background(
                                 if (roomIsConnected) Color(0xFFD32F2F) else Color(0xFF8A6A20),
-                                RoundedCornerShape(6.dp)
-                            ).padding(horizontal = 9.dp, vertical = 4.dp)
+                                RoundedCornerShape(7.dp)
+                            ).padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 if (roomIsConnected) "● LIVE" else when (connectionState.name) {
@@ -835,27 +838,32 @@ internal fun LiveArenaVideoRoom(
                                     "RECONNECTING" -> "RECONNECTING…"
                                     else -> "NOT LIVE"
                                 },
-                                color = Color.White, fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
-                        Text("👥 $viewerCount", color = Color.White,
-                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(
-                        Modifier.align(Alignment.TopEnd).statusBarsPadding()
-                            .padding(end = 10.dp, top = 8.dp)
-                            .background(Color(0xCC111111), RoundedCornerShape(10.dp))
-                            .padding(start = 10.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Leave", color = Color.White, fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelMedium)
-                        IconButton(onClick = onExit) {
-                            Icon(Icons.Default.Close, contentDescription = "Leave Live", tint = Color.White)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "👥 $viewerCount viewers",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = onExit,
+                            modifier = Modifier.background(Color(0xFF292929), RoundedCornerShape(9.dp))
+                        ) {
+                            Text("LEAVE", color = Color.White, fontWeight = FontWeight.Bold)
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Leave Live",
+                                tint = Color.White,
+                                modifier = Modifier.padding(start = 4.dp).size(18.dp)
+                            )
                         }
                     }
-                    Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().horizontalScroll(rememberScrollState())
                             .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
