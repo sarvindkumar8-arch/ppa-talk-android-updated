@@ -281,7 +281,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const listLiveArenaBattles = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
-    await consumeRateLimit("live-arena-list-battles", uid, 60, 60 * 60 * 1000);
+    await consumeRateLimit("live-arena-list-battles", uid, 1200, 60 * 60 * 1000);
     const [incoming, outgoing] = await Promise.all([
       db.collection("liveArenaBattles").where("hostBUid", "==", uid).limit(50).get(),
       db.collection("liveArenaBattles").where("hostAUid", "==", uid).limit(50).get()
@@ -570,7 +570,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const listLiveArenaRoomGiftActivity = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
-    await consumeRateLimit("live-arena-gift-activity", uid, 60, 60 * 60 * 1000);
+    await consumeRateLimit("live-arena-gift-activity", uid, 1200, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const room = await roomRef(roomId).get();
@@ -1313,7 +1313,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const listLiveArenaModeration = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
-    await consumeRateLimit("live-arena-list-moderation", uid, 60, 60 * 60 * 1000);
+    await consumeRateLimit("live-arena-list-moderation", uid, 1200, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const ref = roomRef(roomId);
@@ -1361,7 +1361,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const listLiveArenaPolls = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
-    await consumeRateLimit("live-arena-list-polls", uid, 120, 60 * 60 * 1000);
+    await consumeRateLimit("live-arena-list-polls", uid, 1200, 60 * 60 * 1000);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
     const ref = roomRef(roomId);
