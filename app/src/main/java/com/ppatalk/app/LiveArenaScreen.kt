@@ -273,11 +273,13 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     fun refreshGuestInvitations() {
         if (registered != true || guestInvitationsLoading) return
         guestInvitationsLoading = true
+        guestInvitationMessage = ""
         functions.getHttpsCallable("listLiveArenaGuestInvitations").call()
             .addOnSuccessListener { result ->
                 val data = result.data as? Map<*, *>
                 guestInvitations = (data?.get("invitations") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
                 guestInvitationsLoading = false
+                guestInvitationMessage = ""
             }
             .addOnFailureListener { error ->
                 guestInvitationsLoading = false
