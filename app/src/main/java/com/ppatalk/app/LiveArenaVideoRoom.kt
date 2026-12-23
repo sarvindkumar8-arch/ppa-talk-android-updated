@@ -438,12 +438,6 @@ internal fun LiveArenaVideoRoom(
         }
     }
 
-    LaunchedEffect(canPublish, permissionGranted) {
-        if (canPublish && !permissionGranted && !permissionDenied) {
-            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
-        }
-    }
-
     // Retry transient LiveKit failures automatically, but keep retries bounded
     // so a bad token/server outage does not create an endless reconnect loop.
     LaunchedEffect(roomId, liveConnectionError, automaticReconnectAttempts) {
