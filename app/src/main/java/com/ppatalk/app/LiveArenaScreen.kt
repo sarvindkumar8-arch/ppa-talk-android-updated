@@ -38,7 +38,11 @@ private val LiveBlue = Color(0xFF2457D6)
 private val LiveOrange = Color(0xFFF27A21)
 
 @Composable
-fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
+fun LiveArenaScreen(
+    uid: String,
+    modifier: Modifier = Modifier,
+    onLiveRoomActive: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isAppForeground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -80,6 +84,12 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var discoverSearch by remember { mutableStateOf("") }
     var discoverFilter by remember { mutableStateOf("All") }
     var activeRoomId by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(activeRoomId) {
+        onLiveRoomActive(activeRoomId != null)
+        onDispose {
+            if (activeRoomId != null) onLiveRoomActive(false)
+        }
+    }
     var activeServerUrl by remember { mutableStateOf("") }
     var activeToken by remember { mutableStateOf("") }
     var activeIsHost by remember { mutableStateOf(false) }
