@@ -705,6 +705,36 @@ internal fun LiveArenaVideoRoom(
                         Spacer(Modifier.width(12.dp))
                         Text("👥 $viewerCount watching", color = Color.White, style = MaterialTheme.typography.bodySmall)
                     }
+                    // Keep the camera renderer in a bounded viewport. An unbounded video
+                    // surface can trigger invalid HWUI texture dimensions on some devices.
+                    if (tracks.isEmpty()) {
+                        Box(
+                            Modifier.fillMaxWidth().height(280.dp).background(Color.Black),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = Color.White)
+                                Text(
+                                    if (isHost) "Connecting your camera to Live Arena…" else "Waiting for the creator's video…",
+                                    color = Color.White,
+                                    modifier = Modifier.padding(top = 12.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            Modifier.fillMaxWidth().height(280.dp).background(Color.Black),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(tracks) { track ->
+                                VideoTrackView(
+                                    trackReference = track,
+                                    modifier = Modifier.fillMaxWidth().height(280.dp),
+                                    rendererType = liveVideoRendererType
+                                )
+                            }
+                        }
+                    }
                     if (liveConnectionError.isNotBlank()) {
                         Row(
                             Modifier.fillMaxWidth().background(Color(0xFF5A1D1D)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1067,25 +1097,7 @@ internal fun LiveArenaVideoRoom(
                         }
                         if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (tracks.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = Color.White)
-                                Text(if (isHost) "Connecting your camera to Live Arena…" else "Waiting for the creator's video…",
-                                    color = Color.White, modifier = Modifier.padding(top = 12.dp))
-                            }
-                        }
-                    } else {
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            items(tracks) { track ->
-                                VideoTrackView(
-                                    trackReference = track,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
-                                    rendererType = liveVideoRendererType
-                                )
-                            }
-                        }
-                    }
+
                     if (!isHost || isBattleRoom) {
                         if (isBattleRoom && battleHostAUid.isNotBlank() && battleHostBUid.isNotBlank()) {
                             Row(
