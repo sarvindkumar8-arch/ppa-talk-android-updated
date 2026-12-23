@@ -1461,6 +1461,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var reelUploadStatus by remember { mutableStateOf("") }
     var reelUploadProgress by remember { mutableIntStateOf(0) }
     var activeChatUid by remember { mutableStateOf<String?>(null) }
+    var isLiveRoomActive by remember { mutableStateOf(false) }
     var activeChatName by remember { mutableStateOf("") }
     var pendingGroupNotificationId by remember { mutableStateOf<String?>(null) }
     var viewedProfileUid by remember { mutableStateOf(uid) }
@@ -1581,8 +1582,10 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     }
 
     Scaffold(
-        modifier = Modifier.pointerInput(selected, activeChatUid) {
-            if (activeChatUid == null) {
+        modifier = Modifier.pointerInput(selected, activeChatUid, isLiveRoomActive) {
+            // Keep the LiveKit room stable: horizontal swipes must not switch app tabs
+            // while a creator is broadcasting or a viewer is watching a live stream.
+            if (activeChatUid == null && !isLiveRoomActive) {
                 val mainTabs = listOf("Home", "Friends", "Reels", "Live", "Marketplace", "Notifications", "Menu")
                 var horizontalDrag = 0f
                 detectHorizontalDragGestures(
@@ -1746,7 +1749,11 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 }
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
             }
-            "Live" -> LiveArenaScreen(uid = uid, modifier = Modifier.padding(padding))
+            "Live" -> LiveArenaScreen(
+                uid = uid,
+                modifier = Modifier.padding(padding),
+                onLiveRoomActive = { isLiveRoomActive = it }
+            )
             "Marketplace" -> MarketplaceScreen(
                 uid = uid,
                 modifier = Modifier.padding(padding),
