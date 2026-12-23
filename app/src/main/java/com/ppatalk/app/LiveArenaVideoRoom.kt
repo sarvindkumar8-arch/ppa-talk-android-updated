@@ -235,6 +235,8 @@ internal fun LiveArenaVideoRoom(
     var isCameraHidden by remember(roomId) { mutableStateOf(false) }
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftBusy by remember { mutableStateOf(false) }
+    var liveGiftBalance by remember(roomId) { mutableIntStateOf(0) }
+    var liveGiftBalanceLoading by remember(roomId) { mutableStateOf(false) }
     var giftQuantity by remember { mutableStateOf(1) }
     var giftQuantityCustomText by remember { mutableStateOf("") }
     var giftQuantityCustomMode by remember { mutableStateOf(false) }
@@ -906,7 +908,20 @@ internal fun LiveArenaVideoRoom(
                                 Icon(Icons.Default.Chat, contentDescription = "Live chat",
                                     tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
                             }
-                            IconButton(onClick = { showControlPanel = true }) {
+                            IconButton(onClick = {
+                                showControlPanel = true
+                                liveGiftBalanceLoading = true
+                                functions.getHttpsCallable("getLiveArenaWallet").call()
+                                    .addOnSuccessListener { result ->
+                                        val data = result.data as? Map<*, *>
+                                        liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
+                                        liveGiftBalanceLoading = false
+                                    }
+                                    .addOnFailureListener { error ->
+                                        liveGiftBalanceLoading = false
+                                        giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
+                                    }
+                            }) {
                                 Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = Color(0xFFFFC46B))
                             }
                             IconButton(onClick = {
@@ -1306,65 +1321,100 @@ internal fun LiveArenaVideoRoom(
                                 )
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth().background(Color(0xFF202020)).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Qty", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                            listOf(1, 3, 5, 10, 15, 20, 25, 30, 50, 100, 500, 1000).forEach { quantity ->
-                                androidx.compose.material3.FilterChip(
-                                    selected = !giftQuantityCustomMode && giftQuantity == quantity,
-                                    onClick = {
-                                        giftQuantity = quantity
-                                        giftQuantityCustomMode = false
-                                        giftQuantityCustomText = ""
-                                    },
-                                    enabled = !giftBusy,
-                                    label = { Text(quantity.toString()) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Choose a gift", color = Color.White, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f))
+                                Text(
+                                    if (liveGiftBalanceLoading) "Checking coins…" else "🪙 $liveGiftBalance",
+                                    color = Color(0xFFFFD27A), fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            OutlinedTextField(
-                                value = giftQuantityCustomText,
-                                onValueChange = { value ->
-                                    val digits = value.filter { it.isDigit() }.take(4)
-                                    giftQuantityCustomText = digits
-                                    giftQuantityCustomMode = true
-                                    val parsed = digits.toIntOrNull()
-                                    if (parsed != null && parsed in 1..1000) giftQuantity = parsed
-                                },
-                                modifier = Modifier.width(112.dp),
-                                enabled = !giftBusy,
-                                singleLine = true,
-                                label = { Text("Custom") },
-                                placeholder = { Text("1–1000") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            )
                             if (giftCatalog.isEmpty()) {
                                 Text("Gifts unavailable", color = Color.LightGray)
                             } else {
-                                giftCatalog.forEach { gift ->
-                                    val giftId = gift["giftId"] as? String ?: ""
-                                    val giftName = gift["name"] as? String ?: "Gift"
-                                    val price = (gift["coinPrice"] as? Number)?.toInt() ?: 0
-                                    androidx.compose.material3.FilterChip(
-                                        selected = selectedGiftId == giftId,
-                                        onClick = {
-                                            selectedGiftId = giftId
-                                            selectedGiftName = giftName
-                                            selectedGiftPrice = price
-                                            giftMessage = ""
-                                        },
-                                        enabled = !giftBusy && giftId.isNotBlank(),
-                                        label = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.CardGiftcard, contentDescription = null)
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("$giftName • $price")
+                                giftCatalog.chunked(5).forEach { giftRow ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        giftRow.forEach { gift ->
+                                            val giftId = gift["giftId"] as? String ?: ""
+                                            val giftName = gift["name"] as? String ?: "Gift"
+                                            val price = (gift["coinPrice"] as? Number)?.toInt() ?: 0
+                                            val giftEmoji = when (giftName.lowercase()) {
+                                                "rose" -> "🌹"
+                                                "lolly", "lollipop" -> "🍭"
+                                                "choco", "chocolate" -> "🍫"
+                                                "heart" -> "❤️"
+                                                "star" -> "⭐"
+                                                "cake" -> "🎂"
+                                                "teddy" -> "🧸"
+                                                "crown" -> "👑"
+                                                "car" -> "🏎️"
+                                                "rocket" -> "🚀"
+                                                else -> "🎁"
+                                            }
+                                            val affordable = liveGiftBalance >= price
+                                            Card(
+                                                modifier = Modifier.weight(1f).clickable(enabled = !giftBusy && affordable && giftId.isNotBlank()) {
+                                                    selectedGiftId = giftId
+                                                    selectedGiftName = giftName
+                                                    selectedGiftPrice = price
+                                                    giftMessage = ""
+                                                },
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor = if (selectedGiftId == giftId) Color(0xFF633047)
+                                                        else Color(0xFF29243B)
+                                                ),
+                                                border = if (selectedGiftId == giftId)
+                                                    androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF3D71)) else null
+                                            ) {
+                                                Column(Modifier.fillMaxWidth().padding(vertical = 7.dp, horizontal = 2.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(giftEmoji, fontSize = 23.sp)
+                                                    Text(giftName, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                                                    Text("🪙$price", color = if (affordable) Color(0xFFFFD27A) else Color(0xFFFF8A80),
+                                                        fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                }
                                             }
                                         }
+                                        repeat(5 - giftRow.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                            Text("Quantity", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf(1, 3, 5, 10, 15, 20, 25, 30, 50, 100, 500, 1000).forEach { quantity ->
+                                    androidx.compose.material3.FilterChip(
+                                        selected = !giftQuantityCustomMode && giftQuantity == quantity,
+                                        onClick = {
+                                            giftQuantity = quantity
+                                            giftQuantityCustomMode = false
+                                            giftQuantityCustomText = ""
+                                        },
+                                        enabled = !giftBusy,
+                                        label = { Text(quantity.toString()) }
                                     )
                                 }
+                                OutlinedTextField(
+                                    value = giftQuantityCustomText,
+                                    onValueChange = { value ->
+                                        val digits = value.filter { it.isDigit() }.take(4)
+                                        giftQuantityCustomText = digits
+                                        giftQuantityCustomMode = true
+                                        val parsed = digits.toIntOrNull()
+                                        if (parsed != null && parsed in 1..1000) giftQuantity = parsed
+                                    },
+                                    modifier = Modifier.width(112.dp),
+                                    enabled = !giftBusy,
+                                    singleLine = true,
+                                    label = { Text("Custom") },
+                                    placeholder = { Text("1–1000") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
                             }
                         }
                         Row(
