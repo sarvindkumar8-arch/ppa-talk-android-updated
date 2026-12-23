@@ -125,6 +125,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var guestInvitationBusyId by remember { mutableStateOf("") }
 
     fun refreshGiftCatalog() {
+        if (registered != true || giftsLoading) return
         giftsLoading = true
         functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
             .addOnSuccessListener { result ->
@@ -190,7 +191,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     fun refreshRooms() {
-        if (registered != true) return
+        if (registered != true || roomsLoading) return
         roomsLoading = true
         functions.getHttpsCallable("listLiveArenaRooms").call()
             .addOnSuccessListener { result ->
@@ -284,7 +285,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     }
 
     fun refreshBattleInvitations() {
-        if (registered != true) return
+        if (registered != true || battleInvitationsLoading) return
         battleInvitationsLoading = true
         functions.getHttpsCallable("listLiveArenaBattles").call()
             .addOnSuccessListener { result ->
