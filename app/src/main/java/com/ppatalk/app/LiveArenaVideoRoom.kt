@@ -882,7 +882,20 @@ internal fun LiveArenaVideoRoom(
                                 Icon(Icons.Default.Chat, contentDescription = "Live chat",
                                     tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
                             }
-                            IconButton(onClick = { showControlPanel = true }) {
+                            IconButton(onClick = {
+                                showControlPanel = true
+                                liveGiftBalanceLoading = true
+                                functions.getHttpsCallable("getLiveArenaWallet").call()
+                                    .addOnSuccessListener { result ->
+                                        val data = result.data as? Map<*, *>
+                                        liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
+                                        liveGiftBalanceLoading = false
+                                    }
+                                    .addOnFailureListener { error ->
+                                        liveGiftBalanceLoading = false
+                                        giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
+                                    }
+                            }) {
                                 Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
                             }
                             IconButton(onClick = { showControlPanel = true }) {
@@ -1613,6 +1626,7 @@ internal fun LiveArenaVideoRoom(
                                     .addOnSuccessListener { result ->
                                         val data = result.data as? Map<*, *>
                                         val spent = (data?.get("coinsSpent") as? Number)?.toInt() ?: 0
+                                        if (data?.get("duplicate") != true) liveGiftBalance = (liveGiftBalance - spent).coerceAtLeast(0)
                                         giftMessage = if (data?.get("duplicate") == true) "Gift already processed."
                                             else "Sent $giftQuantity × $selectedGiftName • $spent coins"
                                         giftBusy = false
