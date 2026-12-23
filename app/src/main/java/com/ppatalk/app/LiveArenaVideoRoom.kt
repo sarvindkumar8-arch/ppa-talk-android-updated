@@ -3,6 +3,8 @@ package com.ppatalk.app
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -242,8 +244,13 @@ internal fun LiveArenaVideoRoom(
     var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var chatVisible by remember { mutableStateOf(true) }
     var immersiveVideo by remember(roomId) { mutableStateOf(false) }
+    val hostActivity = remember(context) {
+        var current: Context = context
+        while (current is ContextWrapper && current !is Activity) current = current.baseContext
+        current as? Activity
+    }
     DisposableEffect(immersiveVideo) {
-        val window = (context as? Activity)?.window
+        val window = hostActivity?.window
         val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
         if (immersiveVideo) {
             controller?.hide(WindowInsetsCompat.Type.systemBars())
