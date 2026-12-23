@@ -167,7 +167,9 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
   const listLiveArenaWalletTransactions = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
-    const snap = await ledgerCollection.where("uid", "==", uid).limit(100).get();
+    await consumeRateLimit("live-arena-wallet-history", uid, 60, 60 * 60 * 1000);
+    const snap = await ledgerCollection.where("uid", "==", uid)
+      .orderBy("createdAt", "desc").limit(30).get();
     const transactions = snap.docs.map((doc) => {
       const data = doc.data();
       const createdAt = data.createdAt && typeof data.createdAt.toDate === "function"
