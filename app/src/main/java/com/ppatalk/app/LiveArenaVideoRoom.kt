@@ -816,8 +816,12 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     Row(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().background(Color(0xCC111111)).padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        Modifier.align(Alignment.TopStart).statusBarsPadding()
+                            .padding(start = 10.dp, top = 8.dp)
+                            .background(Color(0xCC111111), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             Modifier.background(
@@ -835,11 +839,20 @@ internal fun LiveArenaVideoRoom(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text("👥 $viewerCount", color = Color.White, style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.weight(1f))
+                        Text("👥 $viewerCount", color = Color.White,
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(
+                        Modifier.align(Alignment.TopEnd).statusBarsPadding()
+                            .padding(end = 10.dp, top = 8.dp)
+                            .background(Color(0xCC111111), RoundedCornerShape(10.dp))
+                            .padding(start = 10.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Leave", color = Color.White, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelMedium)
                         IconButton(onClick = onExit) {
-                            Icon(Icons.Default.Close, contentDescription = "Exit Live", tint = Color.White)
+                            Icon(Icons.Default.Close, contentDescription = "Leave Live", tint = Color.White)
                         }
                     }
                     Row(
