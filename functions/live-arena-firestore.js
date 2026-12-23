@@ -145,6 +145,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const getLiveArenaUserProfile = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-profile-read", uid, 60, 60 * 60 * 1000);
     const snap = await liveUserRef(uid).get();
     if (!snap.exists || snap.get("status") !== "active") return { registered: false, profile: snap.exists ? snap.data() : null };
     const profile = await requireLiveUser(uid);
@@ -153,6 +154,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const getLiveArenaWallet = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-wallet-read", uid, 120, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const snap = await walletRef(uid).get();
     const data = snap.exists ? snap.data() : {};
@@ -188,6 +190,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const getLiveArenaGiftCatalog = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-gift-catalog", uid, 60, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const snap = await db.collection("liveArenaGifts").where("active", "==", true).limit(100).get();
     return { gifts: snap.docs.map((doc) => {
@@ -670,6 +673,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const listLiveArenaTaskHistory = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-task-history", uid, 30, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
@@ -783,6 +787,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const getLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-room-settings-read", uid, 120, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
@@ -820,6 +825,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const listLiveArenaRooms = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-room-discovery", uid, 600, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const snap = await db.collection("liveArenaRooms").where("status", "==", "live").limit(100).get();
     return { rooms: snap.docs.map((doc) => {
