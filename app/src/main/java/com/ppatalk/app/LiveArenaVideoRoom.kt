@@ -117,6 +117,38 @@ internal fun LiveArenaVideoRoom(
     var automaticReconnectAttempts by remember(roomId) { mutableStateOf(0) }
     var isRejoiningLive by remember(roomId) { mutableStateOf(false) }
     var networkAvailable by remember(roomId) { mutableStateOf(true) }
+    var connectionToken by remember(roomId, token) { mutableStateOf(token) }
+    var connectionServerUrl by remember(roomId, serverUrl) { mutableStateOf(serverUrl) }
+    var refreshingConnectionToken by remember(roomId) { mutableStateOf(false) }
+
+    fun reconnectWithFreshToken() {
+        if (refreshingConnectionToken || !networkAvailable) return
+        refreshingConnectionToken = true
+        isRejoiningLive = true
+        functions.getHttpsCallable("createLiveArenaLiveKitToken")
+            .call(hashMapOf("roomId" to roomId))
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                val freshUrl = data?.get("serverUrl") as? String
+                val freshToken = data?.get("token") as? String
+                if (freshUrl.isNullOrBlank() || freshToken.isNullOrBlank()) {
+                    liveConnectionError = "Live reconnect could not get a fresh secure token. Please try again."
+                    isRejoiningLive = false
+                } else {
+                    connectionServerUrl = freshUrl
+                    connectionToken = freshToken
+                    reconnectAttempt += 1
+                    liveConnectionError = ""
+                }
+                refreshingConnectionToken = false
+            }
+            .addOnFailureListener { error ->
+                liveConnectionError = error.localizedMessage ?: "Could not refresh the secure Live connection."
+                isRejoiningLive = false
+                refreshingConnectionToken = false
+            }
+    }
+
     DisposableEffect(context, roomId) {
         val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -130,9 +162,8 @@ internal fun LiveArenaVideoRoom(
                 networkAvailable = true
                 if (wasUnavailable) {
                     automaticReconnectAttempts = 0
-                    isRejoiningLive = true
                     liveConnectionError = "Internet restored. Rejoining Live…"
-                    reconnectAttempt += 1
+                    reconnectWithFreshToken()
                 }
             }
         }
@@ -404,7 +435,7 @@ internal fun LiveArenaVideoRoom(
             if (liveConnectionError.isNotBlank()) {
                 automaticReconnectAttempts += 1
                 liveConnectionError = "Connection lost. Reconnecting (${automaticReconnectAttempts}/3)…"
-                reconnectAttempt += 1
+                reconnectWithFreshToken()
             }
         }
     }
@@ -516,10 +547,10 @@ internal fun LiveArenaVideoRoom(
                 }
             }
         } else {
-            key(reconnectAttempt) {
+            key(reconnectAttempt, connectionToken, connectionServerUrl) {
             RoomScope(
-                url = serverUrl,
-                token = token,
+                url = connectionServerUrl,
+                token = connectionToken,
                 audio = canPublish,
                 video = canPublish,
                 connect = true,
@@ -661,9 +692,8 @@ internal fun LiveArenaVideoRoom(
                                 enabled = networkAvailable,
                                 onClick = {
                                     automaticReconnectAttempts = 0
-                                    isRejoiningLive = true
                                     liveConnectionError = "Rejoining Live…"
-                                    reconnectAttempt += 1
+                                    reconnectWithFreshToken()
                                 }
                             ) { Text(if (networkAvailable) "Reconnect" else "Waiting for internet…", color = Color(0xFFFFC46B)) }
                         }
