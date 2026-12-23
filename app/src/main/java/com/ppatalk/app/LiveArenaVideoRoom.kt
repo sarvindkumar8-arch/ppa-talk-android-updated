@@ -1,6 +1,7 @@
 package com.ppatalk.app
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -836,30 +837,56 @@ internal fun LiveArenaVideoRoom(
                                     tint = if (isCameraHidden) Color(0xFFFF8A80) else Color.White)
                             }
                         }
-                        IconButton(onClick = {
-                            chatVisible = !chatVisible
-                            showControlPanel = true
-                        }) {
-                            Icon(Icons.Default.Chat, contentDescription = "Live chat",
-                                tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
-                        }
-                        IconButton(onClick = { showControlPanel = true }) {
-                            Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
-                        }
-                        IconButton(onClick = { showControlPanel = true }) {
-                            Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
-                        }
-                        IconButton(onClick = { showControlPanel = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
-                        }
-                        IconButton(onClick = { showControlPanel = true }) {
-                            Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
-                        }
-                        IconButton(onClick = { showControlPanel = true }) {
-                            Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
-                        }
-                        IconButton(onClick = { showControlPanel = !showControlPanel }) {
-                            Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
+                        if (isHost) {
+                            IconButton(onClick = {
+                                chatVisible = !chatVisible
+                                showControlPanel = true
+                            }) {
+                                Icon(Icons.Default.Chat, contentDescription = "Live chat",
+                                    tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
+                            }
+                            IconButton(onClick = { showControlPanel = true }) {
+                                Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
+                            }
+                            IconButton(onClick = { showControlPanel = true }) {
+                                Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
+                            }
+                            IconButton(onClick = { showControlPanel = true }) {
+                                Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
+                            }
+                            IconButton(onClick = { showControlPanel = true }) {
+                                Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
+                            }
+                            IconButton(onClick = { showControlPanel = true }) {
+                                Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
+                            }
+                            IconButton(onClick = { showControlPanel = !showControlPanel }) {
+                                Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
+                            }
+                        } else {
+                            IconButton(onClick = {
+                                chatVisible = !chatVisible
+                                showControlPanel = true
+                            }) {
+                                Icon(Icons.Default.Chat, contentDescription = "Live chat",
+                                    tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
+                            }
+                            IconButton(onClick = { showControlPanel = true }) {
+                                Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = Color(0xFFFFC46B))
+                            }
+                            IconButton(onClick = {
+                                runCatching {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "Watch $title on PPA CONNECT Live Arena (Room: $roomId)")
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share Live"))
+                                }.onFailure { error ->
+                                    liveConnectionError = error.localizedMessage ?: "Could not open sharing."
+                                }
+                            }) {
+                                Icon(Icons.Default.Send, contentDescription = "Share Live", tint = Color.White)
+                            }
                         }
                     }
                     if (showControlPanel) {
