@@ -658,6 +658,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const getLiveArenaTask = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-task-read", uid, 1200, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
@@ -801,6 +802,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const getLiveArenaRoomAudience = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-audience-read", uid, 1200, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) {
@@ -1063,6 +1065,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   const listLiveArenaChatMessages = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
     const uid = requireUid(request);
+    await consumeRateLimit("live-arena-chat-history", uid, 1200, 60 * 60 * 1000);
     await requireLiveUser(uid);
     const roomId = request.data && request.data.roomId;
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
