@@ -38,7 +38,10 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Poll
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material3.Button
@@ -842,8 +845,23 @@ internal fun LiveArenaVideoRoom(
                             Icon(Icons.Default.Chat, contentDescription = "Live chat",
                                 tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
                         }
+                        IconButton(onClick = { showControlPanel = true }) {
+                            Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
+                        }
+                        IconButton(onClick = { showControlPanel = true }) {
+                            Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
+                        }
+                        IconButton(onClick = { showControlPanel = true }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
+                        }
+                        IconButton(onClick = { showControlPanel = true }) {
+                            Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
+                        }
+                        IconButton(onClick = { showControlPanel = true }) {
+                            Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
+                        }
                         IconButton(onClick = { showControlPanel = !showControlPanel }) {
-                            Icon(Icons.Default.MoreHoriz, contentDescription = "Live controls", tint = Color.White)
+                            Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
                         }
                     }
                     if (showControlPanel) {
