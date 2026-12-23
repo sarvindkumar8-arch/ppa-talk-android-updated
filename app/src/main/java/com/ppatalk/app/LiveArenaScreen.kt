@@ -107,6 +107,7 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     var battleBusy by remember { mutableStateOf(false) }
     var battleInvitations by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var battleInvitationsLoading by remember { mutableStateOf(false) }
+    var battleInvitationMessage by remember { mutableStateOf("") }
     var battleHistoryFilter by remember { mutableStateOf("All") }
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var giftsLoading by remember { mutableStateOf(false) }
@@ -287,15 +288,17 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
     fun refreshBattleInvitations() {
         if (registered != true || battleInvitationsLoading) return
         battleInvitationsLoading = true
+        battleInvitationMessage = ""
         functions.getHttpsCallable("listLiveArenaBattles").call()
             .addOnSuccessListener { result ->
                 val data = result.data as? Map<*, *>
                 battleInvitations = (data?.get("battles") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
                 battleInvitationsLoading = false
+                battleInvitationMessage = ""
             }
             .addOnFailureListener { error ->
                 battleInvitationsLoading = false
-                giftMessage = error.localizedMessage ?: "Battle invitations could not be loaded."
+                battleInvitationMessage = error.localizedMessage ?: "Battle invitations could not be loaded."
             }
     }
 
@@ -755,6 +758,10 @@ fun LiveArenaScreen(uid: String, modifier: Modifier = Modifier) {
                                     }
                                 }
                                 if (battleInvitationsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (battleInvitationMessage.isNotBlank()) {
+                                    Text(battleInvitationMessage, color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                                 val incomingInvites = battleInvitations.filter {
                                     it["hostBUid"] == uid && it["status"] == "pending"
                                 }
