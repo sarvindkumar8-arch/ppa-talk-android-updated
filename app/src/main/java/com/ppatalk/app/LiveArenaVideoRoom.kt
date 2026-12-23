@@ -974,12 +974,36 @@ internal fun LiveArenaVideoRoom(
                                 Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
                             }
                         } else {
-                            IconButton(onClick = {
-                                chatVisible = !chatVisible
-                                showControlPanel = true
-                            }) {
-                                Icon(Icons.Default.Chat, contentDescription = "Live chat",
-                                    tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
+                            OutlinedTextField(
+                                value = chatText,
+                                onValueChange = { chatText = it.take(500) },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("Message…", color = Color.LightGray) },
+                                enabled = !chatBusy,
+                                singleLine = true
+                            )
+                            IconButton(
+                                enabled = !chatBusy && chatText.isNotBlank(),
+                                onClick = {
+                                    val outgoing = chatText.trim()
+                                    if (outgoing.isNotEmpty()) {
+                                        chatBusy = true
+                                        functions.getHttpsCallable("sendLiveArenaChatMessage")
+                                            .call(hashMapOf("roomId" to roomId, "text" to outgoing))
+                                            .addOnSuccessListener {
+                                                chatText = ""
+                                                chatError = ""
+                                                chatBusy = false
+                                                chatVisible = true
+                                            }
+                                            .addOnFailureListener { error ->
+                                                chatError = error.localizedMessage ?: "Message was not sent."
+                                                chatBusy = false
+                                            }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
                             }
                             IconButton(onClick = {
                                 showControlPanel = true
@@ -996,19 +1020,6 @@ internal fun LiveArenaVideoRoom(
                                     }
                             }) {
                                 Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = Color(0xFFFFC46B))
-                            }
-                            IconButton(onClick = {
-                                runCatching {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, "Watch $title on PPA CONNECT Live Arena (Room: $roomId)")
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share Live"))
-                                }.onFailure { error ->
-                                    liveConnectionError = error.localizedMessage ?: "Could not open sharing."
-                                }
-                            }) {
-                                Icon(Icons.Default.Send, contentDescription = "Share Live", tint = Color.White)
                             }
                         }
                     }
