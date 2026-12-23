@@ -47,4 +47,6 @@ jobs:
         run: npm install --global firebase-tools
 
       - name: Deploy Firebase Functions to PPA Talk
+        env:
+          SKIP_RAZORPAY_DEPLOY: '1'
         run: firebase deploy --only functions --project ppa-talk --non-interactive
