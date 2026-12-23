@@ -2,6 +2,13 @@ name: Deploy PPA CONNECT Firebase Functions
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - phase-1-final
+    paths:
+      - "functions/**"
+      - "firebase.json"
+      - ".github/workflows/deploy-firebase-functions.yml"
 
 permissions:
   contents: read
