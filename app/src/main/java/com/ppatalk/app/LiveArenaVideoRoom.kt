@@ -69,7 +69,9 @@ import androidx.core.content.ContextCompat
 import io.livekit.android.compose.local.RoomScope
 import io.livekit.android.compose.state.rememberTracks
 import io.livekit.android.compose.ui.RendererType
-import io.livekit.android.compose.ui.VideoTrackView
+import io.livekit.android.compose.ui.VideoTrackViewimport io.livekit.android.room.track.LocalVideoTrackimport io.livekit.android.room.track.Track
+
+
 
 @Composable
 internal fun LiveArenaVideoRoom(
@@ -582,7 +584,7 @@ internal fun LiveArenaVideoRoom(
                     isRejoiningLive = false
                     liveConnectionError = error?.localizedMessage ?: "Live connection interrupted. Check your internet and reconnect."
                 }
-            ) {
+            )  room ->
                 // Hosts must render their own locally-published camera track too; viewers render subscribed remote tracks.
                 val tracks by rememberTracks(onlySubscribed = !isHost)
                 LaunchedEffect(roomId, isHost) {
@@ -705,6 +707,28 @@ internal fun LiveArenaVideoRoom(
                         Text("LIVE", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(12.dp))
                         Text("👥 $viewerCount watching", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (isHost && canPublish) {
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = {
+                                val cameraTrack = room.localParticipant
+                                    .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                                if (cameraTrack != null) {
+                                    runCatching { cameraTrack.switchCamera() }
+                                        .onFailure { error ->
+                                            liveConnectionError = error.localizedMessage ?: "Could not switch camera."
+                                        }
+                                } else {
+                                    liveConnectionError = "Camera is not ready yet. Please try again."
+                                }
+                            }) {
+                                Text("Switch camera", color = Color(0xFFFFC46B), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                     // Keep the camera renderer in a bounded viewport. An unbounded video
                     // surface can trigger invalid HWUI texture dimensions on some devices.
