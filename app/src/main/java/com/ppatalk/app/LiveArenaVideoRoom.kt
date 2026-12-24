@@ -943,7 +943,6 @@ internal fun LiveArenaVideoRoom(
                             .statusBarsPadding()
                             .padding(top = 42.dp)
                             .zIndex(20f)
-                            .background(Color(0xE6000000))
                             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                             .heightIn(min = 52.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -990,8 +989,7 @@ internal fun LiveArenaVideoRoom(
                                 Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
                             }
                         TextButton(
-                            onClick = onExit,
-                            modifier = Modifier.background(Color(0xFF292929), RoundedCornerShape(9.dp))
+                            onClick = onExit
                         ) {
                             Text("LEAVE", color = Color.White, fontWeight = FontWeight.Bold)
                             Icon(
@@ -1017,7 +1015,6 @@ internal fun LiveArenaVideoRoom(
                                 .statusBarsPadding()
                                 .padding(top = 10.dp, end = 12.dp)
                                 .zIndex(30f)
-                                .background(Color(0xE6222A35), RoundedCornerShape(10.dp))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -1045,7 +1042,7 @@ internal fun LiveArenaVideoRoom(
                     }
                     if (!immersiveVideo || immersiveControlsVisible) Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().horizontalScroll(rememberScrollState())
-                            .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
+                            .padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
