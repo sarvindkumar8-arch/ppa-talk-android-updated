@@ -289,13 +289,19 @@ private fun rememberSecureMediaUrl(
             legacyObjectPath.startsWith("stories/") ||
             legacyObjectPath.startsWith("reels/")
     }
-    var resolvedUrl by remember(mediaType, documentId, storagePath, legacyUrl) {
-        mutableStateOf(if (storagePath.isBlank() && !legacyProtectedMedia) legacyUrl else "")
+    // Older Phase 1-4 records may have only mediaUrl and no storagePath.
+    // Reuse the path parsed from that legacy URL as the callable hint; the backend
+    // still loads the canonical reference from Firestore and enforces ownership/audience.
+    val effectiveStoragePath = remember(storagePath, legacyObjectPath) {
+        storagePath.ifBlank { legacyObjectPath }
     }
-    LaunchedEffect(mediaType, documentId, storagePath, legacyUrl, legacyProtectedMedia) {
-        if (documentId.isBlank() || storagePath.isBlank()) {
-            // Never expose legacy Firebase content download-token URLs. The owner migration
-            // must backfill storagePath before this media can be loaded through a signed URL.
+    var resolvedUrl by remember(mediaType, documentId, storagePath, legacyUrl) {
+        mutableStateOf(if (effectiveStoragePath.isBlank() && !legacyProtectedMedia) legacyUrl else "")
+    }
+    LaunchedEffect(mediaType, documentId, effectiveStoragePath, legacyUrl, legacyProtectedMedia) {
+        if (documentId.isBlank() || effectiveStoragePath.isBlank()) {
+            // Never expose legacy Firebase content download-token URLs. If a protected
+            // legacy URL contains a valid Storage path, resolve it through the secure callable.
             resolvedUrl = if (legacyProtectedMedia) "" else legacyUrl
         } else {
             // Never fall back to a token URL when authorization fails for a path-backed record.
@@ -312,7 +318,7 @@ private fun rememberSecureMediaUrl(
                             .call(mapOf(
                                 "mediaType" to mediaType,
                                 "documentId" to documentId,
-                                "objectPath" to storagePath
+                                "objectPath" to effectiveStoragePath
                             ))
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
@@ -321,7 +327,7 @@ private fun rememberSecureMediaUrl(
                                 else resolvedUrl = "MEDIA_ERROR:Function returned an empty URL."
                             }
                             .addOnFailureListener { ex ->
-                                android.util.Log.e("PpaSecureMedia", "Callable failed type=$mediaType post=$documentId path=$storagePath", ex)
+                                android.util.Log.e("PpaSecureMedia", "Callable failed type=$mediaType post=$documentId path=$effectiveStoragePath", ex)
                                 resolvedUrl = "MEDIA_ERROR:" + (ex.localizedMessage ?: ex.toString())
                             }
                     }
