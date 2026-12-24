@@ -304,6 +304,7 @@ internal fun LiveArenaVideoRoom(
     var debateTurnBusy by remember(battleId) { mutableStateOf(false) }
     var debateTurnMessage by remember(battleId) { mutableStateOf("") }
     var viewerCount by remember(roomId) { mutableStateOf(0) }
+    var roomTitleEdit by remember(roomId) { mutableStateOf(title) }
     var roomVisibility by remember(roomId) { mutableStateOf("public") }
     var roomEntryFee by remember(roomId) { mutableStateOf("49") }
     var settingsBusy by remember(roomId) { mutableStateOf(false) }
@@ -1270,6 +1271,15 @@ internal fun LiveArenaVideoRoom(
                                 Text(if (guestInviteBusy) "Sending invitation…" else "Invite guest")
                             }
                             if (guestInviteMessage.isNotBlank()) Text(guestInviteMessage, color = Color(0xFFFFC46B))
+                            Text("Live room name", color = Color.White, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = roomTitleEdit,
+                                onValueChange = { roomTitleEdit = it.take(100) },
+                                label = { Text("Live name") },
+                                placeholder = { Text("Enter your Live room name") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
                             Text("Live access settings", color = Color.White, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 androidx.compose.material3.FilterChip(
@@ -1293,16 +1303,18 @@ internal fun LiveArenaVideoRoom(
                                 )
                             }
                             Button(
-                                enabled = !settingsBusy && (roomVisibility == "public" || (roomEntryFee.toIntOrNull() ?: 0) in 1..100000),
+                                enabled = !settingsBusy && roomTitleEdit.trim().length >= 3 &&
+                                    (roomVisibility == "public" || (roomEntryFee.toIntOrNull() ?: 0) in 1..100000),
                                 onClick = {
                                     settingsBusy = true
                                     settingsMessage = ""
                                     val amount = if (roomVisibility == "public") 0 else roomEntryFee.toIntOrNull() ?: 0
                                     functions.getHttpsCallable("updateLiveArenaRoomSettings")
-                                        .call(hashMapOf("roomId" to roomId, "visibility" to roomVisibility, "entryCoins" to amount))
+                                        .call(hashMapOf("roomId" to roomId, "title" to roomTitleEdit.trim(),
+                                            "visibility" to roomVisibility, "entryCoins" to amount))
                                         .addOnSuccessListener {
                                             settingsBusy = false
-                                            settingsMessage = "Settings updated. New entry fee applies to future viewers only."
+                                            settingsMessage = "Live name and access settings updated."
                                         }
                                         .addOnFailureListener { error ->
                                             settingsBusy = false
