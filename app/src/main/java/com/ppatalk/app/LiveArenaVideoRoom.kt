@@ -139,6 +139,7 @@ internal fun LiveArenaVideoRoom(
     val lifecycleOwner = LocalLifecycleOwner.current
     var isAppForeground by remember(roomId) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     var creatorStopRequested by remember(roomId) { mutableStateOf(false) }
+    var roomOfflineAt by remember(roomId) { mutableStateOf<Long?>(null) }
     val liveRoomFunctions = remember { FirebaseFunctions.getInstance("asia-south1") }
     DisposableEffect(lifecycleOwner, roomId, isHost) {
         val observer = LifecycleEventObserver { _, event ->
@@ -162,6 +163,21 @@ internal fun LiveArenaVideoRoom(
         lifecycleOwner.lifecycle.addObserver(observer)
         isAppForeground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(roomId, isHost, isAppForeground) {
+        if (!isHost && isAppForeground) {
+            while (roomOfflineAt == null) {
+                liveRoomFunctions.getHttpsCallable("getLiveArenaRoomStatus")
+                    .call(hashMapOf("roomId" to roomId))
+                    .addOnSuccessListener { result ->
+                        val data = result.data as? Map<*, *>
+                        if ((data?.get("status") as? String) != "live") {
+                            roomOfflineAt = (data?.get("endedAt") as? Number)?.toLong() ?: System.currentTimeMillis()
+                        }
+                    }
+                delay(2000)
+            }
+        }
     }
     var permissionGranted by remember(canPublish) {
         mutableStateOf(
@@ -537,6 +553,19 @@ internal fun LiveArenaVideoRoom(
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
+        if (roomOfflineAt != null && !isHost) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF10131A)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(24.dp)) {
+                    Text("OFFLINE", color = Color.White, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.headlineMedium)
+                    Text("This Live has ended.", color = Color.White)
+                    val offlineTime = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                        .format(java.util.Date(roomOfflineAt ?: System.currentTimeMillis()))
+                    Text("Ended at $offlineTime", color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = onExit) { Text("Back to Discover") }
+                }
+            }
+        } else {
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1930,6 +1959,7 @@ internal fun LiveArenaVideoRoom(
                     )
                 }
             }
+        }
         }
     }
 }
