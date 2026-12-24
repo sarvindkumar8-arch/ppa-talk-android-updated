@@ -1021,30 +1021,56 @@ internal fun LiveArenaVideoRoom(
                             ) {
                                 Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
                             }
-                            IconButton(onClick = {
-                                showControlPanel = true
-                                giftQuantity = 1
-                                giftQuantityCustomMode = false
-                                giftQuantityCustomText = ""
-                                if (giftCatalog.isNotEmpty() && selectedGiftId.isBlank()) {
-                                    val firstGift = giftCatalog.first()
-                                    selectedGiftId = firstGift["giftId"] as? String ?: ""
-                                    selectedGiftName = firstGift["name"] as? String ?: "Gift"
-                                    selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
-                                }
-                                liveGiftBalanceLoading = true
-                                functions.getHttpsCallable("getLiveArenaWallet").call()
-                                    .addOnSuccessListener { result ->
-                                        val data = result.data as? Map<*, *>
-                                        liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
-                                        liveGiftBalanceLoading = false
+                            Button(
+                                onClick = {
+                                    showControlPanel = true
+                                    giftQuantity = 1
+                                    giftQuantityCustomMode = false
+                                    giftQuantityCustomText = ""
+                                    if (giftCatalog.isNotEmpty() && selectedGiftId.isBlank()) {
+                                        val firstGift = giftCatalog.first()
+                                        selectedGiftId = firstGift["giftId"] as? String ?: ""
+                                        selectedGiftName = firstGift["name"] as? String ?: "Gift"
+                                        selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
                                     }
-                                    .addOnFailureListener { error ->
-                                        liveGiftBalanceLoading = false
-                                        giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
+                                    if (giftCatalog.isEmpty()) {
+                                        functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
+                                            .addOnSuccessListener { result ->
+                                                val data = result.data as? Map<*, *>
+                                                giftCatalog = (data?.get("gifts") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.take(10) ?: emptyList()
+                                                giftCatalog.firstOrNull()?.let { firstGift ->
+                                                    if (selectedGiftId.isBlank()) {
+                                                        selectedGiftId = firstGift["giftId"] as? String ?: ""
+                                                        selectedGiftName = firstGift["name"] as? String ?: "Gift"
+                                                        selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
+                                                    }
+                                                }
+                                            }
+                                            .addOnFailureListener { error ->
+                                                giftMessage = error.localizedMessage ?: "Gift catalog unavailable."
+                                            }
                                     }
-                            }) {
-                                Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = Color(0xFFFFC46B))
+                                    liveGiftBalanceLoading = true
+                                    functions.getHttpsCallable("getLiveArenaWallet").call()
+                                        .addOnSuccessListener { result ->
+                                            val data = result.data as? Map<*, *>
+                                            liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
+                                            liveGiftBalanceLoading = false
+                                        }
+                                        .addOnFailureListener { error ->
+                                            liveGiftBalanceLoading = false
+                                            giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
+                                        }
+                                },
+                                modifier = Modifier.height(42.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFFF3D71), contentColor = Color.White
+                                )
+                            ) {
+                                Icon(Icons.Default.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Gift", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
