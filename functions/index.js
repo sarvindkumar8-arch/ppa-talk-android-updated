@@ -1154,13 +1154,13 @@ exports.getSecureMediaUrl = onCall({
     try { objectPath = decodeURIComponent(urlMatch[1]); } catch (_) { objectPath = urlMatch[1]; }
   }
   if (objectPath.startsWith("o/")) objectPath = objectPath.substring(2);
-  if (!collection) throw new HttpsError("invalid-argument", "Unsupported media type.");
+  if (!collection) { console.error("Secure media rejected request", { stage: "media-type", requestedMediaType }); throw new HttpsError("invalid-argument", "Unsupported media type."); }
   if (!/^[A-Za-z0-9_-]{1,150}$/.test(documentId)) {
     console.error("Secure media invalid document ID", {mediaType, documentIdLength: documentId.length});
     throw new HttpsError("invalid-argument", "Invalid post/story document ID.");
   }
   const docSnapshot = await db.collection(collection).doc(documentId).get();
-  if (!docSnapshot.exists) throw new HttpsError("not-found", "Media record was not found.");
+  if (!docSnapshot.exists) { console.error("Secure media record not found", { stage: "firestore-lookup", mediaType, collection, documentId }); throw new HttpsError("not-found", "Media record was not found."); }
   const record = docSnapshot.data();
   const ownerUid = record.uid;
   // Treat Firestore's storagePath as canonical rather than rejecting client formatting.
@@ -1224,6 +1224,7 @@ exports.getSecureMediaUrl = onCall({
   if (mediaType === "story") {
     const expiresAt = record.expiresAt?.toMillis ? record.expiresAt.toMillis() : 0;
     if (!expiresAt || expiresAt <= Date.now()) {
+      console.error("Secure media story expired or expiry missing", { stage: "story-expiry", documentId });
       throw new HttpsError("not-found", "This story has expired or has no valid expiry.");
     }
   }
@@ -1234,6 +1235,7 @@ exports.getSecureMediaUrl = onCall({
   if (collection === "posts") {
     const audience = typeof record.audience === "string" ? record.audience.toLowerCase() : "public";
     if (!["public", "friends", "private"].includes(audience)) {
+      console.error("Secure media invalid post audience", { stage: "post-audience", documentId, audience });
       throw new HttpsError("permission-denied", "This post has an invalid audience setting.");
     }
     canView = canView || (audience === "public" && visibility === "public");
@@ -1251,6 +1253,7 @@ exports.getSecureMediaUrl = onCall({
     // Honor explicit story audience settings; retain profile-visibility fallback for legacy stories.
     const storyAudience = typeof record.audience === "string" ? record.audience.toLowerCase() : "";
     if (storyAudience && !["public", "friends", "private"].includes(storyAudience)) {
+      console.error("Secure media invalid story audience", { stage: "story-audience", documentId, storyAudience });
       throw new HttpsError("permission-denied", "This story has an invalid audience setting.");
     }
     canView = canView || (storyAudience === "public" && visibility === "public") ||
@@ -1267,19 +1270,22 @@ exports.getSecureMediaUrl = onCall({
       );
     }
   }
-  if (!canView) throw new HttpsError("permission-denied", "You cannot view this media.");
+  if (!canView) { console.error("Secure media access denied", { stage: "audience-check", mediaType, documentId, collection, audience: record.audience || "legacy-default", profileVisibility: visibility, viewerIsOwner: viewerUid === ownerUid }); throw new HttpsError("permission-denied", "You cannot view this media."); }
 
   const file = getStorage().bucket().file(objectPath);
   const [exists] = await file.exists();
-  if (!exists) throw new HttpsError("not-found", "Media file was not found.");
+  if (!exists) { console.error("Secure media Storage object missing", { stage: "storage-exists", mediaType, documentId, folder: objectFolder, pathSegmentCount: pathSegments.length }); throw new HttpsError("not-found", "Media file was not found."); }
   const [metadata] = await file.getMetadata();
   if (metadata.metadata?.firebaseStorageDownloadTokens) {
     await file.setMetadata({ metadata: { firebaseStorageDownloadTokens: null } });
   }
-  const [signedUrl] = await file.getSignedUrl({
-    action: "read",
-    expires: Date.now() + 5 * 60 * 1000
-  });
+  let signedUrl;
+  try {
+    [signedUrl] = await file.getSignedUrl({ action: "read", expires: Date.now() + 5 * 60 * 1000 });
+  } catch (error) {
+    console.error("Secure media signed URL generation failed", { stage: "signed-url", mediaType, documentId, code: error?.code || "unknown", name: error?.name || "Error" });
+    throw error;
+  }
   return { url: signedUrl, expiresInSeconds: 300 };
 });
 
