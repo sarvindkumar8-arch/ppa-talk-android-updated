@@ -9235,8 +9235,13 @@ fun PublicProfileScreen(
                 if (directoryError == null && directory != null && directory.exists()) {
                     displayName = directory.getString("displayName")?.takeIf { it.isNotBlank() } ?: displayName
                     username = directory.getString("username").orEmpty()
-                    photoUrl = directory.getString("photoUrl").orEmpty()
-                    coverPhotoUrl = directory.getString("coverPhotoUrl").orEmpty()
+                    // The owner's publicProfiles document is the source of truth for
+                    // their media URLs. Private profiles intentionally omit media URLs
+                    // from profileDirectory, so never overwrite the owner's URLs here.
+                    if (uid != currentUid) {
+                        photoUrl = directory.getString("photoUrl").orEmpty()
+                        coverPhotoUrl = directory.getString("coverPhotoUrl").orEmpty()
+                    }
                     isPrivate = directory.getString("profileVisibility") == "private"
                     professionalDashboardEnabled = directory.getBoolean("professionalDashboardEnabled") == true
                     loading = false
