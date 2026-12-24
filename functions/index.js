@@ -1189,11 +1189,11 @@ exports.getSecureMediaUrl = onCall({
     ? ["stories", "reels"].includes(objectFolder)
     : mediaType === "reel"
       ? objectFolder === "reels" && record.postType === "reel"
-      : objectFolder === "post_photos" || (objectFolder === "reels" && record.postType === "reel");
+      : ["post_photos", "profile_photos", "cover_photos"].includes(objectFolder) || (objectFolder === "reels" && record.postType === "reel");
   // Accept nested object-name segments as valid bucket-relative Storage paths.
   // Firebase object names may contain additional slash-separated segments.
   const canonicalStructureValid = pathSegments.length >= 3 &&
-    ["post_photos", "stories", "reels"].includes(pathSegments[0]) &&
+    ["post_photos", "profile_photos", "cover_photos", "stories", "reels"].includes(pathSegments[0]) &&
     pathSegments.every((segment) => segment && segment !== "." && segment !== "..") &&
     pathSegments[1].length <= 128 &&
     pathSegments.slice(2).join("/").length <= 900;
