@@ -291,6 +291,23 @@ internal fun LiveArenaVideoRoom(
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     val liveOverlayChatState = rememberLazyListState()
+    LaunchedEffect(roomId, isHost, isAppForeground) {
+        if (isHost && isAppForeground) {
+            while (true) {
+                if (!creatorCoinBalanceLoading) {
+                    creatorCoinBalanceLoading = true
+                    liveRoomFunctions.getHttpsCallable("getLiveArenaWallet").call()
+                        .addOnSuccessListener { result ->
+                            val data = result.data as? Map<*, *>
+                            creatorCoinBalance = (data?.get("coins") as? Number)?.toInt() ?: creatorCoinBalance
+                            creatorCoinBalanceLoading = false
+                        }
+                        .addOnFailureListener { creatorCoinBalanceLoading = false }
+                }
+                delay(30_000)
+            }
+        }
+    }
     var showControlPanel by remember(roomId) { mutableStateOf(false) }
     var isMicMuted by remember(roomId) { mutableStateOf(false) }
     var isCameraHidden by remember(roomId) { mutableStateOf(false) }
@@ -298,6 +315,8 @@ internal fun LiveArenaVideoRoom(
     var giftBusy by remember { mutableStateOf(false) }
     var liveGiftBalance by remember(roomId) { mutableIntStateOf(0) }
     var liveGiftBalanceLoading by remember(roomId) { mutableStateOf(false) }
+    var creatorCoinBalance by remember(roomId) { mutableIntStateOf(0) }
+    var creatorCoinBalanceLoading by remember(roomId) { mutableStateOf(false) }
     var giftQuantity by remember { mutableStateOf(1) }
     var giftQuantityCustomText by remember { mutableStateOf("") }
     var giftQuantityCustomMode by remember { mutableStateOf(false) }
@@ -925,6 +944,21 @@ internal fun LiveArenaVideoRoom(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(Modifier.weight(1f))
+                        if (isHost) {
+                            Column(
+                                modifier = Modifier
+                                    .background(Color(0xE6222A35), RoundedCornerShape(9.dp))
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("LIVE REEL", color = Color(0xFFFF6B6B),
+                                    fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall)
+                                Text("🪙 $creatorCoinBalance", color = Color(0xFFFFD27A),
+                                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
                         TextButton(
                             onClick = onExit,
                             modifier = Modifier.background(Color(0xFF292929), RoundedCornerShape(9.dp))
