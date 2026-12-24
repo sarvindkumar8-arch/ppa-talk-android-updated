@@ -1062,18 +1062,6 @@ internal fun LiveArenaVideoRoom(
                     ) {
                         if (isHost) {
                             OutlinedTextField(
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    disabledTextColor = Color.LightGray,
-                                    cursorColor = Color(0xFF64A5FF),
-                                    focusedContainerColor = Color(0xFF202020),
-                                    unfocusedContainerColor = Color(0xFF202020),
-                                    focusedLabelColor = Color(0xFF90B8FF),
-                                    unfocusedLabelColor = Color(0xFFCCCCCC),
-                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
-                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
-                                ),
                                 value = chatText,
                                 onValueChange = { chatText = it.take(500) },
                                 modifier = Modifier.weight(1f),
@@ -1115,18 +1103,6 @@ internal fun LiveArenaVideoRoom(
                             }
                         } else {
                             OutlinedTextField(
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    disabledTextColor = Color.LightGray,
-                                    cursorColor = Color(0xFF64A5FF),
-                                    focusedContainerColor = Color(0xFF202020),
-                                    unfocusedContainerColor = Color(0xFF202020),
-                                    focusedLabelColor = Color(0xFF90B8FF),
-                                    unfocusedLabelColor = Color(0xFFCCCCCC),
-                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
-                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
-                                ),
                                 value = chatText,
                                 onValueChange = { chatText = it.take(500) },
                                 modifier = Modifier.weight(1f),
@@ -2168,19 +2144,7 @@ internal fun LiveArenaVideoRoom(
                         }
                         if (chatError.isNotBlank()) Text(chatError, color = Color(0xFFFF8A80))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    disabledTextColor = Color.LightGray,
-                                    cursorColor = Color(0xFF64A5FF),
-                                    focusedContainerColor = Color(0xFF202020),
-                                    unfocusedContainerColor = Color(0xFF202020),
-                                    focusedLabelColor = Color(0xFF90B8FF),
-                                    unfocusedLabelColor = Color(0xFFCCCCCC),
-                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
-                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
-                                ),value = chatText, onValueChange = { chatText = it.take(500) },
+                            OutlinedTextField(value = chatText, onValueChange = { chatText = it.take(500) },
                                 modifier = Modifier.weight(1f), placeholder = { Text("Say something…", color = Color.LightGray) },
                                 enabled = !chatBusy, singleLine = true)
                             IconButton(enabled = !chatBusy && chatText.isNotBlank(), onClick = {
