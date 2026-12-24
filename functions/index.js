@@ -1620,6 +1620,96 @@ if (RAZORPAY_DEPLOY_ENABLED) {
     });
   }
   
+  const LIVE_ARENA_COIN_PACKAGES = Object.freeze({49:49, 99:100, 479:500, 949:1000, 4599:5000});
+  exports.createLiveArenaCoinOrder = onCall({
+    region: REGION, enforceAppCheck: true, maxInstances: 10,
+    secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET]
+  }, async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in before buying Coins.");
+    await consumeRateLimit("live-arena-coin-order", uid, 8, 60 * 60 * 1000);
+    const amountRupees = Number(request.data?.amountRupees);
+    const coins = LIVE_ARENA_COIN_PACKAGES[amountRupees];
+    if (!coins) throw new HttpsError("invalid-argument", "Choose a valid Coin package.");
+    const credentials = requireRazorpayTestCredentials();
+    const orderRef = db.collection("liveArenaCoinOrders").doc();
+    const amountPaise = amountRupees * 100;
+    const providerOrder = await razorpayApi("orders", "POST", {
+      amount: amountPaise, currency: "INR",
+      receipt: "ppa_coin_" + orderRef.id.slice(0, 24),
+      notes: { purchaseType: "live_arena_coins", uid, coinOrderId: orderRef.id, coins: String(coins) }
+    }, credentials);
+    await orderRef.set({
+      uid, coins, amountRupees, amountPaise, currency: "INR",
+      provider: "razorpay", providerMode: "test", providerOrderId: providerOrder.id,
+      paymentStatus: "created", createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return { coinOrderId: orderRef.id, keyId: credentials.keyId,
+      razorpayOrderId: providerOrder.id, amount: amountPaise, currency: "INR",
+      coins, amountRupees, mode: "test" };
+  });
+
+  exports.verifyLiveArenaCoinPayment = onCall({
+    region: REGION, enforceAppCheck: true, maxInstances: 10,
+    secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET]
+  }, async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in to verify this Coin purchase.");
+    const orderId = request.data?.razorpay_order_id;
+    const paymentId = request.data?.razorpay_payment_id;
+    const signature = request.data?.razorpay_signature;
+    if (typeof orderId !== "string" || typeof paymentId !== "string" || typeof signature !== "string") {
+      throw new HttpsError("invalid-argument", "Payment verification data is incomplete.");
+    }
+    const credentials = requireRazorpayTestCredentials();
+    const matches = await db.collection("liveArenaCoinOrders")
+      .where("providerOrderId", "==", orderId).limit(1).get();
+    if (matches.empty) throw new HttpsError("not-found", "Coin purchase order not found.");
+    const orderDoc = matches.docs[0];
+    const order = orderDoc.data();
+    if (order.uid !== uid) throw new HttpsError("permission-denied", "This purchase belongs to another account.");
+    if (order.paymentStatus === "captured") return { verified: true, status: "captured", coins: order.coins };
+    if (!verifyPaymentSignature(orderId, paymentId, signature, credentials.keySecret)) {
+      throw new HttpsError("permission-denied", "Payment signature verification failed.");
+    }
+    let payment = await razorpayApi("payments/" + encodeURIComponent(paymentId), "GET", null, credentials);
+    if (payment.order_id !== orderId || Number(payment.amount) !== Number(order.amountPaise) || payment.currency !== "INR") {
+      throw new HttpsError("failed-precondition", "Payment details do not match this Coin package.");
+    }
+    if (payment.status === "authorized") {
+      payment = await razorpayApi("payments/" + encodeURIComponent(paymentId) + "/capture",
+        "POST", { amount: Number(order.amountPaise), currency: "INR" }, credentials);
+    }
+    if (payment.status !== "captured") {
+      await orderDoc.ref.update({ paymentStatus: payment.status || "failed",
+        providerPaymentId: paymentId, updatedAt: FieldValue.serverTimestamp() });
+      return { verified: false, status: payment.status || "failed", coins: 0 };
+    }
+    const walletRef = db.collection("liveArenaWallets").doc(uid);
+    const ledgerRef = db.collection("liveArenaWalletLedger").doc("coin_purchase_" + orderDoc.id);
+    const result = await db.runTransaction(async (tx) => {
+      const freshOrder = await tx.get(orderDoc.ref);
+      const ledger = await tx.get(ledgerRef);
+      if (freshOrder.get("paymentStatus") === "captured" || ledger.exists) {
+        return { alreadyCredited: true, coins: Number(freshOrder.get("coins") || order.coins) };
+      }
+      const wallet = await tx.get(walletRef);
+      const previous = Number(wallet.get("coinBalance") || 0);
+      const next = previous + Number(order.coins);
+      if (!Number.isSafeInteger(next)) throw new HttpsError("failed-precondition", "Coin wallet balance limit reached.");
+      tx.set(walletRef, { uid, coinBalance: next, diamondBalance: Number(wallet.get("diamondBalance") || 0),
+        updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.create(ledgerRef, { uid, type: "coin_purchase", currency: "coins",
+        delta: Number(order.coins), balanceAfter: next, amountRupees: order.amountRupees,
+        provider: "razorpay", providerPaymentId: payment.id, createdAt: FieldValue.serverTimestamp() });
+      tx.update(orderDoc.ref, { paymentStatus: "captured", providerPaymentId: payment.id,
+        paidAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return { alreadyCredited: false, coins: Number(order.coins), balance: next };
+    });
+    return { verified: true, status: "captured", ...result };
+  });
+
   exports.createMarketplacePaymentOrder = onCall({
     region: REGION,
     enforceAppCheck: true,
