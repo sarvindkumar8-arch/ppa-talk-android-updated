@@ -593,19 +593,17 @@ fun LiveArenaScreen(
         } else {
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf("Discover", "Go Live", "Battle", "Private", "Wallet", "Analytics", "Leaderboard") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()).forEach {
-                        FilterChip(section == it, { section = it }, label = { Text(it) })
+                    val profileSections = listOf("Profile", "Wallet", "Analytics", "Leaderboard")
+                    val tabs = if (section in profileSections) profileSections
+                        else listOf("Discover", "Go Live", "Battle", "Private") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()
+                    tabs.forEach { tab ->
+                        FilterChip(section == tab, { section = tab }, label = { Text(if (tab == "Profile") "Overview" else tab) })
                     }
                 }
             }
             when (section) {
                 "Profile" -> {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Live Arena Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { section = "Discover" }) { Text("Back") }
-                        }
-                    }
+                    item { Text("Live Arena Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             if (ownLiveId.isNotBlank()) item {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1154,6 +1152,7 @@ fun LiveArenaScreen(
                     }
                 }
                 "Analytics" -> {
+                    item { Text("Creator Analytics", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -1251,6 +1250,7 @@ fun LiveArenaScreen(
                     }
                 }
                 "Leaderboard" -> {
+                    item { Text("Creator Leaderboard", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -1299,7 +1299,9 @@ fun LiveArenaScreen(
                         }
                     }
                 }
-                "Wallet" -> item {
+                "Wallet" -> {
+                    item { Text("Creator Wallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                    item {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1395,6 +1397,7 @@ fun LiveArenaScreen(
                                 Divider()
                             }
                         }
+                    }
                     }
                 }
             }
