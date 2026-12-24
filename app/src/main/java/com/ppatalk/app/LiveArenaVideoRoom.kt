@@ -63,6 +63,8 @@ import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -105,6 +107,8 @@ import io.livekit.android.compose.state.rememberConnectionState
 import io.livekit.android.compose.ui.RendererType
 import io.livekit.android.compose.ui.VideoTrackView
 import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.RemoteTrackPublication
+import io.livekit.android.room.track.VideoQuality
 import io.livekit.android.room.track.Track
 
 
@@ -278,6 +282,8 @@ internal fun LiveArenaVideoRoom(
     var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var chatVisible by remember { mutableStateOf(true) }
     var immersiveVideo by remember(roomId) { mutableStateOf(false) }
+    var showResolutionMenu by remember(roomId) { mutableStateOf(false) }
+    var selectedVideoResolution by remember(roomId) { mutableStateOf("Auto") }
     var immersiveControlsVisible by remember(roomId) { mutableStateOf(false) }
     val hostActivity = remember(context) {
         var current: Context = context
@@ -928,7 +934,7 @@ internal fun LiveArenaVideoRoom(
                                             Text(sender, color = Color(0xFFFFC46B),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold)
-                                            Text(message, color = Color.White,
+                                            Text(message, color = Color.Black,
                                                 style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
@@ -1001,6 +1007,42 @@ internal fun LiveArenaVideoRoom(
                                 Text("LEAVE", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 Icon(Icons.Default.Close, contentDescription = "Leave Live",
                                     modifier = Modifier.padding(start = 3.dp).size(16.dp))
+                            }
+                            Box {
+                                TextButton(
+                                    onClick = { showResolutionMenu = true },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("HD $selectedVideoResolution", color = Color.White,
+                                        fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                                }
+                                DropdownMenu(
+                                    expanded = showResolutionMenu,
+                                    onDismissRequest = { showResolutionMenu = false }
+                                ) {
+                                    listOf("Auto", "1080p", "720p", "360p").forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option) },
+                                            onClick = {
+                                                selectedVideoResolution = option
+                                                showResolutionMenu = false
+                                                val quality = when (option) {
+                                                    "1080p" -> VideoQuality.HIGH
+                                                    "720p" -> VideoQuality.MEDIUM
+                                                    "360p" -> VideoQuality.LOW
+                                                    else -> VideoQuality.HIGH
+                                                }
+                                                room.remoteParticipants.values.forEach { participant ->
+                                                    participant.trackPublications.values
+                                                        .filterIsInstance<RemoteTrackPublication>()
+                                                        .forEach { publication ->
+                                                            runCatching { publication.setVideoQuality(quality) }
+                                                        }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                             }
                             IconButton(
                                 onClick = { immersiveVideo = true },
