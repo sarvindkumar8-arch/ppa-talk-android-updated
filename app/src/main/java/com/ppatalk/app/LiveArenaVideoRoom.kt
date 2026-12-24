@@ -978,9 +978,19 @@ internal fun LiveArenaVideoRoom(
                                 value = chatText,
                                 onValueChange = { chatText = it.take(500) },
                                 modifier = Modifier.weight(1f),
-                                placeholder = { Text("Message…", color = Color.LightGray) },
+                                placeholder = { Text("Message…", color = Color(0xFFBDBDBD)) },
                                 enabled = !chatBusy,
-                                singleLine = true
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.White.copy(alpha = 0.6f),
+                                    cursorColor = Color.White,
+                                    focusedBorderColor = Color(0xFF4D8DFF),
+                                    unfocusedBorderColor = Color(0xFF777777)
+                                )
                             )
                             IconButton(
                                 enabled = !chatBusy && chatText.isNotBlank(),
