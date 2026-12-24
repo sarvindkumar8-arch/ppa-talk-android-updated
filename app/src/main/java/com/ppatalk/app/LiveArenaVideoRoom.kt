@@ -1,6 +1,7 @@
 package com.ppatalk.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.Context
@@ -108,6 +109,7 @@ import io.livekit.android.room.track.Track
 
 
 
+@SuppressLint("NewApi")
 @Composable
 internal fun LiveArenaVideoRoom(
     serverUrl: String,
