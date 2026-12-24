@@ -722,7 +722,13 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { tasks: tasks.slice(0, 50) };
   });
 
-  const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async () => {
+  const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async (request) => {
+    requireUid(request);
+    const data = request.data || {};
+    const diamonds = data.diamonds;
+    if (!Number.isSafeInteger(diamonds) || diamonds < 1000) {
+      fail("failed-precondition", "Minimum withdrawal is 1,000 Diamonds.");
+    }
     fail("failed-precondition", "Creator withdrawals are disabled until business, KYC and payout onboarding are completed.");
   });
 
