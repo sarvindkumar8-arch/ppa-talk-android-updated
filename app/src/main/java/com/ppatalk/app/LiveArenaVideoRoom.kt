@@ -345,6 +345,7 @@ internal fun LiveArenaVideoRoom(
         }
     }
     var showControlPanel by remember(roomId) { mutableStateOf(false) }
+    var activeLivePanel by remember(roomId) { mutableStateOf("more") }
     var isMicMuted by remember(roomId) { mutableStateOf(false) }
     var isCameraHidden by remember(roomId) { mutableStateOf(false) }
     var giftCatalog by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
@@ -1152,20 +1153,35 @@ internal fun LiveArenaVideoRoom(
                             verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             if (isHost) {
-                                IconButton(onClick = { showControlPanel = !showControlPanel }) {
-                                    Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = { activeLivePanel = "more"; showControlPanel = !showControlPanel }) {
+                                        Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
+                                    }
+                                    Text("More", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                 }
-                                IconButton(onClick = { showControlPanel = true }) {
-                                    Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = { activeLivePanel = "tasks"; showControlPanel = true }) {
+                                        Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
+                                    }
+                                    Text("Tasks", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                 }
-                                IconButton(onClick = { showControlPanel = true }) {
-                                    Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = { activeLivePanel = "polls"; showControlPanel = true; refreshLivePolls() }) {
+                                        Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
+                                    }
+                                    Text("Polls", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                 }
-                                IconButton(onClick = { showControlPanel = true }) {
-                                    Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = { activeLivePanel = "settings"; showControlPanel = true }) {
+                                        Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
+                                    }
+                                    Text("Settings", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                 }
-                                IconButton(onClick = { showControlPanel = true }) {
-                                    Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = { activeLivePanel = "guests"; showControlPanel = true }) {
+                                        Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
+                                    }
+                                    Text("Guests", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                 }
                                 if (canPublish) {
                                     IconButton(onClick = {
@@ -1357,12 +1373,22 @@ internal fun LiveArenaVideoRoom(
                                 .background(Color(0xFF181818)).padding(8.dp)
                         ) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("LIVE CONTROLS", color = Color.White, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f))
+                                Text(
+                                    when (activeLivePanel) {
+                                        "guests" -> "LIVE GUESTS"
+                                        "settings" -> "LIVE SETTINGS"
+                                        "polls" -> "LIVE POLLS"
+                                        "tasks" -> "LIVE TASKS"
+                                        else -> "LIVE CONTROLS"
+                                    },
+                                    color = Color.White, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 IconButton(onClick = { showControlPanel = false }) {
                                     Icon(Icons.Default.Close, contentDescription = "Close controls", tint = Color.White)
                                 }
                             }
+                    if (activeLivePanel == "more" || activeLivePanel == "guests") {
                     if (isHost) {
                         Column(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1443,6 +1469,8 @@ internal fun LiveArenaVideoRoom(
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true
                             )
+                    }
+                    if (activeLivePanel == "more" || activeLivePanel == "settings") {
                             Text("Live access settings", color = Color.White, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 androidx.compose.material3.FilterChip(
@@ -1487,8 +1515,10 @@ internal fun LiveArenaVideoRoom(
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (settingsBusy) "Updating…" else "Update Live access") }
                             if (settingsMessage.isNotBlank()) Text(settingsMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                    }
                         }
                     }
+                    if (activeLivePanel == "more" || activeLivePanel == "polls") {
                     if (isHost) {
                         Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1528,6 +1558,8 @@ internal fun LiveArenaVideoRoom(
                                 Text(if (pollBusy) "Publishing…" else "Publish poll")
                             }
                             if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (activeLivePanel == "more" || activeLivePanel == "tasks") {
                             Text("Live Task / Challenge", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(value = taskTitle, onValueChange = { taskTitle = it.take(80) },
                                 label = { Text("Task title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1590,8 +1622,10 @@ internal fun LiveArenaVideoRoom(
                                 }) { Text("End current task", color = Color(0xFFFFC46B)) }
                             }
                             if (taskMessage.isNotBlank()) Text(taskMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                    }
                         }
                     }
+                    if (activeLivePanel == "more" || activeLivePanel == "tasks") {
                     liveTask?.let { task ->
                         val target = (task["targetCoins"] as? Number)?.toInt() ?: 0
                         val progress = (task["progressCoins"] as? Number)?.toInt() ?: 0
@@ -1619,6 +1653,8 @@ internal fun LiveArenaVideoRoom(
                                 color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    }
+                    if (activeLivePanel == "more" || activeLivePanel == "polls") {
                     if (giftActivity.isNotEmpty()) {
                         Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1721,6 +1757,8 @@ internal fun LiveArenaVideoRoom(
                         if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                     }
 
+                    }
+                    }
                     if (!isHost || isBattleRoom) {
                         if (isBattleRoom && battleHostAUid.isNotBlank() && battleHostBUid.isNotBlank()) {
                             Row(
