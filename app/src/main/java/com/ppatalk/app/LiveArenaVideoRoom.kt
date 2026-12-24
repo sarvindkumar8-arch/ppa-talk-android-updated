@@ -1052,6 +1052,10 @@ internal fun LiveArenaVideoRoom(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Gift chuno", color = Color.White, fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp, modifier = Modifier.weight(1f))
+                                Text(
+                                    if (liveGiftBalanceLoading) "🪙 …" else "🪙 $liveGiftBalance",
+                                    color = Color(0xFFFFD27A), fontWeight = FontWeight.SemiBold, fontSize = 15.sp
+                                )
                                 IconButton(onClick = { showControlPanel = false }, modifier = Modifier.size(36.dp)) {
                                     Icon(Icons.Default.Close, contentDescription = "Close gifts", tint = Color.White)
                                 }
