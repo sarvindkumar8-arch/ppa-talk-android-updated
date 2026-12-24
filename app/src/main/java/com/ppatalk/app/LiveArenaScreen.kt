@@ -110,6 +110,8 @@ fun LiveArenaScreen(
     var walletHistoryLoading by remember { mutableStateOf(false) }
     var walletHistoryMessage by remember { mutableStateOf("") }
     var walletHistoryFilter by remember { mutableStateOf("All") }
+    var starterCoinOfferAvailable by remember { mutableStateOf(true) }
+    var starterCoinOfferLoading by remember { mutableStateOf(false) }
     var battleOpponentUid by remember { mutableStateOf("") }
     var battleOpponentLiveId by remember { mutableStateOf("") }
     var battleTopic by remember { mutableStateOf("") }
@@ -233,6 +235,22 @@ fun LiveArenaScreen(
                 walletLoading = false
                 walletMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
             }
+    }
+
+    LaunchedEffect(section, registered) {
+        if (section == "Wallet" && registered == true && !starterCoinOfferLoading) {
+            starterCoinOfferLoading = true
+            functions.getHttpsCallable("getLiveArenaCoinOfferStatus").call()
+                .addOnSuccessListener { result ->
+                    val data = result.data as? Map<*, *>
+                    starterCoinOfferAvailable = data?.get("starterOfferAvailable") as? Boolean ?: false
+                    starterCoinOfferLoading = false
+                }
+                .addOnFailureListener { error ->
+                    starterCoinOfferLoading = false
+                    walletMessage = error.localizedMessage ?: "Coin offers could not be loaded."
+                }
+        }
     }
 
     fun refreshWalletHistory() {
@@ -1384,8 +1402,9 @@ fun LiveArenaScreen(
                             if (walletMessage.isNotBlank()) Text(walletMessage, color = MaterialTheme.colorScheme.error)
                             Text("Buy Coins", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("Choose a package. Razorpay Test Mode checkout will open; Coins are credited only after server-side payment verification.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (starterCoinOfferLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                             val coinPackages = listOf(49 to 49, 99 to 100, 479 to 500, 949 to 1000, 4599 to 5000)
-                            coinPackages.forEach { (rupees, coins) ->
+                            coinPackages.filter { (rupees, _) -> rupees != 49 || starterCoinOfferAvailable }.forEach { (rupees, coins) ->
                                 OutlinedButton(
                                     onClick = {
                                         if (busy) return@OutlinedButton
@@ -1407,9 +1426,11 @@ fun LiveArenaScreen(
                                                 walletMessage = liveArenaError(error, "Could not create Coin purchase order.")
                                             }
                                     },
-                                    enabled = !busy,
+                                    enabled = !busy && !(rupees == 49 && starterCoinOfferLoading),
                                     modifier = Modifier.fillMaxWidth()
-                                ) { Text("Buy $coins Coins  •  ₹$rupees") }
+                                ) {
+                                    Text(if (rupees == 49) "Buy $coins Coins  •  ₹$rupees  •  New Users Only" else "Buy $coins Coins  •  ₹$rupees")
+                                }
                             }
                             OutlinedButton(onClick = {
                                 refreshWallet()
