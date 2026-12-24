@@ -952,10 +952,7 @@ internal fun LiveArenaVideoRoom(
                             horizontalAlignment = Alignment.Start
                         ) {
                             Box(
-                                Modifier.background(
-                                    if (roomIsConnected) Color(0xFFD32F2F) else Color(0xFF8A6A20),
-                                    RoundedCornerShape(7.dp)
-                                ).padding(horizontal = 12.dp, vertical = 7.dp)
+                                Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     if (roomIsConnected) "● LIVE" else when (connectionState.name) {
@@ -976,22 +973,6 @@ internal fun LiveArenaVideoRoom(
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                            IconButton(onClick = {
-                                showControlPanel = true
-                                liveGiftBalanceLoading = true
-                                functions.getHttpsCallable("getLiveArenaWallet").call()
-                                    .addOnSuccessListener { result ->
-                                        val data = result.data as? Map<*, *>
-                                        liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
-                                        liveGiftBalanceLoading = false
-                                    }
-                                    .addOnFailureListener { error ->
-                                        liveGiftBalanceLoading = false
-                                        giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
-                                    }
-                            }) {
-                                Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
-                            }
                         TextButton(
                             onClick = onExit
                         ) {
