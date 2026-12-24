@@ -955,7 +955,7 @@ internal fun LiveArenaVideoRoom(
                                 Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    if (roomIsConnected) "● LIVE" else when (connectionState.name) {
+                                    if (roomIsConnected) "🔴 LIVE" else when (connectionState.name) {
                                         "CONNECTING" -> "CONNECTING…"
                                         "RECONNECTING" -> "RECONNECTING…"
                                         else -> "NOT LIVE"
@@ -971,6 +971,14 @@ internal fun LiveArenaVideoRoom(
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelMedium
                             )
+                            if (isHost) {
+                                Text(
+                                    "💎 $creatorCoinBalance",
+                                    color = Color(0xFFFFD27A),
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                         Spacer(Modifier.weight(1f))
                         TextButton(
@@ -990,39 +998,6 @@ internal fun LiveArenaVideoRoom(
                         ) {
                             Text("⛶", color = Color.White, fontSize = 27.sp,
                                 fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    // Creator status stays visible even when the video is in immersive mode.
-                    if (isHost && (!immersiveVideo || immersiveControlsVisible)) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .statusBarsPadding()
-                                .padding(top = 10.dp, end = 12.dp)
-                                .zIndex(30f)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).background(
-                                    if (roomIsConnected) Color(0xFFFF5252) else Color(0xFFFFC46B),
-                                    RoundedCornerShape(50)
-                                ))
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    if (roomIsConnected) "LIVE REEL" else "CONNECTING",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                            Text(
-                                "🪙 $creatorCoinBalance coins",
-                                color = Color(0xFFFFD27A),
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium
-                            )
                         }
                     }
                     if (!immersiveVideo || immersiveControlsVisible) Row(
