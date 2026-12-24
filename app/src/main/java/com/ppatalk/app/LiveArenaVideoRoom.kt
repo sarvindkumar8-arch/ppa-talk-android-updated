@@ -70,6 +70,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
@@ -1061,6 +1062,18 @@ internal fun LiveArenaVideoRoom(
                     ) {
                         if (isHost) {
                             OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),
                                 value = chatText,
                                 onValueChange = { chatText = it.take(500) },
                                 modifier = Modifier.weight(1f),
@@ -1102,6 +1115,18 @@ internal fun LiveArenaVideoRoom(
                             }
                         } else {
                             OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),
                                 value = chatText,
                                 onValueChange = { chatText = it.take(500) },
                                 modifier = Modifier.weight(1f),
@@ -1421,7 +1446,19 @@ internal fun LiveArenaVideoRoom(
                                 Text(liveGuestsMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                             }
                             Text("Invite a Live guest", color = Color.White, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(value = guestLiveIdInput, onValueChange = { guestLiveIdInput = it.trim().uppercase().take(11) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = guestLiveIdInput, onValueChange = { guestLiveIdInput = it.trim().uppercase().take(11) },
                                 label = { Text("Creator PPA Live ID") }, placeholder = { Text("PPA1234ABCD") },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true)
                             Button(enabled = !guestInviteBusy && guestLiveIdInput.matches(Regex("^PPA[0-9A-F]{8}$")),
@@ -1448,6 +1485,18 @@ internal fun LiveArenaVideoRoom(
                     if (activeLivePanel == "more" || activeLivePanel == "settings") {
                             Text("Live room name", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),
                                 value = roomTitleEdit,
                                 onValueChange = { roomTitleEdit = it.take(100) },
                                 label = { Text("Live name") },
@@ -1470,6 +1519,18 @@ internal fun LiveArenaVideoRoom(
                             }
                             if (roomVisibility == "private") {
                                 OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),
                                     value = roomEntryFee,
                                     onValueChange = { roomEntryFee = it.filter(Char::isDigit).take(6) },
                                     label = { Text("Coins") },
@@ -1507,15 +1568,75 @@ internal fun LiveArenaVideoRoom(
                     }
                     if (activeLivePanel == "more" || activeLivePanel == "polls") {
                             Text("Live Audience Poll", color = Color.White, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(value = pollQuestion, onValueChange = { pollQuestion = it.take(180) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = pollQuestion, onValueChange = { pollQuestion = it.take(180) },
                                 label = { Text("Poll question") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(value = pollOptionA, onValueChange = { pollOptionA = it.take(60) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = pollOptionA, onValueChange = { pollOptionA = it.take(60) },
                                 label = { Text("Option 1") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(value = pollOptionB, onValueChange = { pollOptionB = it.take(60) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = pollOptionB, onValueChange = { pollOptionB = it.take(60) },
                                 label = { Text("Option 2") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(value = pollOptionC, onValueChange = { pollOptionC = it.take(60) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = pollOptionC, onValueChange = { pollOptionC = it.take(60) },
                                 label = { Text("Option 3 (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(value = pollOptionD, onValueChange = { pollOptionD = it.take(60) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = pollOptionD, onValueChange = { pollOptionD = it.take(60) },
                                 label = { Text("Option 4 (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             val draftPollOptions = listOf(pollOptionA, pollOptionB, pollOptionC, pollOptionD)
                                 .map { it.trim() }.filter { it.isNotBlank() }
@@ -1545,11 +1666,47 @@ internal fun LiveArenaVideoRoom(
                     }
                     if (activeLivePanel == "more" || activeLivePanel == "tasks") {
                             Text("Live Task / Challenge", color = Color.White, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(value = taskTitle, onValueChange = { taskTitle = it.take(80) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = taskTitle, onValueChange = { taskTitle = it.take(80) },
                                 label = { Text("Task title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(value = taskDescription, onValueChange = { taskDescription = it.take(240) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = taskDescription, onValueChange = { taskDescription = it.take(240) },
                                 label = { Text("Description / target") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(value = taskTarget, onValueChange = { taskTarget = it.filter(Char::isDigit).take(7) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = taskTarget, onValueChange = { taskTarget = it.filter(Char::isDigit).take(7) },
                                 label = { Text("Gift coin target") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             Button(enabled = !taskBusy && taskTitle.isNotBlank() && taskDescription.isNotBlank() &&
                                 (taskTarget.toIntOrNull() ?: 0) in 1..1000000, onClick = {
@@ -1839,6 +1996,18 @@ internal fun LiveArenaVideoRoom(
                                     )
                                 }
                                 OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),
                                     value = giftQuantityCustomText,
                                     onValueChange = { value ->
                                         val digits = value.filter { it.isDigit() }.take(4)
@@ -1999,7 +2168,19 @@ internal fun LiveArenaVideoRoom(
                         }
                         if (chatError.isNotBlank()) Text(chatError, color = Color(0xFFFF8A80))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(value = chatText, onValueChange = { chatText = it.take(500) },
+                            OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = chatText, onValueChange = { chatText = it.take(500) },
                                 modifier = Modifier.weight(1f), placeholder = { Text("Say something…", color = Color.LightGray) },
                                 enabled = !chatBusy, singleLine = true)
                             IconButton(enabled = !chatBusy && chatText.isNotBlank(), onClick = {
@@ -2082,7 +2263,19 @@ internal fun LiveArenaVideoRoom(
                                 listOf("Spam", "Harassment or bullying", "Hate speech", "Inappropriate content", "Threats or violence", "Other").forEach { reason ->
                                     androidx.compose.material3.FilterChip(selected = reportReason == reason, onClick = { reportReason = reason }, label = { Text(reason) })
                                 }
-                                OutlinedTextField(value = reportDetails, onValueChange = { reportDetails = it.take(500) },
+                                OutlinedTextField(
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.LightGray,
+                                    cursorColor = Color(0xFF64A5FF),
+                                    focusedContainerColor = Color(0xFF202020),
+                                    unfocusedContainerColor = Color(0xFF202020),
+                                    focusedLabelColor = Color(0xFF90B8FF),
+                                    unfocusedLabelColor = Color(0xFFCCCCCC),
+                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
+                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
+                                ),value = reportDetails, onValueChange = { reportDetails = it.take(500) },
                                     label = { Text("Additional details (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
                                 if (reportFeedback.isNotBlank()) Text(reportFeedback, color = Color(0xFFB3261E))
                             }
