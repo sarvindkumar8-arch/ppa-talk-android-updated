@@ -1340,7 +1340,7 @@ fun LiveArenaScreen(
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Divider()
                                 Text("Withdrawals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Minimum withdrawal: ₹1,000")
+                                Text("Minimum withdrawal: 1,000 Diamonds")
                                 Text("Creator share: 70%  •  PPA CONNECT: 30%")
                                 Text("No additional withdrawal fee.")
                                 Text("Withdrawal requests require completed payment-provider, business and KYC onboarding, followed by Admin Approval.",
