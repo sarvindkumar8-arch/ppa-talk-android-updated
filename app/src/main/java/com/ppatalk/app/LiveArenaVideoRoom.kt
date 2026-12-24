@@ -291,6 +291,8 @@ internal fun LiveArenaVideoRoom(
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     val liveOverlayChatState = rememberLazyListState()
+    var creatorCoinBalance by remember(roomId) { mutableIntStateOf(0) }
+    var creatorCoinBalanceLoading by remember(roomId) { mutableStateOf(false) }
     LaunchedEffect(roomId, isHost, isAppForeground) {
         if (isHost && isAppForeground) {
             while (true) {
@@ -315,8 +317,6 @@ internal fun LiveArenaVideoRoom(
     var giftBusy by remember { mutableStateOf(false) }
     var liveGiftBalance by remember(roomId) { mutableIntStateOf(0) }
     var liveGiftBalanceLoading by remember(roomId) { mutableStateOf(false) }
-    var creatorCoinBalance by remember(roomId) { mutableIntStateOf(0) }
-    var creatorCoinBalanceLoading by remember(roomId) { mutableStateOf(false) }
     var giftQuantity by remember { mutableStateOf(1) }
     var giftQuantityCustomText by remember { mutableStateOf("") }
     var giftQuantityCustomMode by remember { mutableStateOf(false) }
