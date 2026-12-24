@@ -8196,6 +8196,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 isError = true
                 loading = false
             } else if (snapshot != null) {
+                // Legacy accounts may still have their display-photo URLs in users/{uid}.
+                // Use these only as a fallback; publicProfiles remains the canonical source.
+                snapshot.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { if (photoUrl.isBlank()) photoUrl = it }
+                snapshot.getString("coverPhotoUrl")?.takeIf { it.isNotBlank() }?.let { if (coverPhotoUrl.isBlank()) coverPhotoUrl = it }
                 dateOfBirth = snapshot.getString("dateOfBirth") ?: ""
                 gender = snapshot.getString("gender") ?: ""
                 phoneNumber = snapshot.getString("phoneNumber") ?: ""
@@ -8220,8 +8224,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 username = snapshot.getString("username") ?: ""
                 profileVisibility = snapshot.getString("profileVisibility") ?: "public"
                 bio = snapshot.getString("bio") ?: ""
-                photoUrl = snapshot.getString("photoUrl") ?: ""
-                coverPhotoUrl = snapshot.getString("coverPhotoUrl") ?: ""
+                // Do not clear a valid legacy fallback while the public profile document
+                // is missing these fields; accept non-empty canonical URLs immediately.
+                snapshot.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { photoUrl = it }
+                snapshot.getString("coverPhotoUrl")?.takeIf { it.isNotBlank() }?.let { coverPhotoUrl = it }
                 currentCity = snapshot.getString("currentCity") ?: currentCity
                 work = snapshot.getString("work") ?: work
                 education = snapshot.getString("education") ?: education
