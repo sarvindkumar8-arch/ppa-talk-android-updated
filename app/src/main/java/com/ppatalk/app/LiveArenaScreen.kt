@@ -378,15 +378,15 @@ fun LiveArenaScreen(
         }
     }
     LaunchedEffect(section, registered, isAppForeground) {
-        if (section == "Discover" && registered == true) {
+        if (section in listOf("Discover", "Profile") && registered == true) {
             if (isAppForeground) {
-                refreshRooms()
+                if (section == "Discover") refreshRooms()
                 refreshGuestInvitations()
             }
             while (true) {
                 delay(15_000)
                 if (isAppForeground) {
-                    refreshRooms()
+                    if (section == "Discover") refreshRooms()
                     refreshGuestInvitations()
                 }
             }
@@ -462,8 +462,10 @@ fun LiveArenaScreen(
                 IconButton(onClick = { refreshRooms() }, enabled = !roomsLoading) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh live streams")
                 }
-                Icon(Icons.Default.AccountCircle, contentDescription = "Live Arena profile",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                IconButton(onClick = { section = "Profile"; refreshGuestInvitations() }) {
+                    Icon(Icons.Default.AccountCircle, contentDescription = "Live Arena profile",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                }
             }
         }
         if (registered == true) {
@@ -596,6 +598,14 @@ fun LiveArenaScreen(
                     }
                 }
             }
+            when (section) {
+                "Profile" -> {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Live Arena Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { section = "Discover" }) { Text("Back") }
+                        }
+                    }
             if (ownLiveId.isNotBlank()) item {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -612,33 +622,7 @@ fun LiveArenaScreen(
                     }
                 }
             }
-            when (section) {
-                "Admin Reports" -> item { LiveArenaAdminReportsScreen() }
-                "Discover" -> {
-                    val visibleRooms = rooms.filter { room ->
-                        val query = discoverSearch.trim()
-                        val roomBattleId = room["battleId"] as? String ?: ""
-                        val roomBattleMode = room["battleMode"] as? String ?: "battle"
-                        val roomType = if (roomBattleId.isNotBlank()) {
-                            if (roomBattleMode == "debate") "Debate" else "Battle"
-                        } else "Live"
-                        val searchable = ((room["hostName"] as? String).orEmpty() + " " +
-                            (room["title"] as? String).orEmpty() + " " + roomType)
-                        val matchesQuery = query.isBlank() || searchable.contains(query, ignoreCase = true)
-                        val roomVisibility = room["visibility"] as? String ?: if (room["locked"] == true) "private" else "public"
-                        val matchesFilter = when (discoverFilter) {
-                            "Public" -> roomVisibility == "public"
-                            "Private" -> roomVisibility == "private"
-                            "Battle" -> roomBattleId.isNotBlank() && roomBattleMode != "debate"
-                            "Debate" -> roomBattleId.isNotBlank() && roomBattleMode == "debate"
-                            else -> true
-                        }
-                        matchesQuery && matchesFilter
-                    }.let { filtered ->
-                        if (discoverFilter == "Popular") filtered.sortedByDescending {
-                            (it["viewerCount"] as? Number)?.toInt() ?: 0
-                        } else filtered
-                    }
+
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -699,6 +683,34 @@ fun LiveArenaScreen(
                                 if (guestInvitationMessage.isNotBlank()) Text(guestInvitationMessage, color = MaterialTheme.colorScheme.error)
                             }
                         }
+                    }
+
+                }
+                "Admin Reports" -> item { LiveArenaAdminReportsScreen() }
+                "Discover" -> {
+                    val visibleRooms = rooms.filter { room ->
+                        val query = discoverSearch.trim()
+                        val roomBattleId = room["battleId"] as? String ?: ""
+                        val roomBattleMode = room["battleMode"] as? String ?: "battle"
+                        val roomType = if (roomBattleId.isNotBlank()) {
+                            if (roomBattleMode == "debate") "Debate" else "Battle"
+                        } else "Live"
+                        val searchable = ((room["hostName"] as? String).orEmpty() + " " +
+                            (room["title"] as? String).orEmpty() + " " + roomType)
+                        val matchesQuery = query.isBlank() || searchable.contains(query, ignoreCase = true)
+                        val roomVisibility = room["visibility"] as? String ?: if (room["locked"] == true) "private" else "public"
+                        val matchesFilter = when (discoverFilter) {
+                            "Public" -> roomVisibility == "public"
+                            "Private" -> roomVisibility == "private"
+                            "Battle" -> roomBattleId.isNotBlank() && roomBattleMode != "debate"
+                            "Debate" -> roomBattleId.isNotBlank() && roomBattleMode == "debate"
+                            else -> true
+                        }
+                        matchesQuery && matchesFilter
+                    }.let { filtered ->
+                        if (discoverFilter == "Popular") filtered.sortedByDescending {
+                            (it["viewerCount"] as? Number)?.toInt() ?: 0
+                        } else filtered
                     }
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
