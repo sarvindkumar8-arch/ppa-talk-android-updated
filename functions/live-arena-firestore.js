@@ -855,6 +855,25 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { roomId, viewerCount: count, status: "live" };
   });
 
+  const getLiveArenaRoomStatus = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
+    const uid = requireUid(request);
+    await consumeRateLimit("live-arena-room-status", uid, 1200, 60 * 60 * 1000);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const snap = await roomRef(roomId).get();
+    if (!snap.exists) fail("not-found", "Live room not found.");
+    const room = snap.data();
+    const isHost = room.hostUid === uid;
+    if (!isHost) {
+      const access = await db.collection("liveArenaRoomAccess").doc(requestId(uid, roomId)).get();
+      const guest = await roomRef(roomId).collection("guests").doc(uid).get();
+      if (!access.exists && !guest.exists) fail("permission-denied", "You did not join this Live room.");
+    }
+    const endedAt = room.endedAt && typeof room.endedAt.toMillis === "function" ? room.endedAt.toMillis() : null;
+    return { roomId, status: String(room.status || "unknown"), endedAt, title: String(room.title || "Live") };
+  });
+
   const listLiveArenaRooms = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await consumeRateLimit("live-arena-room-discovery", uid, 600, 60 * 60 * 1000);
