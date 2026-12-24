@@ -41,7 +41,8 @@ private val LiveOrange = Color(0xFFF27A21)
 fun LiveArenaScreen(
     uid: String,
     modifier: Modifier = Modifier,
-    onLiveRoomActive: (Boolean) -> Unit = {}
+    onLiveRoomActive: (Boolean) -> Unit = {},
+    onFullscreenChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -427,6 +428,7 @@ fun LiveArenaScreen(
             battleHostAUid = activeBattleHostAUid,
             battleHostBUid = activeBattleHostBUid,
             onBattleEnded = { clearLiveRoom() },
+            onFullscreenChanged = onFullscreenChanged,
             onGiftSent = {
                 refreshWallet()
                 refreshWalletHistory()
