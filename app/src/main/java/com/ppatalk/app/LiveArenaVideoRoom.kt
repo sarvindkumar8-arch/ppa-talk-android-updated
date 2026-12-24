@@ -856,9 +856,9 @@ internal fun LiveArenaVideoRoom(
                 val connectionState by rememberConnectionState(room)
                 val roomIsConnected = connectionState.name == "CONNECTED"
                 val scope = rememberCoroutineScope()
-                Box(Modifier.fillMaxSize().background(Color.Black)
+                Box(Modifier.fillMaxSize().background(Color.Transparent)
                     .clickable { if (immersiveVideo) immersiveControlsVisible = !immersiveControlsVisible }) {
-                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    Box(Modifier.fillMaxSize().background(Color.Transparent)) {
                         if (tracks.isEmpty()) {
                             Column(
                                 Modifier.fillMaxSize().padding(20.dp),
@@ -875,7 +875,7 @@ internal fun LiveArenaVideoRoom(
                                 )
                             }
                         } else {
-                            Column(Modifier.fillMaxSize().background(Color.Black)) {
+                            Column(Modifier.fillMaxSize().background(Color.Transparent)) {
                                 tracks.forEach { track ->
                                     VideoTrackView(
                                         trackReference = track,
@@ -944,33 +944,37 @@ internal fun LiveArenaVideoRoom(
                             .padding(top = 42.dp)
                             .zIndex(20f)
                             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
-                            .heightIn(min = 52.dp),
+                            .heightIn(min = 58.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            Modifier.background(
-                                if (roomIsConnected) Color(0xFFD32F2F) else Color(0xFF8A6A20),
-                                RoundedCornerShape(7.dp)
-                            ).padding(horizontal = 12.dp, vertical = 7.dp)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalAlignment = Alignment.Start
                         ) {
+                            Box(
+                                Modifier.background(
+                                    if (roomIsConnected) Color(0xFFD32F2F) else Color(0xFF8A6A20),
+                                    RoundedCornerShape(7.dp)
+                                ).padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    if (roomIsConnected) "● LIVE" else when (connectionState.name) {
+                                        "CONNECTING" -> "CONNECTING…"
+                                        "RECONNECTING" -> "RECONNECTING…"
+                                        else -> "NOT LIVE"
+                                    },
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                             Text(
-                                if (roomIsConnected) "● LIVE" else when (connectionState.name) {
-                                    "CONNECTING" -> "CONNECTING…"
-                                    "RECONNECTING" -> "RECONNECTING…"
-                                    else -> "NOT LIVE"
-                                },
+                                "👥 $viewerCount viewers",
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelLarge
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            "👥 $viewerCount viewers",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
                         Spacer(Modifier.weight(1f))
                             IconButton(onClick = {
                                 showControlPanel = true
