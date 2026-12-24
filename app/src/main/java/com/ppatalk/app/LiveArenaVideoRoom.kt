@@ -1198,7 +1198,7 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    if (!immersiveVideo && showControlPanel && !isHost) {
+                    if ((!immersiveVideo || immersiveControlsVisible) && showControlPanel && !isHost) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                                 .heightIn(max = 390.dp)
@@ -1295,7 +1295,7 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    if (!immersiveVideo && showControlPanel && isHost) {
+                    if ((!immersiveVideo || immersiveControlsVisible) && showControlPanel && isHost) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 270.dp)
                                 .padding(bottom = 54.dp)
