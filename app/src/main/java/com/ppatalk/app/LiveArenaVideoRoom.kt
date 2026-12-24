@@ -2141,5 +2141,3 @@ internal fun LiveArenaVideoRoom(
         }
     }
 }
-}
-}
