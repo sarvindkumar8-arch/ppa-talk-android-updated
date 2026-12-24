@@ -755,7 +755,11 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const roomId = request.data && request.data.roomId;
     const visibility = request.data && request.data.visibility;
     const entryCoins = request.data && request.data.entryCoins;
+    const title = typeof (request.data && request.data.title) === "string"
+      ? request.data.title.trim().replace(/\\s+/g, " ").slice(0, 100) : "";
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    if (!title) fail("invalid-argument", "Live room name is required.");
+    if (title.length < 3) fail("invalid-argument", "Live room name must be at least 3 characters.");
     if (!["public", "private"].includes(visibility)) fail("invalid-argument", "Choose public or private Live.");
     if (!Number.isSafeInteger(entryCoins) || entryCoins < 0 || entryCoins > 100000) fail("invalid-argument", "Entry fee must be 0 to 100000 coins.");
     if (visibility === "public" && entryCoins !== 0) fail("invalid-argument", "Public Live rooms must be free.");
@@ -764,7 +768,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const roomSnapshot = await ref.get();
     if (!roomSnapshot.exists || roomSnapshot.get("status") !== "live") fail("not-found", "Live room is no longer active.");
     if (roomSnapshot.get("hostUid") !== uid) fail("permission-denied", "Only the creator can change Live settings.");
-    await ref.update({ visibility, entryCoins, settingsUpdatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    await ref.update({ title, visibility, entryCoins, settingsUpdatedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     let revokedFreeSessions = 0;
     if (visibility === "private" && roomSnapshot.get("visibility") !== "private") {
       const access = await db.collection("liveArenaRoomAccess").where("roomId", "==", roomId).get();
@@ -822,7 +826,8 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (snap.get("hostUid") !== uid) fail("permission-denied", "Only the creator can view Live settings.");
     const visibility = snap.get("visibility") === "private" ? "private" : "public";
     const entryCoins = Number.isSafeInteger(snap.get("entryCoins")) ? snap.get("entryCoins") : 0;
-    return { roomId, visibility, entryCoins };
+    const title = typeof snap.get("title") === "string" ? snap.get("title") : "";
+    return { roomId, title, visibility, entryCoins };
   });
 
   const getLiveArenaRoomAudience = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 20 }, async (request) => {
