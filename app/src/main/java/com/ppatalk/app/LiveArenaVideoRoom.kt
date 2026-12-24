@@ -1353,8 +1353,9 @@ internal fun LiveArenaVideoRoom(
                     }
                     if ((!immersiveVideo || immersiveControlsVisible) && showControlPanel && isHost) {
                         Column(
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 270.dp)
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 560.dp)
                                 .padding(bottom = 54.dp)
+                                .imePadding()
                                 .verticalScroll(rememberScrollState())
                                 .background(Color(0xFF181818)).padding(8.dp)
                         ) {
@@ -1369,7 +1370,7 @@ internal fun LiveArenaVideoRoom(
                                     }, color = Color.White, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
-                                IconButton(onClick = { showControlPanel = false }) {
+                                IconButton(onClick = { showControlPanel = false; activeLivePanel = "more" }) {
                                     Icon(Icons.Default.Close, contentDescription = "Close controls", tint = Color.White)
                                 }
                             }
@@ -1378,7 +1379,7 @@ internal fun LiveArenaVideoRoom(
                             Modifier.fillMaxWidth().background(Color(0xFF202020)).padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                    if (activeLivePanel == "more" || activeLivePanel == "guests") {
+                    if (activeLivePanel == "guests") {
                             Text("Live guests", color = Color.White, fontWeight = FontWeight.Bold)
                             if (liveGuests.isEmpty()) {
                                 Text("No active guest invitations or guests yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -1458,7 +1459,7 @@ internal fun LiveArenaVideoRoom(
                             }
                             if (guestInviteMessage.isNotBlank()) Text(guestInviteMessage, color = Color(0xFFFFC46B))
                     }
-                    if (activeLivePanel == "more" || activeLivePanel == "settings") {
+                    if (activeLivePanel == "settings") {
                             Text("Live room name", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -1542,7 +1543,7 @@ internal fun LiveArenaVideoRoom(
                         Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     }
-                    if (activeLivePanel == "more" || activeLivePanel == "polls") {
+                    if (activeLivePanel == "polls") {
                             Text("Live Audience Poll", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -1640,7 +1641,7 @@ internal fun LiveArenaVideoRoom(
                             }
                             if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (activeLivePanel == "more" || activeLivePanel == "tasks") {
+                    if (activeLivePanel == "tasks") {
                             Text("Live Task / Challenge", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(
                                 colors = OutlinedTextFieldDefaults.colors(
