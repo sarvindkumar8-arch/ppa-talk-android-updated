@@ -944,21 +944,6 @@ internal fun LiveArenaVideoRoom(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(Modifier.weight(1f))
-                        if (isHost) {
-                            Column(
-                                modifier = Modifier
-                                    .background(Color(0xE6222A35), RoundedCornerShape(9.dp))
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text("LIVE REEL", color = Color(0xFFFF6B6B),
-                                    fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelSmall)
-                                Text("🪙 $creatorCoinBalance", color = Color(0xFFFFD27A),
-                                    fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                            }
-                            Spacer(Modifier.width(6.dp))
-                        }
                         TextButton(
                             onClick = onExit,
                             modifier = Modifier.background(Color(0xFF292929), RoundedCornerShape(9.dp))
@@ -977,6 +962,40 @@ internal fun LiveArenaVideoRoom(
                         ) {
                             Text("⛶", color = Color.White, fontSize = 27.sp,
                                 fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    // Creator status stays visible even when the video is in immersive mode.
+                    if (isHost) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .statusBarsPadding()
+                                .padding(top = 10.dp, end = 12.dp)
+                                .zIndex(30f)
+                                .background(Color(0xE6222A35), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(7.dp).background(
+                                    if (roomIsConnected) Color(0xFFFF5252) else Color(0xFFFFC46B),
+                                    RoundedCornerShape(50)
+                                ))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    if (roomIsConnected) "LIVE REEL" else "CONNECTING",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            Text(
+                                "🪙 $creatorCoinBalance coins",
+                                color = Color(0xFFFFD27A),
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                     }
                     if (!immersiveVideo) Row(
