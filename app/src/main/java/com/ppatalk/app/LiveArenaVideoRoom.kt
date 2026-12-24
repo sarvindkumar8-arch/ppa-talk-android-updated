@@ -1017,47 +1017,46 @@ internal fun LiveArenaVideoRoom(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isHost && canPublish) {
-                            IconButton(onClick = {
-                                val cameraTrack = room.localParticipant
-                                    .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
-                                if (cameraTrack != null) {
-                                    runCatching { cameraTrack.switchCamera() }
-                                        .onFailure { liveConnectionError = it.localizedMessage ?: "Could not switch camera." }
-                                } else liveConnectionError = "Camera is not ready yet."
-                            }) {
-                                Icon(Icons.Default.FlipCameraAndroid, contentDescription = "Switch camera", tint = Color.White)
-                            }
-                            IconButton(onClick = {
-                                scope.launch {
-                                    val changed = room.localParticipant.setMicrophoneEnabled(isMicMuted)
-                                    if (changed) isMicMuted = !isMicMuted
-                                    else liveConnectionError = "Could not change microphone state."
-                                }
-                            }) {
-                                Icon(if (isMicMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                                    contentDescription = if (isMicMuted) "Unmute microphone" else "Mute microphone",
-                                    tint = if (isMicMuted) Color(0xFFFF8A80) else Color.White)
-                            }
-                            IconButton(onClick = {
-                                scope.launch {
-                                    val changed = room.localParticipant.setCameraEnabled(isCameraHidden)
-                                    if (changed) isCameraHidden = !isCameraHidden
-                                    else liveConnectionError = "Could not change camera state."
-                                }
-                            }) {
-                                Icon(if (isCameraHidden) Icons.Default.VideocamOff else Icons.Default.Videocam,
-                                    contentDescription = if (isCameraHidden) "Turn camera on" else "Turn camera off",
-                                    tint = if (isCameraHidden) Color(0xFFFF8A80) else Color.White)
-                            }
-                        }
                         if (isHost) {
-                            IconButton(onClick = {
-                                chatVisible = !chatVisible
-                                showControlPanel = true
-                            }) {
-                                Icon(Icons.Default.Chat, contentDescription = "Live chat",
-                                    tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
+                            OutlinedTextField(
+                                value = chatText,
+                                onValueChange = { chatText = it.take(500) },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("Message…", color = Color(0xFFBDBDBD)) },
+                                enabled = !chatBusy,
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
+                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    disabledTextColor = Color.White.copy(alpha = 0.6f),
+                                    cursorColor = Color.White,
+                                    focusedBorderColor = Color(0xFF4D8DFF),
+                                    unfocusedBorderColor = Color(0xFF777777)
+                                )
+                            )
+                            IconButton(
+                                enabled = !chatBusy && chatText.isNotBlank(),
+                                onClick = {
+                                    val outgoing = chatText.trim()
+                                    if (outgoing.isNotEmpty()) {
+                                        chatBusy = true
+                                        functions.getHttpsCallable("sendLiveArenaChatMessage")
+                                            .call(hashMapOf("roomId" to roomId, "text" to outgoing))
+                                            .addOnSuccessListener {
+                                                chatText = ""
+                                                chatError = ""
+                                                chatBusy = false
+                                                chatVisible = true
+                                            }
+                                            .addOnFailureListener { error ->
+                                                chatError = error.localizedMessage ?: "Message was not sent."
+                                                chatBusy = false
+                                            }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
                             }
                         } else {
                             OutlinedTextField(
@@ -1126,6 +1125,40 @@ internal fun LiveArenaVideoRoom(
                                 }
                                 IconButton(onClick = { showControlPanel = true }) {
                                     Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
+                                }
+                                if (canPublish) {
+                                    IconButton(onClick = {
+                                        val cameraTrack = room.localParticipant
+                                            .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                                        if (cameraTrack != null) {
+                                            runCatching { cameraTrack.switchCamera() }
+                                                .onFailure { liveConnectionError = it.localizedMessage ?: "Could not switch camera." }
+                                        } else liveConnectionError = "Camera is not ready yet."
+                                    }) {
+                                        Icon(Icons.Default.FlipCameraAndroid, contentDescription = "Switch camera", tint = Color.White)
+                                    }
+                                    IconButton(onClick = {
+                                        scope.launch {
+                                            val changed = room.localParticipant.setMicrophoneEnabled(isMicMuted)
+                                            if (changed) isMicMuted = !isMicMuted
+                                            else liveConnectionError = "Could not change microphone state."
+                                        }
+                                    }) {
+                                        Icon(if (isMicMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                            contentDescription = if (isMicMuted) "Unmute microphone" else "Mute microphone",
+                                            tint = if (isMicMuted) Color(0xFFFF8A80) else Color.White)
+                                    }
+                                    IconButton(onClick = {
+                                        scope.launch {
+                                            val changed = room.localParticipant.setCameraEnabled(isCameraHidden)
+                                            if (changed) isCameraHidden = !isCameraHidden
+                                            else liveConnectionError = "Could not change camera state."
+                                        }
+                                    }) {
+                                        Icon(if (isCameraHidden) Icons.Default.VideocamOff else Icons.Default.Videocam,
+                                            contentDescription = if (isCameraHidden) "Turn camera on" else "Turn camera off",
+                                            tint = if (isCameraHidden) Color(0xFFFF8A80) else Color.White)
+                                    }
                                 }
                             } else {
                                 Button(
