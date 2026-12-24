@@ -192,13 +192,38 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const uid = requireUid(request);
     await consumeRateLimit("live-arena-gift-catalog", uid, 60, 60 * 60 * 1000);
     await requireLiveUser(uid);
-    const snap = await db.collection("liveArenaGifts").where("active", "==", true).limit(100).get();
+
+    const giftsRef = db.collection("liveArenaGifts");
+    const existing = await giftsRef.limit(1).get();
+    if (existing.empty) {
+      const defaults = [
+        { id: "rose", name: "Rose", coinPrice: 1 },
+        { id: "lolly", name: "Lolly", coinPrice: 3 },
+        { id: "choco", name: "Choco", coinPrice: 5 },
+        { id: "heart", name: "Heart", coinPrice: 10 },
+        { id: "star", name: "Star", coinPrice: 15 },
+        { id: "cake", name: "Cake", coinPrice: 29 },
+        { id: "teddy", name: "Teddy", coinPrice: 49 },
+        { id: "crown", name: "Crown", coinPrice: 99 },
+        { id: "champion", name: "Champion", coinPrice: 499 },
+        { id: "diamond", name: "Diamond", coinPrice: 999 }
+      ];
+      const batch = db.batch();
+      defaults.forEach((gift) => {
+        const { id, ...data } = gift;
+        batch.set(giftsRef.doc(id), { ...data, active: true, createdAt: FieldValue.serverTimestamp() });
+      });
+      await batch.commit();
+    }
+
+    const snap = await giftsRef.where("active", "==", true).limit(100).get();
     return { gifts: snap.docs.map((doc) => {
       const d = doc.data();
       return { giftId: doc.id, name: String(d.name || "Gift").slice(0, 60),
         coinPrice: Number.isSafeInteger(d.coinPrice) ? d.coinPrice : 0,
         iconUrl: typeof d.iconUrl === "string" ? d.iconUrl : null };
-    }).filter((gift) => gift.coinPrice > 0) };
+    }).filter((gift) => gift.coinPrice > 0)
+      .sort((a, b) => a.coinPrice - b.coinPrice) };
   });
 
   const createLiveArenaBattle = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
