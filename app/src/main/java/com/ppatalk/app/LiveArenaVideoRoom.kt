@@ -661,7 +661,14 @@ internal fun LiveArenaVideoRoom(
                         functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
-                                giftCatalog = (data?.get("gifts") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+                                giftCatalog = (data?.get("gifts") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.take(10) ?: emptyList()
+                                giftCatalog.firstOrNull()?.let { firstGift ->
+                                    if (selectedGiftId.isBlank()) {
+                                        selectedGiftId = firstGift["giftId"] as? String ?: ""
+                                        selectedGiftName = firstGift["name"] as? String ?: "Gift"
+                                        selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
+                                    }
+                                }
                             }
                             .addOnFailureListener { error ->
                                 giftMessage = error.localizedMessage ?: "Gift catalog unavailable."
@@ -1044,6 +1051,7 @@ internal fun LiveArenaVideoRoom(
                     if (!immersiveVideo && showControlPanel && !isHost) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .heightIn(max = 390.dp)
                                 .navigationBarsPadding()
                                 .background(Color(0xFF17142A), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1068,7 +1076,7 @@ internal fun LiveArenaVideoRoom(
                                 Text(giftMessage.ifBlank { "Gifts are loading. Please try again." },
                                     color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                             } else {
-                                giftCatalog.chunked(5).forEach { giftRow ->
+                                giftCatalog.take(10).chunked(5).forEach { giftRow ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         giftRow.forEach { gift ->
                                             val giftId = gift["giftId"] as? String ?: ""
@@ -1092,7 +1100,7 @@ internal fun LiveArenaVideoRoom(
                                             val affordable = liveGiftBalance >= price
                                             Card(
                                                 modifier = Modifier.weight(1f).height(76.dp)
-                                                    .clickable(enabled = !giftBusy && affordable && giftId.isNotBlank()) {
+                                                    .clickable(enabled = !giftBusy && giftId.isNotBlank()) {
                                                         selectedGiftId = giftId
                                                         selectedGiftName = giftName
                                                         selectedGiftPrice = price
