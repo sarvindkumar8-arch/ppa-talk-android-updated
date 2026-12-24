@@ -1310,11 +1310,11 @@ fun LiveArenaScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("Verification", modifier = Modifier.weight(1f))
                                     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                                        Text("Not submitted", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        Text("Not enabled yet", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
-                                Text("Your age and legal identity are verified only when you submit withdrawal KYC. Your Live display name does not need to match your legal KYC name.",
+                                Text("KYC submission is not enabled yet. When withdrawal KYC opens, age and legal identity will be checked at that stage only. Your Live display name does not need to match your legal KYC name.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Divider()
                                 Text("Withdrawals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
