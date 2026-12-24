@@ -1468,6 +1468,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var reelUploadProgress by remember { mutableIntStateOf(0) }
     var activeChatUid by remember { mutableStateOf<String?>(null) }
     var isLiveRoomActive by remember { mutableStateOf(false) }
+    var isLiveFullscreen by remember { mutableStateOf(false) }
     var activeChatName by remember { mutableStateOf("") }
     var pendingGroupNotificationId by remember { mutableStateOf<String?>(null) }
     var viewedProfileUid by remember { mutableStateOf(uid) }
@@ -1617,7 +1618,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
         },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (activeChatUid == null && selected !in setOf("Create", "CreatePhoto", "CreateVideo", "CreateReel")) {
+            if (!isLiveFullscreen && activeChatUid == null && selected !in setOf("Create", "CreatePhoto", "CreateVideo", "CreateReel")) {
                 Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                 if (selected != "Reels") TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -1757,8 +1758,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             }
             "Live" -> LiveArenaScreen(
                 uid = uid,
-                modifier = Modifier.padding(padding),
-                onLiveRoomActive = { isLiveRoomActive = it }
+                modifier = if (isLiveFullscreen) Modifier.fillMaxSize() else Modifier.padding(padding),
+                onLiveRoomActive = { isLiveRoomActive = it },
+                onFullscreenChanged = { isLiveFullscreen = it }
             )
             "Marketplace" -> MarketplaceScreen(
                 uid = uid,
