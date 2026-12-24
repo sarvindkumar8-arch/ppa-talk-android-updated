@@ -687,6 +687,7 @@ fun LiveArenaScreen(
                 "Admin Reports" -> item { LiveArenaAdminReportsScreen() }
                 "Discover" -> {
                     val visibleRooms = rooms.filter { room ->
+                        (room["hostUid"] as? String) != uid && run {
                         val query = discoverSearch.trim()
                         val roomBattleId = room["battleId"] as? String ?: ""
                         val roomBattleMode = room["battleMode"] as? String ?: "battle"
@@ -705,6 +706,7 @@ fun LiveArenaScreen(
                             else -> true
                         }
                         matchesQuery && matchesFilter
+                        }
                     }.let { filtered ->
                         if (discoverFilter == "Popular") filtered.sortedByDescending {
                             (it["viewerCount"] as? Number)?.toInt() ?: 0
@@ -805,8 +807,26 @@ fun LiveArenaScreen(
                     }
                 }
                 "Go Live" -> item {
-                    EmptyLiveCard(Icons.Default.Videocam, "Creator Go Live", "Create a public or private room and start your camera stream.")
-                    Button(onClick = { showRoomDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Set up Live Room") }
+                    val myActiveRoom = rooms.firstOrNull { (it["hostUid"] as? String) == uid }
+                    if (myActiveRoom != null) {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.FiberManualRecord, null, tint = Color.Red, modifier = Modifier.size(11.dp))
+                                    Text(" YOUR LIVE ROOM", color = Color.Red, fontWeight = FontWeight.Bold)
+                                }
+                                Text(myActiveRoom["title"] as? String ?: "My Live Room", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("Your room is currently live.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(onClick = {
+                                    val roomId = myActiveRoom["roomId"] as? String
+                                    if (!roomId.isNullOrBlank()) connectToLiveRoom(roomId, myActiveRoom["title"] as? String ?: "Live", true, uid)
+                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Please wait…" else "Open my Live room") }
+                            }
+                        }
+                    } else {
+                        EmptyLiveCard(Icons.Default.Videocam, "Go Live", "Your Live room is currently offline. Start a new Live whenever you are ready.")
+                        Button(onClick = { showRoomDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Go Live") }
+                    }
                 }
                 "Battle" -> item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
