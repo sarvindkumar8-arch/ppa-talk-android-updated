@@ -1621,6 +1621,15 @@ if (RAZORPAY_DEPLOY_ENABLED) {
   }
   
   const LIVE_ARENA_COIN_PACKAGES = Object.freeze({49:49, 99:100, 479:500, 949:1000, 4599:5000});
+  exports.getLiveArenaCoinOfferStatus = onCall({
+    region: REGION, enforceAppCheck: true, maxInstances: 10
+  }, async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in to view Coin offers.");
+    const offer = await db.collection("liveArenaCoinOfferStatus").doc(uid).get();
+    return { starterOfferAvailable: offer.get("starterOfferUsed") !== true };
+  });
+
   exports.createLiveArenaCoinOrder = onCall({
     region: REGION, enforceAppCheck: true, maxInstances: 10,
     secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET]
@@ -1631,6 +1640,12 @@ if (RAZORPAY_DEPLOY_ENABLED) {
     const amountRupees = Number(request.data?.amountRupees);
     const coins = LIVE_ARENA_COIN_PACKAGES[amountRupees];
     if (!coins) throw new HttpsError("invalid-argument", "Choose a valid Coin package.");
+    if (amountRupees === 49) {
+      const starterOffer = await db.collection("liveArenaCoinOfferStatus").doc(uid).get();
+      if (starterOffer.get("starterOfferUsed") === true) {
+        throw new HttpsError("failed-precondition", "The ₹49 New Users Only Starter Offer has already been used.");
+      }
+    }
     const credentials = requireRazorpayTestCredentials();
     const orderRef = db.collection("liveArenaCoinOrders").doc();
     const amountPaise = amountRupees * 100;
@@ -1695,6 +1710,14 @@ if (RAZORPAY_DEPLOY_ENABLED) {
         return { alreadyCredited: true, coins: Number(freshOrder.get("coins") || order.coins) };
       }
       const wallet = await tx.get(walletRef);
+      const starterOfferRef = db.collection("liveArenaCoinOfferStatus").doc(uid);
+      const starterOffer = order.amountRupees === 49 ? await tx.get(starterOfferRef) : null;
+      if (order.amountRupees === 49 && starterOffer?.get("starterOfferUsed") === true) {
+        tx.update(orderDoc.ref, { paymentStatus: "captured_refund_required",
+          providerPaymentId: payment.id, paidAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp() });
+        return { alreadyCredited: false, refundRequired: true, coins: 0 };
+      }
       const previous = Number(wallet.get("coinBalance") || 0);
       const next = previous + Number(order.coins);
       if (!Number.isSafeInteger(next)) throw new HttpsError("failed-precondition", "Coin wallet balance limit reached.");
@@ -1705,6 +1728,10 @@ if (RAZORPAY_DEPLOY_ENABLED) {
         provider: "razorpay", providerPaymentId: payment.id, createdAt: FieldValue.serverTimestamp() });
       tx.update(orderDoc.ref, { paymentStatus: "captured", providerPaymentId: payment.id,
         paidAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      if (order.amountRupees === 49) {
+        tx.set(starterOfferRef, { uid, starterOfferUsed: true, usedAt: FieldValue.serverTimestamp(),
+          coinOrderId: orderDoc.id }, { merge: true });
+      }
       return { alreadyCredited: false, coins: Number(order.coins), balance: next };
     });
     return { verified: true, status: "captured", ...result };
