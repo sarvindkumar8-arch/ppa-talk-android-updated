@@ -1157,31 +1157,36 @@ internal fun LiveArenaVideoRoom(
                                     IconButton(onClick = { activeLivePanel = "more"; showControlPanel = !showControlPanel }) {
                                         Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
                                     }
-                                    Text("More", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Text("More", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.background(Color(0xAA000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     IconButton(onClick = { activeLivePanel = "tasks"; showControlPanel = true }) {
                                         Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
                                     }
-                                    Text("Tasks", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Text("Tasks", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.background(Color(0xAA000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     IconButton(onClick = { activeLivePanel = "polls"; showControlPanel = true; refreshLivePolls() }) {
                                         Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
                                     }
-                                    Text("Polls", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Text("Polls", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.background(Color(0xAA000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     IconButton(onClick = { activeLivePanel = "settings"; showControlPanel = true }) {
                                         Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
                                     }
-                                    Text("Settings", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Text("Settings", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.background(Color(0xAA000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     IconButton(onClick = { activeLivePanel = "guests"; showControlPanel = true }) {
                                         Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
                                     }
-                                    Text("Guests", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Text("Guests", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.background(Color(0xAA000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                                 }
                                 if (canPublish) {
                                     IconButton(onClick = {
@@ -1518,10 +1523,10 @@ internal fun LiveArenaVideoRoom(
                     }
                         }
                     }
-                    if (activeLivePanel == "more" || activeLivePanel == "polls") {
                     if (isHost) {
                         Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (activeLivePanel == "more" || activeLivePanel == "polls") {
                             Text("Live Audience Poll", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(value = pollQuestion, onValueChange = { pollQuestion = it.take(180) },
                                 label = { Text("Poll question") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1558,6 +1563,7 @@ internal fun LiveArenaVideoRoom(
                                 Text(if (pollBusy) "Publishing…" else "Publish poll")
                             }
                             if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                    }
                     }
                     if (activeLivePanel == "more" || activeLivePanel == "tasks") {
                             Text("Live Task / Challenge", color = Color.White, fontWeight = FontWeight.Bold)
