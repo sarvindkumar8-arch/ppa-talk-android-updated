@@ -593,7 +593,7 @@ fun LiveArenaScreen(
         } else {
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val profileSections = listOf("Profile", "Wallet", "Analytics", "Leaderboard")
+                    val profileSections = listOf("Profile", "Wallet", "Analytics", "Leaderboard", "KYC & Withdrawal")
                     val tabs = if (section in profileSections) profileSections
                         else listOf("Discover", "Go Live", "Battle", "Private") + if (isLiveArenaAdmin) listOf("Admin Reports") else emptyList()
                     tabs.forEach { tab ->
@@ -796,7 +796,7 @@ fun LiveArenaScreen(
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth()
-                                        ) { Text(if (busy) "Please wait…" else "Open") }
+                                        ) { Text(if (busy) "Please wait…" else "Join") }
                                     }
                                 }
                             }
@@ -1295,6 +1295,38 @@ fun LiveArenaScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Text("$diamonds diamonds", fontWeight = FontWeight.Bold, color = LiveOrange)
+                            }
+                        }
+                    }
+                }
+                "KYC & Withdrawal" -> {
+                    item {
+                        Text("Creator KYC & Withdrawal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("KYC Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Verification", modifier = Modifier.weight(1f))
+                                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                        Text("Not submitted", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                Text("Your age and legal identity are verified only when you submit withdrawal KYC. Your Live display name does not need to match your legal KYC name.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Divider()
+                                Text("Withdrawals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Minimum withdrawal: ₹1,000")
+                                Text("Creator share: 70%  •  PPA CONNECT: 30%")
+                                Text("No additional withdrawal fee.")
+                                Text("Withdrawal requests require completed payment-provider, business and KYC onboarding, followed by Admin Approval.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedButton(onClick = { message = "KYC and withdrawals will open after payment and business onboarding is enabled." },
+                                    enabled = false, modifier = Modifier.fillMaxWidth()) {
+                                    Text("KYC verification / Withdraw")
+                                }
                             }
                         }
                     }
