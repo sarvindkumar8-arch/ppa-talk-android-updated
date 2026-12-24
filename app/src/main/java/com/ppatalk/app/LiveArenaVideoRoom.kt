@@ -138,11 +138,24 @@ internal fun LiveArenaVideoRoom(
     ) RendererType.Surface else RendererType.Texture
     val lifecycleOwner = LocalLifecycleOwner.current
     var isAppForeground by remember(roomId) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-    DisposableEffect(lifecycleOwner, roomId) {
+    var creatorStopRequested by remember(roomId) { mutableStateOf(false) }
+    val liveRoomFunctions = remember { FirebaseFunctions.getInstance("asia-south1") }
+    DisposableEffect(lifecycleOwner, roomId, isHost) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> isAppForeground = true
-                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> isAppForeground = false
+                Lifecycle.Event.ON_STOP -> {
+                    isAppForeground = false
+                    // Best-effort server cleanup when the creator leaves the app.
+                    // Viewer backgrounding must never terminate someone else's Live.
+                    if (isHost && !creatorStopRequested) {
+                        creatorStopRequested = true
+                        liveRoomFunctions.getHttpsCallable("endLiveArenaRoom")
+                            .call(hashMapOf("roomId" to roomId))
+                            .addOnCompleteListener { onExit() }
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE -> isAppForeground = false
                 else -> Unit
             }
         }
