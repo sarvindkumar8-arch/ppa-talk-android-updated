@@ -68,6 +68,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -894,22 +895,6 @@ internal fun LiveArenaVideoRoom(
                                 }
                             }
                         }
-                    liveTask?.takeIf { (it["status"] as? String) == "active" }?.let { task ->
-                        val target = (task["targetCoins"] as? Number)?.toInt() ?: 0
-                        val progress = (task["progressCoins"] as? Number)?.toInt() ?: 0
-                        val ratio = if (target > 0) (progress.toFloat() / target).coerceIn(0f, 1f) else 0f
-                        Column(Modifier.align(Alignment.TopCenter).padding(top = 92.dp, start = 54.dp, end = 54.dp)
-                            .fillMaxWidth().background(Color(0xCC34270F), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp).zIndex(18f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("🎯 " + (task["title"] as? String ?: "Live Challenge"), color = Color.White,
-                                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
-                                Text("$progress / $target", color = Color(0xFFFFD27A), style = MaterialTheme.typography.labelSmall)
-                            }
-                            LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
                     liveTask?.takeIf { (it["status"] as? String) == "active" }?.let { task ->
                         val target = (task["targetCoins"] as? Number)?.toInt() ?: 0
                         val progress = (task["progressCoins"] as? Number)?.toInt() ?: 0
