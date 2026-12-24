@@ -1418,6 +1418,7 @@ private fun authSendPasswordReset(email: String, onResult: (Boolean, String) -> 
 @Composable
 fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: Boolean, onThemeModeChange: (Boolean) -> Unit, onSignOut: () -> Unit, onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}, notificationIntent: Intent? = null, onNotificationIntentConsumed: () -> Unit = {}) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
     var canonicalProfileName by remember(uid) { mutableStateOf(displayName) }
     DisposableEffect(uid) {
         val nameRegistration = FirebaseFirestore.getInstance().collection("publicProfiles").document(uid)
