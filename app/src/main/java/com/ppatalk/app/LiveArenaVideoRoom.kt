@@ -913,6 +913,7 @@ internal fun LiveArenaVideoRoom(
                         Modifier.align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .statusBarsPadding()
+                            .padding(top = 42.dp)
                             .zIndex(20f)
                             .background(Color(0xE6000000))
                             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
@@ -944,6 +945,22 @@ internal fun LiveArenaVideoRoom(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(Modifier.weight(1f))
+                            IconButton(onClick = {
+                                showControlPanel = true
+                                liveGiftBalanceLoading = true
+                                functions.getHttpsCallable("getLiveArenaWallet").call()
+                                    .addOnSuccessListener { result ->
+                                        val data = result.data as? Map<*, *>
+                                        liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
+                                        liveGiftBalanceLoading = false
+                                    }
+                                    .addOnFailureListener { error ->
+                                        liveGiftBalanceLoading = false
+                                        giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
+                                    }
+                            }) {
+                                Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
+                            }
                         TextButton(
                             onClick = onExit,
                             modifier = Modifier.background(Color(0xFF292929), RoundedCornerShape(9.dp))
@@ -1045,22 +1062,6 @@ internal fun LiveArenaVideoRoom(
                             }) {
                                 Icon(Icons.Default.Chat, contentDescription = "Live chat",
                                     tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
-                            }
-                            IconButton(onClick = {
-                                showControlPanel = true
-                                liveGiftBalanceLoading = true
-                                functions.getHttpsCallable("getLiveArenaWallet").call()
-                                    .addOnSuccessListener { result ->
-                                        val data = result.data as? Map<*, *>
-                                        liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
-                                        liveGiftBalanceLoading = false
-                                    }
-                                    .addOnFailureListener { error ->
-                                        liveGiftBalanceLoading = false
-                                        giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
-                                    }
-                            }) {
-                                Icon(Icons.Default.CardGiftcard, contentDescription = "Gifts", tint = Color(0xFFFFC46B))
                             }
                             IconButton(onClick = { showControlPanel = true }) {
                                 Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
