@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.view.WindowManager
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -124,6 +125,7 @@ internal fun LiveArenaVideoRoom(
     battleHostBUid: String = "",
     onBattleEnded: () -> Unit = {},
     onGiftSent: () -> Unit = {},
+    onFullscreenChanged: (Boolean) -> Unit = {},
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
@@ -280,16 +282,39 @@ internal fun LiveArenaVideoRoom(
         while (current is ContextWrapper && current !is Activity) current = current.baseContext
         current as? Activity
     }
-    DisposableEffect(immersiveVideo) {
+    DisposableEffect(immersiveVideo, hostActivity) {
         val window = hostActivity?.window
         val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+        val previousCutoutMode = window?.attributes?.layoutInDisplayCutoutMode
         if (immersiveVideo) {
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
+            window?.let {
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it, false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    it.attributes = it.attributes.apply {
+                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+                it.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
             controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             controller?.show(WindowInsetsCompat.Type.systemBars())
         }
-        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            window?.let {
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it, true)
+                it.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && previousCutoutMode != null) {
+                    it.attributes = it.attributes.apply { layoutInDisplayCutoutMode = previousCutoutMode }
+                }
+            }
+        }
+    }
+    DisposableEffect(immersiveVideo, roomId) {
+        onFullscreenChanged(immersiveVideo)
+        onDispose { onFullscreenChanged(false) }
     }
     val liveOverlayChatState = rememberLazyListState()
     var creatorCoinBalance by remember(roomId) { mutableIntStateOf(0) }
