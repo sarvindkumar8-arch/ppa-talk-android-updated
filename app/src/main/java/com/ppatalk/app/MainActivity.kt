@@ -422,8 +422,9 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     }
 
     override fun onPaymentError(errorCode: Int, response: String?, paymentData: PaymentData) {
-        android.util.Log.w("PpaMarketplacePayment", "Checkout error code=$errorCode response=$response")
-        Toast.makeText(this, "Test payment not completed. You can retry from your cart.", Toast.LENGTH_LONG).show()
+        android.util.Log.w("PpaPayment", "Checkout error code=$errorCode response=$response")
+        pendingPaymentType = "marketplace"
+        Toast.makeText(this, "Payment not completed. You can retry from your Wallet.", Toast.LENGTH_LONG).show()
     }
     private fun createIncomingCallNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
