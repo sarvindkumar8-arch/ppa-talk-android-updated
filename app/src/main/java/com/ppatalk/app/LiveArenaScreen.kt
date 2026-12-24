@@ -380,13 +380,13 @@ fun LiveArenaScreen(
     LaunchedEffect(section, registered, isAppForeground) {
         if (section in listOf("Discover", "Profile") && registered == true) {
             if (isAppForeground) {
-                if (section == "Discover") refreshRooms()
+                if (section in listOf("Discover", "Go Live")) refreshRooms()
                 refreshGuestInvitations()
             }
             while (true) {
                 delay(15_000)
                 if (isAppForeground) {
-                    if (section == "Discover") refreshRooms()
+                    if (section in listOf("Discover", "Go Live")) refreshRooms()
                     refreshGuestInvitations()
                 }
             }
