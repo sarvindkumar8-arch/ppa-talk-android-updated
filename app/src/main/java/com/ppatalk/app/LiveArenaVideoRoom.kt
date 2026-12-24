@@ -894,6 +894,22 @@ internal fun LiveArenaVideoRoom(
                                 }
                             }
                         }
+                    liveTask?.takeIf { (it["status"] as? String) == "active" }?.let { task ->
+                        val target = (task["targetCoins"] as? Number)?.toInt() ?: 0
+                        val progress = (task["progressCoins"] as? Number)?.toInt() ?: 0
+                        val ratio = if (target > 0) (progress.toFloat() / target).coerceIn(0f, 1f) else 0f
+                        Column(Modifier.align(Alignment.TopCenter).padding(top = 92.dp, start = 54.dp, end = 54.dp)
+                            .fillMaxWidth().background(Color(0xCC34270F), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp).zIndex(18f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("🎯 " + (task["title"] as? String ?: "Live Challenge"), color = Color.White,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text("$progress / $target", color = Color(0xFFFFD27A), style = MaterialTheme.typography.labelSmall)
+                            }
+                            LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                         if ((!immersiveVideo || immersiveControlsVisible) && liveConnectionError.isNotBlank()) {
                             Row(
                                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
@@ -1744,6 +1760,7 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     }
+                    if (!isHost || !showControlPanel) {
                     liveTask?.let { task ->
                         val target = (task["targetCoins"] as? Number)?.toInt() ?: 0
                         val progress = (task["progressCoins"] as? Number)?.toInt() ?: 0
@@ -1771,6 +1788,8 @@ internal fun LiveArenaVideoRoom(
                                 color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    }
+                    if (!isHost || !showControlPanel) {
                     if (giftActivity.isNotEmpty()) {
                         Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1783,6 +1802,8 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
+                    }
+                    if (!isHost || !showControlPanel) {
                     Column(Modifier.fillMaxWidth().background(Color(0xFF242424), RoundedCornerShape(10.dp)).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("Audience Polls", color = Color.White, fontWeight = FontWeight.Bold)
@@ -2075,6 +2096,7 @@ internal fun LiveArenaVideoRoom(
                             Text("No gifts yet. Recent viewer gifts will appear here for everyone in this Live room.",
                                 color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
+                    }
                     }
                     if (chatVisible) {
                     var horizontalDrag by remember { mutableStateOf(0f) }
