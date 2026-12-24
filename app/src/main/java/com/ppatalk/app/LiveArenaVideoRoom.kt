@@ -274,6 +274,7 @@ internal fun LiveArenaVideoRoom(
     var blockedViewerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var chatVisible by remember { mutableStateOf(true) }
     var immersiveVideo by remember(roomId) { mutableStateOf(false) }
+    var immersiveControlsVisible by remember(roomId) { mutableStateOf(false) }
     val hostActivity = remember(context) {
         var current: Context = context
         while (current is ContextWrapper && current !is Activity) current = current.baseContext
@@ -829,7 +830,7 @@ internal fun LiveArenaVideoRoom(
                 val roomIsConnected = connectionState.name == "CONNECTED"
                 val scope = rememberCoroutineScope()
                 Box(Modifier.fillMaxSize().background(Color.Black)
-                    .clickable(enabled = immersiveVideo) { immersiveVideo = false }) {
+                    .clickable { if (immersiveVideo) immersiveControlsVisible = !immersiveControlsVisible }) {
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
                         if (tracks.isEmpty()) {
                             Column(
@@ -857,7 +858,7 @@ internal fun LiveArenaVideoRoom(
                                 }
                             }
                         }
-                        if (!immersiveVideo && liveConnectionError.isNotBlank()) {
+                        if ((!immersiveVideo || immersiveControlsVisible) && liveConnectionError.isNotBlank()) {
                             Row(
                                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
                                     .background(Color(0xCC5A1D1D)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -875,7 +876,7 @@ internal fun LiveArenaVideoRoom(
                                 ) { Text("Reconnect", color = Color(0xFFFFC46B)) }
                             }
                         }
-                        if (!immersiveVideo && chatVisible && chatMessages.isNotEmpty()) {
+                        if ((!immersiveVideo || immersiveControlsVisible) && chatVisible && chatMessages.isNotEmpty()) {
                             LaunchedEffect(chatMessages.size) {
                                 liveOverlayChatState.animateScrollToItem(0)
                             }
@@ -909,7 +910,7 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    if (!immersiveVideo) Row(
+                    if (!immersiveVideo || immersiveControlsVisible) Row(
                         Modifier.align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .statusBarsPadding()
@@ -982,7 +983,7 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     // Creator status stays visible even when the video is in immersive mode.
-                    if (isHost) {
+                    if (isHost && (!immersiveVideo || immersiveControlsVisible)) {
                         Column(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -1015,7 +1016,7 @@ internal fun LiveArenaVideoRoom(
                             )
                         }
                     }
-                    if (!immersiveVideo) Row(
+                    if (!immersiveVideo || immersiveControlsVisible) Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().horizontalScroll(rememberScrollState())
                             .background(Color(0xF0121212)).padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
