@@ -981,23 +981,34 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        TextButton(
-                            onClick = onExit
+                    }
+                    if (!immersiveVideo || immersiveControlsVisible) {
+                        Column(
+                            Modifier.align(Alignment.TopEnd)
+                                .statusBarsPadding()
+                                .padding(top = 48.dp, end = 8.dp)
+                                .zIndex(35f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text("LEAVE", color = Color.White, fontWeight = FontWeight.Bold)
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Leave Live",
-                                tint = Color.White,
-                                modifier = Modifier.padding(start = 4.dp).size(18.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { immersiveVideo = true },
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Text("⛶", color = Color.White, fontSize = 27.sp,
-                                fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = onExit,
+                                modifier = Modifier.height(34.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFD32F2F), contentColor = Color.White
+                                )
+                            ) {
+                                Text("LEAVE", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                Icon(Icons.Default.Close, contentDescription = "Leave Live",
+                                    modifier = Modifier.padding(start = 3.dp).size(16.dp))
+                            }
+                            IconButton(
+                                onClick = { immersiveVideo = true },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Text("⛶", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                     if (!immersiveVideo || immersiveControlsVisible) Row(
@@ -1048,21 +1059,6 @@ internal fun LiveArenaVideoRoom(
                                 Icon(Icons.Default.Chat, contentDescription = "Live chat",
                                     tint = if (chatVisible) Color(0xFFFFC46B) else Color.White)
                             }
-                            IconButton(onClick = { showControlPanel = true }) {
-                                Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
-                            }
-                            IconButton(onClick = { showControlPanel = true }) {
-                                Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
-                            }
-                            IconButton(onClick = { showControlPanel = true }) {
-                                Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
-                            }
-                            IconButton(onClick = { showControlPanel = true }) {
-                                Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
-                            }
-                            IconButton(onClick = { showControlPanel = !showControlPanel }) {
-                                Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
-                            }
                         } else {
                             OutlinedTextField(
                                 value = chatText,
@@ -1104,56 +1100,81 @@ internal fun LiveArenaVideoRoom(
                             ) {
                                 Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
                             }
-                            Button(
-                                onClick = {
-                                    showControlPanel = true
-                                    giftQuantity = 1
-                                    giftQuantityCustomMode = false
-                                    giftQuantityCustomText = ""
-                                    if (giftCatalog.isNotEmpty() && selectedGiftId.isBlank()) {
-                                        val firstGift = giftCatalog.first()
-                                        selectedGiftId = firstGift["giftId"] as? String ?: ""
-                                        selectedGiftName = firstGift["name"] as? String ?: "Gift"
-                                        selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
-                                    }
-                                    if (giftCatalog.isEmpty()) {
-                                        functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
-                                            .addOnSuccessListener { result ->
-                                                val data = result.data as? Map<*, *>
-                                                giftCatalog = (data?.get("gifts") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.take(10) ?: emptyList()
-                                                giftCatalog.firstOrNull()?.let { firstGift ->
-                                                    if (selectedGiftId.isBlank()) {
-                                                        selectedGiftId = firstGift["giftId"] as? String ?: ""
-                                                        selectedGiftName = firstGift["name"] as? String ?: "Gift"
-                                                        selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
+                        }
+                    }
+                    if (!immersiveVideo || immersiveControlsVisible) {
+                        Column(
+                            Modifier.align(Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(end = 6.dp, bottom = 66.dp)
+                                .zIndex(25f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            if (isHost) {
+                                IconButton(onClick = { showControlPanel = !showControlPanel }) {
+                                    Icon(Icons.Default.MoreHoriz, contentDescription = "More Live controls", tint = Color.White)
+                                }
+                                IconButton(onClick = { showControlPanel = true }) {
+                                    Icon(Icons.Default.Assignment, contentDescription = "Live tasks", tint = Color.White)
+                                }
+                                IconButton(onClick = { showControlPanel = true }) {
+                                    Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
+                                }
+                                IconButton(onClick = { showControlPanel = true }) {
+                                    Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
+                                }
+                                IconButton(onClick = { showControlPanel = true }) {
+                                    Icon(Icons.Default.Group, contentDescription = "Guests and audience", tint = Color.White)
+                                }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        showControlPanel = true
+                                        giftQuantity = 1
+                                        giftQuantityCustomMode = false
+                                        giftQuantityCustomText = ""
+                                        if (giftCatalog.isNotEmpty() && selectedGiftId.isBlank()) {
+                                            val firstGift = giftCatalog.first()
+                                            selectedGiftId = firstGift["giftId"] as? String ?: ""
+                                            selectedGiftName = firstGift["name"] as? String ?: "Gift"
+                                            selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
+                                        }
+                                        if (giftCatalog.isEmpty()) {
+                                            functions.getHttpsCallable("getLiveArenaGiftCatalog").call()
+                                                .addOnSuccessListener { result ->
+                                                    val data = result.data as? Map<*, *>
+                                                    giftCatalog = (data?.get("gifts") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.take(10) ?: emptyList()
+                                                    giftCatalog.firstOrNull()?.let { firstGift ->
+                                                        if (selectedGiftId.isBlank()) {
+                                                            selectedGiftId = firstGift["giftId"] as? String ?: ""
+                                                            selectedGiftName = firstGift["name"] as? String ?: "Gift"
+                                                            selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
+                                                        }
                                                     }
                                                 }
+                                                .addOnFailureListener { error -> giftMessage = error.localizedMessage ?: "Gift catalog unavailable." }
+                                        }
+                                        liveGiftBalanceLoading = true
+                                        functions.getHttpsCallable("getLiveArenaWallet").call()
+                                            .addOnSuccessListener { result ->
+                                                val data = result.data as? Map<*, *>
+                                                liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
+                                                liveGiftBalanceLoading = false
                                             }
                                             .addOnFailureListener { error ->
-                                                giftMessage = error.localizedMessage ?: "Gift catalog unavailable."
+                                                liveGiftBalanceLoading = false
+                                                giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
                                             }
-                                    }
-                                    liveGiftBalanceLoading = true
-                                    functions.getHttpsCallable("getLiveArenaWallet").call()
-                                        .addOnSuccessListener { result ->
-                                            val data = result.data as? Map<*, *>
-                                            liveGiftBalance = (data?.get("coins") as? Number)?.toInt() ?: 0
-                                            liveGiftBalanceLoading = false
-                                        }
-                                        .addOnFailureListener { error ->
-                                            liveGiftBalanceLoading = false
-                                            giftMessage = error.localizedMessage ?: "Wallet balance could not be loaded."
-                                        }
-                                },
-                                modifier = Modifier.height(42.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFFFF3D71), contentColor = Color.White
-                                )
-                            ) {
-                                Icon(Icons.Default.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Gift", fontWeight = FontWeight.Bold)
+                                    },
+                                    modifier = Modifier.height(42.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFFF3D71), contentColor = Color.White
+                                    )
+                                ) {
+                                    Icon(Icons.Default.CardGiftcard, contentDescription = "Gift", modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
