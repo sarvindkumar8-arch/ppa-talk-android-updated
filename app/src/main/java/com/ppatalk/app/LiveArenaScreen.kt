@@ -42,7 +42,8 @@ fun LiveArenaScreen(
     uid: String,
     modifier: Modifier = Modifier,
     onLiveRoomActive: (Boolean) -> Unit = {},
-    onFullscreenChanged: (Boolean) -> Unit = {}
+    onFullscreenChanged: (Boolean) -> Unit = {},
+    onCoinCheckout: (Map<*, *>) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1381,7 +1382,35 @@ fun LiveArenaScreen(
                                 }
                             }
                             if (walletMessage.isNotBlank()) Text(walletMessage, color = MaterialTheme.colorScheme.error)
-                            Text("Coin top-ups and creator withdrawals are currently disabled until payment, business and KYC onboarding are completed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Buy Coins", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Choose a package. Razorpay Test Mode checkout will open; Coins are credited only after server-side payment verification.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val coinPackages = listOf(49 to 49, 99 to 100, 479 to 500, 949 to 1000, 4599 to 5000)
+                            coinPackages.forEach { (rupees, coins) ->
+                                OutlinedButton(
+                                    onClick = {
+                                        if (busy) return@OutlinedButton
+                                        busy = true
+                                        walletMessage = ""
+                                        functions.getHttpsCallable("createLiveArenaCoinOrder")
+                                            .call(mapOf("amountRupees" to rupees))
+                                            .addOnSuccessListener { result ->
+                                                busy = false
+                                                val order = result.data as? Map<*, *>
+                                                if (order == null) {
+                                                    walletMessage = "Could not prepare payment checkout."
+                                                } else {
+                                                    onCoinCheckout(order)
+                                                }
+                                            }
+                                            .addOnFailureListener { error ->
+                                                busy = false
+                                                walletMessage = liveArenaError(error, "Could not create Coin purchase order.")
+                                            }
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Buy $coins Coins  •  ₹$rupees") }
+                            }
                             OutlinedButton(onClick = {
                                 refreshWallet()
                                 refreshWalletHistory()
