@@ -1128,7 +1128,7 @@ fun LiveArenaScreen(
                                 }
                             }
                         }
-                        Text("Gift sending requires an active battle and sufficient purchased coins. Coin top-ups are not enabled yet.",
+                        Text("Gift sending requires an active battle and sufficient purchased coins. Buy Coins from your Wallet.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
