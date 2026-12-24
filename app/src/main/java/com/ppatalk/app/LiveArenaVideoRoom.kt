@@ -1016,6 +1016,15 @@ internal fun LiveArenaVideoRoom(
                             }
                             IconButton(onClick = {
                                 showControlPanel = true
+                                giftQuantity = 1
+                                giftQuantityCustomMode = false
+                                giftQuantityCustomText = ""
+                                if (giftCatalog.isNotEmpty() && selectedGiftId.isBlank()) {
+                                    val firstGift = giftCatalog.first()
+                                    selectedGiftId = firstGift["giftId"] as? String ?: ""
+                                    selectedGiftName = firstGift["name"] as? String ?: "Gift"
+                                    selectedGiftPrice = (firstGift["coinPrice"] as? Number)?.toInt() ?: 0
+                                }
                                 liveGiftBalanceLoading = true
                                 functions.getHttpsCallable("getLiveArenaWallet").call()
                                     .addOnSuccessListener { result ->
@@ -1032,7 +1041,99 @@ internal fun LiveArenaVideoRoom(
                             }
                         }
                     }
-                    if (!immersiveVideo && showControlPanel) {
+                    if (!immersiveVideo && showControlPanel && !isHost) {
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .navigationBarsPadding()
+                                .background(Color(0xFF17142A), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Gift chuno", color = Color.White, fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { showControlPanel = false }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close gifts", tint = Color.White)
+                                }
+                            }
+                            if (liveGiftBalanceLoading) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFFFF3D71), strokeWidth = 2.dp)
+                                }
+                            } else if (giftCatalog.isEmpty()) {
+                                Text(giftMessage.ifBlank { "Gifts are loading. Please try again." },
+                                    color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                giftCatalog.chunked(5).forEach { giftRow ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        giftRow.forEach { gift ->
+                                            val giftId = gift["giftId"] as? String ?: ""
+                                            val giftName = gift["name"] as? String ?: "Gift"
+                                            val price = (gift["coinPrice"] as? Number)?.toInt() ?: 0
+                                            val emoji = when (giftName.lowercase()) {
+                                                "rose" -> "🌹"
+                                                "lolly", "lollipop" -> "🍭"
+                                                "choco", "chocolate" -> "🍫"
+                                                "heart" -> "❤️"
+                                                "star" -> "⭐"
+                                                "cake" -> "🎂"
+                                                "teddy" -> "🧸"
+                                                "crown" -> "👑"
+                                                "champion", "trophy" -> "🏆"
+                                                "diamond" -> "💎"
+                                                "car" -> "🏎️"
+                                                "rocket" -> "🚀"
+                                                else -> "🎁"
+                                            }
+                                            val affordable = liveGiftBalance >= price
+                                            Card(
+                                                modifier = Modifier.weight(1f).height(76.dp)
+                                                    .clickable(enabled = !giftBusy && affordable && giftId.isNotBlank()) {
+                                                        selectedGiftId = giftId
+                                                        selectedGiftName = giftName
+                                                        selectedGiftPrice = price
+                                                        giftQuantity = 1
+                                                        giftMessage = ""
+                                                    },
+                                                colors = CardDefaults.cardColors(containerColor = if (selectedGiftId == giftId)
+                                                    Color(0xFF30203B) else Color(0xFF252041)),
+                                                border = if (selectedGiftId == giftId)
+                                                    BorderStroke(2.dp, Color(0xFFFF3D71)) else null,
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) {
+                                                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center) {
+                                                    Text(emoji, fontSize = 25.sp)
+                                                    Text("🪙$price", color = if (affordable) Color(0xFFD7D1EA) else Color(0xFFFF8A80),
+                                                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+                                        repeat(5 - giftRow.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                            Button(
+                                onClick = { showGiftConfirm = true },
+                                enabled = !giftBusy && !liveGiftBalanceLoading && selectedGiftId.isNotBlank() &&
+                                    liveGiftBalance >= selectedGiftPrice &&
+                                    (if (isBattleRoom) battleGiftRecipientUid.isNotBlank() &&
+                                        battleGiftRecipientUid in listOf(battleHostAUid, battleHostBUid)
+                                     else creatorUid.isNotBlank()),
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFFF3D71), contentColor = Color.White
+                                )
+                            ) {
+                                Text(if (giftBusy) "Sending…" else "Send", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            }
+                            if (giftMessage.isNotBlank()) {
+                                Text(giftMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if (!immersiveVideo && showControlPanel && isHost) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 270.dp)
                                 .padding(bottom = 54.dp)
