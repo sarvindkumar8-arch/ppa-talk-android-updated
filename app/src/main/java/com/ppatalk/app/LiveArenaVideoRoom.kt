@@ -982,7 +982,6 @@ internal fun LiveArenaVideoRoom(
                                 enabled = !chatBusy,
                                 singleLine = true,
                                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
-                                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
                                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
