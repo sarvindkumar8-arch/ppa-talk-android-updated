@@ -923,7 +923,6 @@ internal fun LiveArenaVideoRoom(
                                     if (message.isNotBlank()) {
                                         Column(
                                             Modifier.fillMaxWidth()
-                                                .background(Color(0x99000000), RoundedCornerShape(10.dp))
                                                 .padding(horizontal = 9.dp, vertical = 5.dp)
                                         ) {
                                             Text(sender, color = Color(0xFFFFC46B),
