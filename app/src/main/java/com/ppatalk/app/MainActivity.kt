@@ -343,6 +343,7 @@ private fun rememberSecureMediaUrl(
 
 @UnstableApi
 class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
+    private var pendingPaymentType: String = "marketplace"
     private var notificationIntentState by androidx.compose.runtime.mutableStateOf<Intent?>(null)
 
     override fun onNewIntent(intent: Intent) {
@@ -350,6 +351,36 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
         setIntent(intent)
         notificationIntentState = intent
     }
+    fun startLiveArenaCoinCheckout(order: Map<*, *>) {
+        try {
+            val keyId = order["keyId"]?.toString().orEmpty()
+            val orderId = order["razorpayOrderId"]?.toString().orEmpty()
+            val amount = (order["amount"] as? Number)?.toInt() ?: 0
+            val coins = (order["coins"] as? Number)?.toInt() ?: 0
+            if (!keyId.startsWith("rzp_test_") || orderId.isBlank() || amount <= 0 || coins <= 0) {
+                Toast.makeText(this, "Coin checkout details are invalid.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val options = org.json.JSONObject().apply {
+                put("name", "PPA CONNECT")
+                put("description", "$coins Coins")
+                put("currency", "INR")
+                put("amount", amount)
+                put("order_id", orderId)
+                put("theme", org.json.JSONObject().put("color", "#F27A21"))
+                put("notes", org.json.JSONObject().put("purchase_type", "live_arena_coins"))
+            }
+            pendingPaymentType = "live_arena_coins"
+            val checkout = com.razorpay.Checkout()
+            checkout.setKeyID(keyId)
+            checkout.open(this, options)
+        } catch (error: Exception) {
+            pendingPaymentType = "marketplace"
+            android.util.Log.e("PpaLiveArenaCoins", "Could not open Razorpay checkout", error)
+            Toast.makeText(this, "Could not open payment gateway. Please try again.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData) {
         val data = paymentData.data
         val orderId = data.optString("razorpay_order_id")
@@ -359,8 +390,9 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             Toast.makeText(this, "Payment response incomplete. Please check Orders before retrying.", Toast.LENGTH_LONG).show()
             return
         }
+        val callableName = if (pendingPaymentType == "live_arena_coins") "verifyLiveArenaCoinPayment" else "verifyMarketplacePayment"
         FirebaseFunctions.getInstance("asia-south1")
-            .getHttpsCallable("verifyMarketplacePayment")
+            .getHttpsCallable(callableName)
             .call(mapOf(
                 "razorpay_order_id" to orderId,
                 "razorpay_payment_id" to paymentId,
@@ -369,17 +401,23 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             .addOnSuccessListener { result ->
                 val payload = result.getData() as? Map<*, *>
                 val status = payload?.get("status")?.toString().orEmpty()
-                val message = when (status) {
+                val verified = payload?.get("verified") == true
+                val message = if (pendingPaymentType == "live_arena_coins") {
+                    if (verified) "Payment verified. ${payload?.get("coins") ?: 0} Coins added to your wallet."
+                    else "Payment is not yet captured. Coins have not been added."
+                } else when (status) {
                     "paid" -> "Test payment verified. Marketplace order paid."
                     "refund_required" -> "Payment verified, but stock needs review. Please contact support."
                     "authorized" -> "Payment authorized; waiting for capture confirmation."
                     else -> "Payment received; verification status: $status"
                 }
+                pendingPaymentType = "marketplace"
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
             .addOnFailureListener { error ->
-                android.util.Log.e("PpaMarketplacePayment", "Server payment verification failed", error)
+                android.util.Log.e("PpaPayment", "Server payment verification failed", error)
                 Toast.makeText(this, "Payment submitted. Server verification is pending; do not pay again.", Toast.LENGTH_LONG).show()
+                pendingPaymentType = "marketplace"
             }
     }
 
@@ -1760,7 +1798,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 uid = uid,
                 modifier = if (isLiveFullscreen) Modifier.fillMaxSize() else Modifier.padding(padding),
                 onLiveRoomActive = { isLiveRoomActive = it },
-                onFullscreenChanged = { isLiveFullscreen = it }
+                onFullscreenChanged = { isLiveFullscreen = it },
+                onCoinCheckout = { order -> (context as? MainActivity)?.startLiveArenaCoinCheckout(order) }
             )
             "Marketplace" -> MarketplaceScreen(
                 uid = uid,
