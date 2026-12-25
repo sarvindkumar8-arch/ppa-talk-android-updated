@@ -9050,7 +9050,15 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         }
                 )
                 val gallerySource = (savedProfilePhotoItems + galleryItems + currentProfilePhotos)
-                    .distinctBy { it.url }
+                    // A single uploaded image can have multiple Firestore representations:
+                    // profilePhotos album entry, feed post entry, and current profile/cover.
+                    // Deduplicate by the underlying Storage object path first, not its
+                    // signed/thumbnail/download URL (which can differ for the same image).
+                    .distinctBy { item ->
+                        val storageIdentity = item.securePath?.trim()?.takeIf { it.isNotBlank() }
+                            ?: firebaseStorageObjectPath(item.url)?.trim()?.takeIf { it.isNotBlank() }
+                        (storageIdentity ?: item.url.trim()).removePrefix("/").lowercase()
+                    }
                     .sortedByDescending { item ->
                         when (item.id) {
                             "current-profile", "current-cover" -> Long.MAX_VALUE
