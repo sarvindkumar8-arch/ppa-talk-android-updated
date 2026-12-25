@@ -8457,9 +8457,13 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         // Synthetic current-profile/current-cover cards are not post documents.
         // Resolve those through the profile-media callable; uploaded gallery entries
         // (including legacy photos and Reels) must use their own Firestore post ID.
+        // Profile/cover album documents live in users/{uid}/profilePhotos,
+        // not the posts collection. Route them through the profile-media callable
+        // even when their Firestore document ID is not a synthetic current-* ID.
         val isCurrentProfileCard = item.id == "current-profile" ||
             item.id == "current-cover" || item.id == "current-profile-preview" ||
-            item.id == "current-cover-preview"
+            item.id == "current-cover-preview" ||
+            item.category == "Profile pictures" || item.category == "Cover photos"
         // The profile-media callable only accepts the canonical original_<timestamp>.jpg
         // object stored in publicProfiles. Older profiles may have only a display URL;
         // in that case open the already-authorized display URL instead of sending an
