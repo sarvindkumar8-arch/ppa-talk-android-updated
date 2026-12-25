@@ -138,6 +138,8 @@ fun LiveArenaScreen(
     var guestInvitationsLoading by remember { mutableStateOf(false) }
     var guestInvitationMessage by remember { mutableStateOf("") }
     var guestInvitationBusyId by remember { mutableStateOf("") }
+    var showDeleteRoomDialog by remember { mutableStateOf(false) }
+    var deletingRoomId by remember { mutableStateOf("") }
 
     fun refreshGiftCatalog() {
         if (registered != true || giftsLoading) return
@@ -163,8 +165,9 @@ fun LiveArenaScreen(
         busy = true
         message = if (host) "Starting your Live camera…" else "Joining Live room…"
         val joinPayload = hashMapOf("roomId" to roomId, "idempotencyKey" to UUID.randomUUID().toString())
-        functions.getHttpsCallable("joinLiveArenaRoom").call(joinPayload)
-            .addOnSuccessListener {
+        val beginJoin = {
+            functions.getHttpsCallable("joinLiveArenaRoom").call(joinPayload)
+                .addOnSuccessListener {
                 functions.getHttpsCallable("createLiveArenaLiveKitToken").call(hashMapOf("roomId" to roomId))
                     .addOnSuccessListener { tokenResult ->
                         val data = tokenResult.data as? Map<*, *>
@@ -195,10 +198,19 @@ fun LiveArenaScreen(
                         message = error.localizedMessage ?: "Could not create a secure Live connection."
                     }
             }
-            .addOnFailureListener { error ->
-                busy = false
-                message = error.localizedMessage ?: "Could not join this Live room."
-            }
+                .addOnFailureListener { error ->
+                    busy = false
+                    message = error.localizedMessage ?: "Could not join this Live room."
+                }
+        }
+        if (host) {
+            functions.getHttpsCallable("activateLiveArenaRoom").call(hashMapOf("roomId" to roomId))
+                .addOnSuccessListener { beginJoin() }
+                .addOnFailureListener { error ->
+                    busy = false
+                    message = error.localizedMessage ?: "Could not start this Live room."
+                }
+        } else beginJoin()
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -828,25 +840,35 @@ fun LiveArenaScreen(
                     }
                 }
                 "Go Live" -> item {
-                    val myActiveRoom = rooms.firstOrNull { (it["hostUid"] as? String) == uid }
-                    if (myActiveRoom != null) {
+                    val myRoom = rooms.firstOrNull { (it["hostUid"] as? String) == uid }
+                    if (myRoom != null) {
+                        val roomId = myRoom["roomId"] as? String ?: ""
+                        val roomTitle = myRoom["title"] as? String ?: "My Live Room"
+                        val roomIsLive = (myRoom["status"] as? String) == "live"
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.FiberManualRecord, null, tint = Color.Red, modifier = Modifier.size(11.dp))
-                                    Text(" YOUR LIVE ROOM", color = Color.Red, fontWeight = FontWeight.Bold)
+                                    Icon(Icons.Default.FiberManualRecord, null, tint = if (roomIsLive) Color.Red else Color.Gray, modifier = Modifier.size(11.dp))
+                                    Text(if (roomIsLive) " YOUR ROOM • LIVE" else " YOUR ROOM • OFFLINE",
+                                        color = if (roomIsLive) Color.Red else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                                 }
-                                Text(myActiveRoom["title"] as? String ?: "My Live Room", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                Text("Your room is currently live.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(roomTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text(if (roomIsLive) "Your stream is live now." else "Your room is saved. It stays offline until you press Go Live.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Button(onClick = {
-                                    val roomId = myActiveRoom["roomId"] as? String
-                                    if (!roomId.isNullOrBlank()) connectToLiveRoom(roomId, myActiveRoom["title"] as? String ?: "Live", true, uid)
-                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Please wait…" else "Open my Live room") }
+                                    if (roomId.isNotBlank()) connectToLiveRoom(roomId, roomTitle, true, uid)
+                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (busy) "Please wait…" else if (roomIsLive) "Open my Live room" else "Go Live")
+                                }
+                                if (!roomIsLive) OutlinedButton(onClick = {
+                                    deletingRoomId = roomId
+                                    showDeleteRoomDialog = true
+                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Delete room") }
                             }
                         }
                     } else {
-                        EmptyLiveCard(Icons.Default.Videocam, "Go Live", "Your Live room is currently offline. Start a new Live whenever you are ready.")
-                        Button(onClick = { showRoomDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Go Live") }
+                        EmptyLiveCard(Icons.Default.Videocam, "Go Live", "Create your Live room once. It will remain saved and offline until you start streaming.")
+                        Button(onClick = { showRoomDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Create room") }
                     }
                 }
                 "Battle" -> item {
@@ -1510,6 +1532,33 @@ fun LiveArenaScreen(
     }
     }
 
+    if (showDeleteRoomDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showDeleteRoomDialog = false },
+            title = { Text("Delete Live room?") },
+            text = { Text("This permanently deletes your saved offline room. You can create another room later.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    functions.getHttpsCallable("deleteLiveArenaRoom").call(hashMapOf("roomId" to deletingRoomId))
+                        .addOnSuccessListener {
+                            busy = false
+                            showDeleteRoomDialog = false
+                            deletingRoomId = ""
+                            message = "Live room deleted."
+                            refreshRooms()
+                        }
+                        .addOnFailureListener { error ->
+                            busy = false
+                            message = error.localizedMessage ?: "Could not delete Live room."
+                        }
+                }) { Text(if (busy) "Deleting…" else "Delete") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteRoomDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showRoomDialog) {
         AlertDialog(
             onDismissRequest = { if (!busy) showRoomDialog = false },
@@ -1544,7 +1593,9 @@ fun LiveArenaScreen(
                                     refreshRooms()
                                 } else {
                                     busy = false
-                                    connectToLiveRoom(roomId, title.trim(), true, uid)
+                                    message = "Your Live room is saved and currently Offline. Press Go Live when you are ready."
+                                    section = "Go Live"
+                                    refreshRooms()
                                 }
                             }
                             .addOnFailureListener {
