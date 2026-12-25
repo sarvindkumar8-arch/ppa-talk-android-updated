@@ -131,3 +131,26 @@
 .community-status.accepted{background:#eaf6ef;color:#32734e}
 .community-status.rejected,.community-status.declined{background:#fff0ee;color:#a83c35}
 @media(max-width:760px){.community-management{padding:12px}.community-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.community-toolbar{align-items:stretch}.community-tabs{margin-right:-2px}}
+
+.live-arena-management{padding:18px}
+.live-room-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.live-room-card{border:1px solid #e9edf3;border-radius:10px;padding:14px;min-width:0}
+.live-room-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#8995a4;font-size:9px;text-transform:capitalize}
+.live-room-indicator{display:inline-flex;align-items:center;gap:6px;color:#bd4d48;font-weight:800;letter-spacing:.7px}
+.live-room-indicator i{width:7px;height:7px;border-radius:50%;background:#d75c55;display:inline-block}
+.live-room-card h3{font:700 14px Manrope;color:#25364d;margin:13px 0 6px;overflow-wrap:anywhere}
+.live-room-card>b{font-size:11px;color:#536176}
+.live-room-id{font-size:9px;color:#929eac;margin-top:4px}
+.live-room-metrics{display:flex;gap:11px;flex-wrap:wrap;border-top:1px solid #edf0f4;margin-top:12px;padding-top:11px;color:#7e8b9c;font-size:9px}
+.live-room-metrics span{display:inline-flex;align-items:center;gap:4px}
+.live-room-battle{display:flex;align-items:center;gap:5px;margin-top:10px;color:#8a6b34;font-size:9px}
+.live-room-time{margin-top:11px;color:#a0aab6;font-size:9px}
+.live-report-list{display:grid;gap:9px}
+.live-report-card{display:flex;justify-content:space-between;gap:12px;border:1px solid #edf0f4;border-radius:9px;padding:13px}
+.live-report-main{flex:1;min-width:0}
+.live-report-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.live-report-heading b{display:inline-flex;align-items:center;gap:7px;color:#304258;font-size:11px}
+.live-report-main p{font-size:10px;color:#758397;line-height:1.5;margin:8px 0}
+.live-report-main blockquote{margin:8px 0;padding:9px 11px;background:#f8f9fb;border-left:2px solid #e0ad5b;color:#65748a;font-size:10px}
+.live-report-actions{display:flex;flex-direction:column;gap:6px;justify-content:center}
+@media(max-width:760px){.live-arena-management{padding:12px}.live-room-grid{grid-template-columns:1fr}.live-report-card{flex-direction:column}.live-report-actions{flex-direction:row;justify-content:flex-end}.live-report-actions button{flex:1;justify-content:center}}
