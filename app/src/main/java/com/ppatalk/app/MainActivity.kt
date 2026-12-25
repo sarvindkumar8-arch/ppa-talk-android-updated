@@ -8291,13 +8291,15 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var photoLibraryAlbum by remember { mutableStateOf<String?>(null) }
 
     fun openGalleryItem(item: ProfileGalleryItem) {
-        val path = item.securePath ?: firebaseStorageObjectPath(item.url)
+        val path = item.securePath?.takeIf { it.isNotBlank() } ?: firebaseStorageObjectPath(item.url)
         val isProtectedProfileImage = path != null &&
-            (path.startsWith("profile_photos/$uid/original_") || path.startsWith("cover_photos/$uid/original_"))
+            (path.startsWith("profile_photos/$uid/") || path.startsWith("cover_photos/$uid/"))
         if (!isProtectedProfileImage) {
             selectedGalleryItem = item
             return
         }
+        // Protected profile originals must be opened through the callable URL.
+        // Never pass the raw Storage object path to Coil's image loader.
         FirebaseFunctions.getInstance("asia-south1")
             .getHttpsCallable("getSecureProfileMediaUrl")
             .call(mapOf("profileUid" to uid, "objectPath" to path))
