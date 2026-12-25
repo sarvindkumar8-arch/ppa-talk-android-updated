@@ -5082,8 +5082,12 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
     var friendPhotoUrl by remember(uid) { mutableStateOf("") }
     var ownPhotoUrl by remember(uid) { mutableStateOf("") }
     val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val photoUrl = publicPhotoUrl.ifBlank {
-        friendPhotoUrl.ifBlank { directoryPhotoUrl.ifBlank { ownPhotoUrl } }
+    // For the signed-in user's own avatar, the private owner document is
+    // authoritative. Public/directory copies can be stale after a photo change.
+    val photoUrl = if (uid == currentUid) {
+        ownPhotoUrl.ifBlank { publicPhotoUrl.ifBlank { directoryPhotoUrl } }
+    } else {
+        publicPhotoUrl.ifBlank { friendPhotoUrl.ifBlank { directoryPhotoUrl } }
     }
     DisposableEffect(uid, currentUid) {
         if (uid.isBlank()) return@DisposableEffect onDispose { }
