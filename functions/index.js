@@ -4,7 +4,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, FieldPath } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { getStorage } = require("firebase-admin/storage");
-const { createHash } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 const {
   makePasswordHash,
   verifyPassword,
@@ -2135,6 +2135,122 @@ exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, asy
   });
 
   return { success: true, targetUid, role: nextRole, status: nextStatus };
+});
+
+
+// Provision invited administrator accounts without sending credentials or granting
+// access before the recipient proves control of the invited email address.
+exports.adminCreateAdminInvitation = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const actorUid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!actorUid) throw new HttpsError("unauthenticated", "Sign in as a Super Admin.");
+  if (claims.admin !== true || claims.adminRole !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only a Super Admin can invite administrators.");
+  }
+  await consumeRateLimit("admin-create-invitation", actorUid, 10, 60 * 60 * 1000);
+  const data = request.data || {};
+  const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
+  const role = data.role;
+  const reason = typeof data.reason === "string" ? data.reason.trim() : "";
+  const roles = ["super_admin", "finance", "kyc", "moderation"];
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
+      !roles.includes(role) || reason.length < 10 || reason.length > 500) {
+    throw new HttpsError("invalid-argument", "Enter a valid email, administrator role and reason (10–500 characters).");
+  }
+  let createdUser;
+  try {
+    createdUser = await getAuth().createUser({
+      email,
+      emailVerified: false,
+      disabled: false,
+      password: randomBytes(32).toString("base64url")
+    });
+    const actionSettings = {
+      url: process.env.ADMIN_DASHBOARD_URL || "https://admin.ppaconnect.com",
+      handleCodeInApp: false
+    };
+    const [verificationUrl, passwordSetupUrl] = await Promise.all([
+      getAuth().generateEmailVerificationLink(email, actionSettings),
+      getAuth().generatePasswordResetLink(email, actionSettings)
+    ]);
+    await db.collection("adminDirectory").doc(createdUser.uid).set({
+      uid: createdUser.uid,
+      email,
+      role,
+      status: "pending_setup",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: actorUid
+    });
+    await db.collection("adminAuditLogs").add({
+      actorUid,
+      actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+      actorRole: "super_admin",
+      action: "admin.invitation.create",
+      target: createdUser.uid,
+      targetEmail: email,
+      targetRole: role,
+      reason,
+      outcome: "success",
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { success: true, uid: createdUser.uid, email, role, verificationUrl, passwordSetupUrl };
+  } catch (error) {
+    if (createdUser?.uid) {
+      await getAuth().deleteUser(createdUser.uid).catch(() => {});
+      await db.collection("adminDirectory").doc(createdUser.uid).delete().catch(() => {});
+    }
+    if (error instanceof HttpsError) throw error;
+    if (error?.code === "auth/email-already-exists") {
+      throw new HttpsError("already-exists", "An account with this email already exists. Use existing-account role assignment instead.");
+    }
+    throw new HttpsError("internal", "The administrator invitation could not be created.");
+  }
+});
+
+// A pending invitee can activate only their own account after Firebase confirms
+// the email address. The Super Admin's invitation is the only source of role.
+exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with the invited email account.");
+  if (claims.email_verified !== true || typeof claims.email !== "string") {
+    throw new HttpsError("failed-precondition", "Verify your invited email address before activating administrator access.");
+  }
+  await consumeRateLimit("admin-activate-invitation", uid, 5, 60 * 60 * 1000);
+  const directoryRef = db.collection("adminDirectory").doc(uid);
+  const snap = await directoryRef.get();
+  if (!snap.exists || snap.get("status") !== "pending_setup" ||
+      String(snap.get("email") || "").toLowerCase() !== claims.email.toLowerCase()) {
+    throw new HttpsError("permission-denied", "No pending administrator invitation matches this verified account.");
+  }
+  const role = snap.get("role");
+  if (!["super_admin", "finance", "kyc", "moderation"].includes(role)) {
+    throw new HttpsError("failed-precondition", "The invitation contains an invalid administrator role.");
+  }
+  const user = await getAuth().getUser(uid);
+  if (!user.emailVerified || user.disabled) {
+    throw new HttpsError("failed-precondition", "The invited account must be enabled and email-verified.");
+  }
+  await getAuth().setCustomUserClaims(uid, { ...(user.customClaims || {}), admin: true, adminRole: role });
+  await directoryRef.set({
+    status: "active",
+    activatedAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: claims.email.slice(0, 254),
+    actorRole: role,
+    action: "admin.invitation.accept",
+    target: uid,
+    targetEmail: claims.email.slice(0, 254),
+    targetRole: role,
+    reason: "Invitee verified email and activated invited administrator access",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, role };
 });
 
 
