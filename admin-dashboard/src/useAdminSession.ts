@@ -6,6 +6,7 @@ import {
   type User
 } from "firebase/auth";
 import { auth, firebaseConfigured } from "./firebase";
+import { activateInvitedAdminAccess } from "./adminApi";
 
 export type AdminRole = "super_admin" | "finance" | "kyc" | "moderation";
 type SessionState = "checking" | "signed_out" | "allowed" | "denied" | "unconfigured";
@@ -47,9 +48,16 @@ export function useAdminSession() {
     await signInWithEmailAndPassword(auth, email.trim(), password);
   };
 
+  const activateInvitation = async () => {
+    if (!auth?.currentUser) throw new Error("Sign in with the invited email account first.");
+    await activateInvitedAdminAccess();
+    await auth.currentUser.getIdToken(true);
+    window.location.reload();
+  };
+
   const logout = async () => {
     if (auth) await signOut(auth);
   };
 
-  return { state, user, role, login, logout };
+  return { state, user, role, login, logout, activateInvitation };
 }
