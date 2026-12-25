@@ -343,6 +343,14 @@ exports.loginWithPhonePassword = onCall({ region: REGION, enforceAppCheck: true,
       code: error?.code || "unknown",
       name: error?.name || "Error"
     });
+    // Surface only the non-sensitive processing stage for support diagnostics.
+    // Never include the phone number, password, credential document, or UID.
+    if (error instanceof HttpsError && error.code === "unauthenticated") {
+      throw new HttpsError(
+        error.code,
+        `${error.message} [LOGIN_DIAG: ${diagnosticStage}]`
+      );
+    }
     throw error;
   }
 });
