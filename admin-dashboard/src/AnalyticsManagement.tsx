@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, BadgeCheck, BarChart3, CreditCard, Film, Gift, Radio, RefreshCw, ShieldCheck, Users, Wallet, FileText } from "lucide-react";
 import { loadPlatformAnalytics, type AdminPlatformAnalytics } from "./adminApi";
-import { useAdminSession } from "./useAdminSession";
 
 const number = (v:number|null) => v === null ? "Restricted" : v.toLocaleString("en-IN");
 const time = (v:number) => new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
 
 export default function AnalyticsManagement() {
-  const session=useAdminSession();
   const [data,setData]=useState<AdminPlatformAnalytics|null>(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
