@@ -256,6 +256,26 @@ private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, m
     }).build()
     runCatching { transformer.start(composition, output.absolutePath) }.onFailure { onComplete(Result.failure(it)) }
 }
+@Composable
+private fun rememberProfileDisplayUrl(sourceUrl: String): String {
+    var resolvedUrl by remember(sourceUrl) { mutableStateOf(sourceUrl) }
+    LaunchedEffect(sourceUrl) {
+        resolvedUrl = ""
+        val objectPath = firebaseStorageObjectPath(sourceUrl)
+        if (objectPath.isNullOrBlank() ||
+            !(objectPath.startsWith("profile_photos/") || objectPath.startsWith("cover_photos/"))) {
+            resolvedUrl = sourceUrl
+        } else {
+            FirebaseStorage.getInstance().reference.child(objectPath).downloadUrl
+                .addOnSuccessListener { uri -> resolvedUrl = uri.toString() }
+                .addOnFailureListener { error ->
+                    android.util.Log.w("PpaProfileMedia", "Could not refresh profile display URL for " + objectPath, error)
+                }
+        }
+    }
+    return resolvedUrl
+}
+
 private fun firebaseStorageObjectPath(value: String): String? {
     if (value.startsWith("profile_photos/") || value.startsWith("cover_photos/")) return value
     val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return null
@@ -8604,12 +8624,16 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
             }
         }
 
+        // Refresh profile display URLs from Storage paths when the Profile screen is recreated.
+        val resolvedCoverPhotoUrl = rememberProfileDisplayUrl(coverPhotoUrl)
+        val resolvedProfilePhotoUrl = rememberProfileDisplayUrl(photoUrl)
+
         // Facebook-style cover with overlapping circular profile photo.
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(224.dp)) {
             Card(Modifier.fillMaxWidth().height(190.dp), shape = MaterialTheme.shapes.large) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (coverPhotoUrl.isNotBlank()) {
-                        AsyncImage(model = coverPhotoUrl, contentDescription = "Profile cover photo",
+                        AsyncImage(model = resolvedCoverPhotoUrl, contentDescription = "Profile cover photo",
                             modifier = Modifier.fillMaxSize().clickable { showCoverPhotoOptions = true }, contentScale = ContentScale.Crop)
                     } else {
                         Column(Modifier.fillMaxSize().clickable { showCoverPhotoOptions = true },
@@ -8634,7 +8658,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                     border = BorderStroke(4.dp, MaterialTheme.colorScheme.surface)
                 ) {
                     if (photoUrl.isNotBlank()) {
-                        AsyncImage(model = photoUrl, contentDescription = "Profile photo",
+                        AsyncImage(model = resolvedProfilePhotoUrl, contentDescription = "Profile photo",
                             modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -8713,12 +8737,14 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
             }
             if (profileTab == "Photos" || profileTab == "Reels") {
                 val isReels = profileTab == "Reels"
+                val currentProfileDisplayUrl = rememberProfileDisplayUrl(photoUrl)
+                val currentCoverDisplayUrl = rememberProfileDisplayUrl(coverPhotoUrl)
                 val currentProfilePhotos = listOfNotNull(
                     (photoOriginalUrl.ifBlank { photoUrl }).takeIf { it.isNotBlank() }?.let {
-                        ProfileGalleryItem("current-profile", photoUrl, photoUrl, "image", "Profile pictures", "Profile photo", it)
+                        ProfileGalleryItem("current-profile", currentProfileDisplayUrl, currentProfileDisplayUrl, "image", "Profile pictures", "Profile photo", it)
                     },
                     (coverPhotoOriginalUrl.ifBlank { coverPhotoUrl }).takeIf { it.isNotBlank() }?.let {
-                        ProfileGalleryItem("current-cover", coverPhotoUrl, coverPhotoUrl, "image", "Cover photos", "Cover photo", it)
+                        ProfileGalleryItem("current-cover", currentCoverDisplayUrl, currentCoverDisplayUrl, "image", "Cover photos", "Cover photo", it)
                     }
                 )
                 val gallerySource = galleryItems + currentProfilePhotos.filter { current ->
