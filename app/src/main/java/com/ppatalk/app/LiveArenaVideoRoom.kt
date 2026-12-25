@@ -2295,7 +2295,7 @@ internal fun LiveArenaVideoRoom(
                         },
                         confirmButton = {
                             Column(horizontalAlignment = Alignment.End) {
-                                TextButton(enabled = !viewerActionBusy && !viewerProfileLoading && viewerUid.isNotBlank(),
+                                TextButton(enabled = !viewerActionBusy && !viewerProfileLoading && viewerUid.isNotBlank() && !viewerBlocked,
                                     onClick = {
                                         viewerActionBusy = true
                                         functions.getHttpsCallable("inviteLiveArenaGuest")
