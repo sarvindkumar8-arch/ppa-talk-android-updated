@@ -91,6 +91,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.auth.FirebaseAuth
+import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.util.UUID
 import androidx.compose.ui.Alignment
@@ -451,6 +452,44 @@ internal fun LiveArenaVideoRoom(
                 livePollsLoading = false
             }
             .addOnFailureListener { livePollsLoading = false }
+    }
+
+    fun refreshSelectedViewerProfile(targetUid: String, onComplete: (() -> Unit)? = null) {
+        viewerProfileLoading = true
+        functions.getHttpsCallable("getLiveArenaViewerProfile")
+            .call(hashMapOf("roomId" to roomId, "targetUid" to targetUid))
+            .addOnSuccessListener { result ->
+                selectedViewerProfile = result.data as? Map<*, *>
+                viewerProfileLoading = false
+                onComplete?.invoke()
+            }
+            .addOnFailureListener { error ->
+                viewerProfileLoading = false
+                viewerActionMessage = error.localizedMessage ?: "Viewer profile could not be refreshed."
+                onComplete?.invoke()
+            }
+    }
+
+    fun moderateSelectedViewer(action: String, successMessage: String) {
+        val targetUid = selectedViewer?.get("uid") as? String ?: return
+        viewerActionBusy = true
+        viewerActionMessage = ""
+        functions.getHttpsCallable("moderateLiveArenaViewer")
+            .call(hashMapOf("roomId" to roomId, "targetUid" to targetUid, "action" to action))
+            .addOnSuccessListener {
+                when (action) {
+                    "block" -> blockedViewerIds = blockedViewerIds + targetUid
+                    "unblock" -> blockedViewerIds = blockedViewerIds - targetUid
+                    "mute" -> mutedViewerIds = mutedViewerIds + targetUid
+                    "unmute" -> mutedViewerIds = mutedViewerIds - targetUid
+                }
+                viewerActionMessage = successMessage
+                refreshSelectedViewerProfile(targetUid) { viewerActionBusy = false }
+            }
+            .addOnFailureListener { error ->
+                viewerActionBusy = false
+                viewerActionMessage = error.localizedMessage ?: "Viewer action failed."
+            }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -2143,18 +2182,9 @@ internal fun LiveArenaVideoRoom(
                                             modifier = Modifier.clickable(enabled = isHost && senderUid.isNotBlank() && senderUid != creatorUid) {
                                                 selectedViewer = chat
                                                 selectedViewerProfile = null
-                                                viewerProfileLoading = true
+                                                viewerProfileLoading = false
                                                 viewerActionMessage = ""
-                                                functions.getHttpsCallable("getLiveArenaViewerProfile")
-                                                    .call(hashMapOf("roomId" to roomId, "targetUid" to senderUid))
-                                                    .addOnSuccessListener { result ->
-                                                        selectedViewerProfile = result.data as? Map<*, *>
-                                                        viewerProfileLoading = false
-                                                    }
-                                                    .addOnFailureListener { error ->
-                                                        viewerProfileLoading = false
-                                                        viewerActionMessage = error.localizedMessage ?: "Viewer profile could not be loaded."
-                                                    }
+                                                refreshSelectedViewerProfile(senderUid)
                                             })
                                         Text(chat["text"] as? String ?: "", color = Color.White)
                                     }
@@ -2278,72 +2308,93 @@ internal fun LiveArenaVideoRoom(
                     val viewer = selectedViewer!!
                     val viewerUid = viewer["uid"] as? String ?: ""
                     val viewerData = selectedViewerProfile ?: emptyMap<Any, Any>()
-                    val viewerBlocked = viewerUid in blockedViewerIds
+                    val viewerName = viewerData["name"] as? String ?: viewer["displayName"] as? String ?: "Viewer"
+                    val viewerLiveId = viewerData["liveId"] as? String ?: "Not available"
+                    val viewerPhoto = viewerData["profilePhotoUrl"] as? String ?: ""
+                    val viewerStatus = viewerData["moderationStatus"] as? String ?: "active"
+                    val viewerInRoom = viewerData["activeInRoom"] as? Boolean ?: false
+                    val canManageViewer = viewerData["canManageViewers"] == true
+                    val canModerateViewerChat = viewerData["canModerateChat"] == true
+                    val viewerIsHost = viewerData["isHost"] == true
+                    val viewerBlocked = viewerStatus == "blocked"
+                    val viewerMuted = viewerStatus == "muted"
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { if (!viewerActionBusy) { selectedViewer = null; selectedViewerProfile = null } },
                         title = { Text("Viewer Profile") },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(viewerData["name"] as? String ?: viewer["displayName"] as? String ?: "Viewer",
-                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("PPA Live ID: " + (viewerData["liveId"] as? String ?: "Not available"))
-                                Text("Live ID is the viewer's unique creator profile ID.")
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (viewerPhoto.startsWith("https://")) {
+                                        AsyncImage(
+                                            model = viewerPhoto,
+                                            contentDescription = "Viewer profile photo",
+                                            modifier = Modifier.size(64.dp)
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(viewerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text("PPA Live ID: $viewerLiveId", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                Text(if (viewerInRoom) "Status: In this Live" else "Status: Not in this Live",
+                                    color = if (viewerInRoom) Color(0xFF80D89A) else Color.LightGray)
+                                Text("Moderation: " + viewerStatus.replaceFirstChar { it.uppercase() },
+                                    color = if (viewerBlocked || viewerStatus == "removed") Color(0xFFFF8A80) else Color.White)
                                 if (viewerProfileLoading) CircularProgressIndicator()
                                 if (viewerActionMessage.isNotBlank()) Text(viewerActionMessage, color = MaterialTheme.colorScheme.error)
-                                if (viewerBlocked) Text("This viewer is blocked in this Live.", color = MaterialTheme.colorScheme.error)
                             }
                         },
                         confirmButton = {
                             Column(horizontalAlignment = Alignment.End) {
-                                TextButton(enabled = !viewerActionBusy && !viewerProfileLoading && viewerUid.isNotBlank() && !viewerBlocked,
-                                    onClick = {
-                                        viewerActionBusy = true
-                                        functions.getHttpsCallable("inviteLiveArenaGuest")
-                                            .call(hashMapOf("roomId" to roomId, "targetUid" to viewerUid))
-                                            .addOnSuccessListener {
-                                                viewerActionBusy = false
-                                                viewerActionMessage = "Guest invitation sent."
-                                            }
-                                            .addOnFailureListener { error ->
-                                                viewerActionBusy = false
-                                                viewerActionMessage = error.localizedMessage ?: "Invitation could not be sent."
-                                            }
-                                    }) { Text(if (viewerActionBusy) "Please wait…" else "Invite to Live") }
-                                TextButton(enabled = !viewerActionBusy && viewerUid.isNotBlank(),
-                                    onClick = {
-                                        viewerActionBusy = true
-                                        val action = if (viewerBlocked) "unblock" else "block"
-                                        functions.getHttpsCallable("moderateLiveArenaViewer")
-                                            .call(hashMapOf("roomId" to roomId, "targetUid" to viewerUid, "action" to action))
-                                            .addOnSuccessListener {
-                                                blockedViewerIds = if (viewerBlocked) blockedViewerIds - viewerUid else blockedViewerIds + viewerUid
-                                                viewerActionBusy = false
-                                                viewerActionMessage = if (viewerBlocked) "Viewer unblocked." else "Viewer blocked."
-                                            }
-                                            .addOnFailureListener { error ->
-                                                viewerActionBusy = false
-                                                viewerActionMessage = error.localizedMessage ?: "Could not update block status."
-                                            }
-                                    }) { Text(if (viewerBlocked) "Unblock User" else "Block User") }
-                                TextButton(enabled = !viewerActionBusy && viewerUid.isNotBlank(),
-                                    onClick = {
-                                        viewerActionBusy = true
-                                        functions.getHttpsCallable("moderateLiveArenaViewer")
-                                            .call(hashMapOf("roomId" to roomId, "targetUid" to viewerUid, "action" to "remove"))
-                                            .addOnSuccessListener {
-                                                viewerActionBusy = false
-                                                viewerActionMessage = "Viewer removed from this Live."
-                                                selectedViewer = null
-                                                selectedViewerProfile = null
-                                            }
-                                            .addOnFailureListener { error ->
-                                                viewerActionBusy = false
-                                                viewerActionMessage = error.localizedMessage ?: "Could not remove viewer."
-                                            }
-                                    }) { Text("Remove from Live") }
+                                if (viewerIsHost && viewerInRoom && !viewerBlocked && viewerStatus != "removed") {
+                                    TextButton(enabled = !viewerActionBusy && !viewerProfileLoading && viewerUid.isNotBlank(),
+                                        onClick = {
+                                            viewerActionBusy = true
+                                            viewerActionMessage = ""
+                                            functions.getHttpsCallable("inviteLiveArenaGuest")
+                                                .call(hashMapOf("roomId" to roomId, "targetUid" to viewerUid))
+                                                .addOnSuccessListener {
+                                                    viewerActionBusy = false
+                                                    viewerActionMessage = "Guest invitation sent."
+                                                }
+                                                .addOnFailureListener { error ->
+                                                    viewerActionBusy = false
+                                                    viewerActionMessage = error.localizedMessage ?: "Invitation could not be sent."
+                                                }
+                                        }) { Text(if (viewerActionBusy) "Please wait…" else "Invite as Guest") }
+                                }
+                                if (canModerateViewerChat && viewerInRoom && !viewerBlocked && viewerStatus != "removed") {
+                                    TextButton(enabled = !viewerActionBusy && !viewerProfileLoading,
+                                        onClick = {
+                                            moderateSelectedViewer(
+                                                if (viewerMuted) "unmute" else "mute",
+                                                if (viewerMuted) "Viewer unmuted." else "Viewer muted."
+                                            )
+                                        }) { Text(if (viewerMuted) "Unmute Chat" else "Mute Chat") }
+                                }
+                                if (canManageViewer) {
+                                    TextButton(enabled = !viewerActionBusy && !viewerProfileLoading && viewerUid.isNotBlank(),
+                                        onClick = {
+                                            moderateSelectedViewer(
+                                                if (viewerBlocked) "unblock" else "block",
+                                                if (viewerBlocked) "Viewer unblocked." else "Viewer blocked."
+                                            )
+                                        }) { Text(if (viewerBlocked) "Unblock User" else "Block User") }
+                                    if (viewerInRoom && !viewerBlocked && viewerStatus != "removed") {
+                                        TextButton(enabled = !viewerActionBusy && !viewerProfileLoading && viewerUid.isNotBlank(),
+                                            onClick = { moderateSelectedViewer("remove", "Viewer removed from this Live.") }
+                                        ) { Text("Remove from Live") }
+                                    }
+                                }
                             }
                         },
-                        dismissButton = { TextButton(enabled = !viewerActionBusy, onClick = { selectedViewer = null; selectedViewerProfile = null }) { Text("Close") } }
+                        dismissButton = {
+                            TextButton(enabled = !viewerActionBusy, onClick = {
+                                selectedViewer = null
+                                selectedViewerProfile = null
+                                viewerActionMessage = ""
+                            }) { Text("Close") }
+                        }
                     )
                 }
                 if (reportTargetUid.isNotBlank()) {
