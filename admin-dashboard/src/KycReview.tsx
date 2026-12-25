@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Download, ExternalLink, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { getCreatorKycDocumentUrl, loadCreatorKycCases, reviewCreatorKyc, type CreatorKycCase } from "./adminApi";
 
 export default function KycReview() {
@@ -10,6 +10,8 @@ export default function KycReview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
     try { setCases(await loadCreatorKycCases()); }
@@ -42,12 +44,39 @@ export default function KycReview() {
     finally { setBusy(""); }
   };
   const date = (value: number | null) => value == null ? "—" : new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const filteredCases = cases.filter((item) => {
+    const term = search.trim().toLowerCase();
+    const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+    const matchesSearch = !term || [item.uid, item.legalName, item.status].some((value) => value.toLowerCase().includes(term));
+    return matchesStatus && matchesSearch;
+  });
+  const exportCsv = () => {
+    const cell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const rows = [
+      ["Creator UID", "Legal Name", "KYC Status", "Identity Verified", "Age 18+ Verified", "Submitted At", "Reviewed At"],
+      ...filteredCases.map((item) => [item.uid, item.legalName, item.status, item.identityVerified ? "Yes" : "No", item.ageVerified ? "Yes" : "No", date(item.submittedAt), date(item.reviewedAt)])
+    ];
+    const csv = "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = "ppa-connect-kyc-review.csv"; anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   return <section className="panel-card operations-panel">
     <div className="panel-heading"><div><h3>Creator identity verification</h3><p>Government identity evidence and 18+ check. Legal name need not match Live display name.</p></div><button className="audit-refresh" type="button" onClick={() => void refresh()} disabled={loading} aria-label="Refresh KYC cases"><RefreshCw size={15} /></button></div>
     <div className="finance-safety-note"><ShieldCheck size={16} /> Only KYC and Super Admin can open private documents using short-lived links. Finance cannot access identity documents.</div>
     {error && <p className="admin-feedback error" role="alert">{error}</p>}{message && <p className="admin-feedback success" role="status">{message}</p>}
-    {loading ? <p className="audit-empty">Loading KYC cases…</p> : cases.length === 0 ? <p className="audit-empty"><BadgeCheck size={17} /> No submitted KYC cases found.</p> :
-      <div className="kyc-case-list">{cases.map((item) => {
+    <div className="audit-toolbar">
+      <label className="audit-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search creator UID or legal name…" /></label>
+      <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter KYC status">
+        <option value="all">All statuses</option><option value="pending">Pending</option><option value="more_info">More info</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+      </select>
+      <button type="button" className="audit-export" onClick={exportCsv} disabled={filteredCases.length === 0}><Download size={15} /> Export CSV</button>
+      <span className="audit-count">{filteredCases.length} of {cases.length} cases</span>
+    </div>
+    {loading ? <p className="audit-empty">Loading KYC cases…</p> : cases.length === 0 ? <p className="audit-empty"><BadgeCheck size={17} /> No submitted KYC cases found.</p> : filteredCases.length === 0 ? <p className="audit-empty">No KYC cases match these filters.</p> :
+      <div className="kyc-case-list">{filteredCases.map((item) => {
         const pending = ["pending", "more_info"].includes(item.status);
         return <article className="kyc-case-card" key={item.uid}>
           <div className="kyc-case-top"><div><h4>{item.legalName}</h4><small>UID: {item.uid}</small></div><span className={"finance-status " + item.status}>{item.status.replace("_", " ")}</span></div>
