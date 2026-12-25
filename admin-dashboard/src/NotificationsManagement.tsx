@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bell, CheckCircle2, Clock3, RefreshCw, Send, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, Bell, CheckCircle2, Clock3, Download, RefreshCw, Search, Send, ShieldCheck, Users } from "lucide-react";
 import { loadAdminAnnouncements, sendAdminAnnouncement, type AdminAnnouncement } from "./adminApi";
 
 const stamp = (value: number | null) => value ? new Date(value).toLocaleString("en-IN") : "—";
@@ -13,6 +13,8 @@ export default function NotificationsManagement() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const refresh = async () => {
     setLoading(true); setError("");
@@ -21,6 +23,25 @@ export default function NotificationsManagement() {
     finally { setLoading(false); }
   };
   useEffect(() => { void refresh(); }, []);
+  const filteredItems = items.filter((item) => {
+    const term = search.trim().toLowerCase();
+    const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+    const matchesSearch = !term || [item.id, item.title, item.body, item.status].some((value) => value.toLowerCase().includes(term));
+    return matchesStatus && matchesSearch;
+  });
+  const exportCsv = () => {
+    const cell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const rows = [
+      ["Announcement ID", "Title", "Message", "Status", "Registered Tokens", "Delivered", "Failed", "Recipient Limit Reached", "Created At", "Delivery Completed At"],
+      ...filteredItems.map((item) => [item.id, item.title, item.body, item.status, item.registeredTokensFound, item.successCount, item.failureCount, item.recipientLimitReached ? "Yes" : "No", stamp(item.createdAt), stamp(item.deliveryCompletedAt)])
+    ];
+    const csv = "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = "ppa-connect-announcements.csv"; anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
 
   const submit = async () => {
     setError(""); setResult("");
@@ -58,7 +79,15 @@ export default function NotificationsManagement() {
       </section>
       <section className="panel-card notification-history">
         <div className="panel-heading"><div><h3>Announcement history</h3><p>Latest 50 admin announcements</p></div><span className="count-pill">{items.length} records</span></div>
-        {loading ? <div className="module-loading"><RefreshCw size={17}/> Loading history…</div> : !items.length ? <div className="empty-state">No announcements sent yet.</div> : items.map(item=><article className="announcement-row" key={item.id}>
+        <div className="audit-toolbar">
+          <label className="audit-search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search title, message, ID…"/></label>
+          <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} aria-label="Filter announcement status">
+            <option value="all">All statuses</option><option value="sent">Sent</option><option value="partially_sent">Partially sent</option><option value="failed">Failed</option><option value="pending">Pending</option>
+          </select>
+          <button type="button" className="audit-export" onClick={exportCsv} disabled={!filteredItems.length}><Download size={15}/> Export CSV</button>
+          <span className="audit-count">{filteredItems.length} of {items.length} records</span>
+        </div>
+        {loading ? <div className="module-loading"><RefreshCw size={17}/> Loading history…</div> : !items.length ? <div className="empty-state">No announcements sent yet.</div> : !filteredItems.length ? <div className="empty-state">No announcements match these filters.</div> : filteredItems.map(item=><article className="announcement-row" key={item.id}>
           <div className="announcement-row-head"><b>{item.title}</b><span className={`payment-status ${statusTone(item.status)}`}>{item.status.replace(/_/g," ")}</span></div>
           <p>{item.body}</p><small><Clock3 size={12}/> {stamp(item.createdAt)}</small>
           <div className="announcement-delivery"><span><CheckCircle2 size={13}/> {item.successCount} delivered</span><span><AlertTriangle size={13}/> {item.failureCount} failed</span><span><Users size={13}/> {item.registeredTokensFound} tokens</span></div>
