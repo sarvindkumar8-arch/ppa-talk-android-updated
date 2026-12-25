@@ -109,7 +109,7 @@ service cloud.firestore {
           && request.resource.data.photoUrl is string
           && request.resource.data.photoOriginalPath is string
           && request.resource.data.mediaType == 'image'
-          && request.resource.data.photoKind == 'profile'
+          && request.resource.data.photoKind in ['profile', 'cover']
           && request.resource.data.keys().hasOnly([
             'uid', 'photoUrl', 'photoOriginalPath', 'mediaType', 'photoKind', 'createdAt'
           ]);

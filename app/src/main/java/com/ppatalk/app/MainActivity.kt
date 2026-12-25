@@ -8515,9 +8515,12 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                     savedProfilePhotoItems = snap.documents.mapNotNull { doc ->
                         val url = doc.getString("photoUrl").orEmpty()
                         val originalPath = doc.getString("photoOriginalPath").orEmpty()
-                        if (url.isBlank() || originalPath.isBlank()) null else ProfileGalleryItem(
-                            doc.id, url, url, "image", "Profile pictures", "Profile photo", originalPath,
-                            doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
+                        val photoKind = doc.getString("photoKind").orEmpty().lowercase()
+                        if (url.isBlank() || originalPath.isBlank() || photoKind !in listOf("profile", "cover")) null else ProfileGalleryItem(
+                            doc.id, url, url, "image",
+                            if (photoKind == "cover") "Cover photos" else "Profile pictures",
+                            if (photoKind == "cover") "Cover photo" else "Profile photo",
+                            originalPath, doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
                     }.sortedByDescending { it.createdAt }
                 }
             }
@@ -8662,21 +8665,21 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                 } else {
                                                     photoUrl = displayDownload.toString()
                                                     photoOriginalUrl = originalRef.path
-                                                    // Save every profile-photo upload in the owner's private Photos album,
-                                                    // independent of public/private profile visibility.
-                                                    val savedPhotoId = "profile_" + System.currentTimeMillis().toString()
-                                                    firestore.collection("users").document(uid)
-                                                        .collection("profilePhotos").document(savedPhotoId).set(mapOf(
-                                                            "uid" to uid,
-                                                            "photoUrl" to displayDownload.toString(),
-                                                            "photoOriginalPath" to originalRef.path,
-                                                            "mediaType" to "image",
-                                                            "photoKind" to "profile",
-                                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                                        ))
-                                                        .addOnFailureListener { albumException ->
-                                                            android.util.Log.e("PpaProfileMedia", "Profile photo album save failed", albumException)
-                                                        }
+                                                // Save every profile/cover upload in the owner's private Photos album,
+                                                // independent of public/private profile visibility.
+                                                val savedPhotoId = (if (isCover) "cover_" else "profile_") + System.currentTimeMillis().toString()
+                                                firestore.collection("users").document(uid)
+                                                    .collection("profilePhotos").document(savedPhotoId).set(mapOf(
+                                                        "uid" to uid,
+                                                        "photoUrl" to displayDownload.toString(),
+                                                        "photoOriginalPath" to originalRef.path,
+                                                        "mediaType" to "image",
+                                                        "photoKind" to if (isCover) "cover" else "profile",
+                                                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                    ))
+                                                    .addOnFailureListener { albumException ->
+                                                        android.util.Log.e("PpaProfileMedia", "Profile/cover photo album save failed", albumException)
+                                                    }
                                                     // Keep the signed-in owner's private user document in sync.
                                                     // Private profiles intentionally omit photoUrl from profileDirectory;
                                                     // avatar widgets must still have an owner-authorized source.
@@ -8935,7 +8938,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 val gallerySource = (savedProfilePhotoItems + galleryItems + currentProfilePhotos)
                     .distinctBy { it.url }
                     .sortedByDescending { item ->
-                        if (item.id == "current-profile") Long.MAX_VALUE else item.createdAt
+                        when (item.id) {
+                            "current-profile", "current-cover" -> Long.MAX_VALUE
+                            else -> item.createdAt
+                        }
                     }
                 val filteredItems = gallerySource.filter { item ->
                     if (isReels) item.type == "video" else item.type == "image" && when (galleryFilter) {
