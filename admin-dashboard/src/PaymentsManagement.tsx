@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock3, CreditCard, RefreshCw, Search, ShoppingBag, Wallet } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, CreditCard, RefreshCw, Search, ShoppingBag, Wallet, Download } from "lucide-react";
 import { loadAdminPayments, type AdminPaymentsData } from "./adminApi";
 
 const money = (paise: number) => "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const date = (value: number | null) => value ? new Date(value).toLocaleString("en-IN") : "—";
+const csvCell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+const downloadCsv = (filename: string, headers: string[], rows: unknown[][]) => {
+  const csv = "\uFEFF" + [headers, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a"); link.href = url; link.download = filename;
+  document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+};
 const statusClass = (value: string) => /captured|paid|success/i.test(value) ? "payment-status good" : /refund|required|failed|error/i.test(value) ? "payment-status danger" : "payment-status pending";
 
 export default function PaymentsManagement() {
@@ -12,6 +19,7 @@ export default function PaymentsManagement() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"all" | "coins" | "marketplace">("all");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const refresh = async () => {
     setLoading(true); setError("");
@@ -22,9 +30,9 @@ export default function PaymentsManagement() {
   useEffect(() => { void refresh(); }, []);
 
   const coinOrders = useMemo(() => (data?.coinOrders ?? []).filter((o) =>
-    [o.id,o.uid,o.paymentStatus,o.providerOrderId,o.providerPaymentId].join(" ").toLowerCase().includes(query.toLowerCase())), [data,query]);
+    [o.id,o.uid,o.paymentStatus,o.providerOrderId,o.providerPaymentId].join(" ").toLowerCase().includes(query.toLowerCase()) && (statusFilter === "all" || o.paymentStatus.toLowerCase() === statusFilter)), [data,query,statusFilter]);
   const marketplaceOrders = useMemo(() => (data?.marketplaceOrders ?? []).filter((o) =>
-    [o.id,o.buyerId,o.sellerId,o.listingTitle,o.paymentStatus,o.orderStatus,o.providerOrderId,o.providerPaymentId].join(" ").toLowerCase().includes(query.toLowerCase())), [data,query]);
+    [o.id,o.buyerId,o.sellerId,o.listingTitle,o.paymentStatus,o.orderStatus,o.providerOrderId,o.providerPaymentId].join(" ").toLowerCase().includes(query.toLowerCase()) && (statusFilter === "all" || o.paymentStatus.toLowerCase() === statusFilter || o.orderStatus.toLowerCase() === statusFilter)), [data,query]);
   const refundReview = (data?.coinOrders ?? []).filter(o => /refund_required/i.test(o.paymentStatus)).length +
     (data?.marketplaceOrders ?? []).filter(o => /refund_required/i.test(o.paymentStatus) || /payment_review/i.test(o.orderStatus)).length;
   const paidCount = (data?.coinOrders ?? []).filter(o => o.paymentStatus === "captured").length +
@@ -47,6 +55,18 @@ export default function PaymentsManagement() {
         <button className={kind==="coins"?"active":""} onClick={()=>setKind("coins")}>Coin purchases</button>
         <button className={kind==="marketplace"?"active":""} onClick={()=>setKind("marketplace")}>Marketplace</button>
       </div>
+      <select className="users-filter" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+        <option value="all">All statuses</option>
+        {[...new Set([...(data?.coinOrders ?? []).map(o=>o.paymentStatus),...(data?.marketplaceOrders ?? []).flatMap(o=>[o.paymentStatus,o.orderStatus])])].sort().map(v=><option key={v} value={v.toLowerCase()}>{v}</option>)}
+      </select>
+      <button className="audit-export" type="button" disabled={!data} onClick={()=>{
+        if(kind==="coins") downloadCsv("ppa-coin-payments.csv",["Order ID","UID","Coins","Amount INR","Currency","Provider","Mode","Payment Status","Provider Order ID","Provider Payment ID","Created At","Paid At"],coinOrders.map(o=>[o.id,o.uid,o.coins,o.amountRupees,o.currency,o.provider,o.providerMode,o.paymentStatus,o.providerOrderId,o.providerPaymentId,date(o.createdAt),date(o.paidAt)]));
+        else if(kind==="marketplace") downloadCsv("ppa-marketplace-payments.csv",["Order ID","Listing ID","Listing","Buyer UID","Seller UID","Amount Paise","Currency","Fulfillment","Provider","Mode","Payment Status","Order Status","Provider Order ID","Provider Payment ID","Created At","Paid At"],marketplaceOrders.map(o=>[o.id,o.listingId,o.listingTitle,o.buyerId,o.sellerId,o.totalAmountPaise,o.currency,o.fulfillmentMethod,o.provider,o.providerMode,o.paymentStatus,o.orderStatus,o.providerOrderId,o.providerPaymentId,date(o.createdAt),date(o.paidAt)]));
+        else downloadCsv("ppa-all-payments.csv",["Type","Order ID","User / Buyer UID","Seller UID","Description","Amount","Currency","Payment Status","Order Status","Provider Order ID","Provider Payment ID","Created At","Paid At"],[
+          ...coinOrders.map(o=>["Coin",o.id,o.uid,"",o.coins+" coins",o.amountRupees,o.currency,o.paymentStatus,"",o.providerOrderId,o.providerPaymentId,date(o.createdAt),date(o.paidAt)]),
+          ...marketplaceOrders.map(o=>["Marketplace",o.id,o.buyerId,o.sellerId,o.listingTitle,o.totalAmountPaise,o.currency,o.paymentStatus,o.orderStatus,o.providerOrderId,o.providerPaymentId,date(o.createdAt),date(o.paidAt)])
+        ]);
+      }}><Download size={14}/> Export CSV</button>
     </div>
     {loading && !data ? <div className="module-loading"><RefreshCw size={18}/> Loading payment records…</div> : <>
       {(kind==="all" || kind==="coins") && <section className="panel-card payments-panel">
