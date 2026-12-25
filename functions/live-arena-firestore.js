@@ -1578,6 +1578,18 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const room = await roomRef(roomId).get();
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
     if (room.get("hostUid") !== uid) fail("permission-denied", "Only the Live host can invite guests.");
+    if (requestedGuestUid) {
+      const [viewerAccess, viewerModeration] = await Promise.all([
+        db.collection("liveArenaRoomAccess").doc(requestId(guestUid, roomId)).get(),
+        db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(guestUid).get()
+      ]);
+      if (!viewerAccess.exists || viewerAccess.get("activeInRoom") === false) {
+        fail("failed-precondition", "This viewer is no longer in your Live room.");
+      }
+      if (viewerModeration.exists && ["blocked", "removed"].includes(viewerModeration.get("status"))) {
+        fail("permission-denied", "This viewer is blocked or removed from your Live room.");
+      }
+    }
     const guestProfile = await requireLiveUser(guestUid);
     const invitationRef = db.collection("liveArenaGuestInvitations").doc();
     const guestRef = roomRef(roomId).collection("guests").doc(guestUid);
