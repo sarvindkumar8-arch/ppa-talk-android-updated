@@ -47,7 +47,8 @@ export default function FriendsGroupsManagement() {
     const headers = view === "friends" ? ["Owner Name","Owner Username","Owner UID","Friend Name","Friend Username","Friend UID"] : view === "requests" ? ["Request ID","From UID","To UID","Status"] : view === "groups" ? ["Group ID","Name","Description","Owner UID","Members","Admins","Visibility","Created At"] : ["Invitation ID","Group ID","Group Name","Inviter UID","Invited UID","Status","Created At"];
     const rows = filtered.map((item) => { const r = item as unknown as Record<string, unknown>; return view === "friends" ? [r.ownerName,r.ownerUsername,r.ownerUid,r.friendName,r.friendUsername,r.friendUid] : view === "requests" ? [r.id,r.fromUid,r.toUid,r.status] : view === "groups" ? [r.id,r.name,r.description,r.ownerUid,r.memberCount,r.adminCount,r.visibility,r.createdAt ? new Date(Number(r.createdAt)).toISOString() : ""] : [r.id,r.groupId,r.groupName,r.inviterUid,r.invitedUid,r.status,r.createdAt ? new Date(Number(r.createdAt)).toISOString() : ""]; });
     downloadCsv("ppa-connect-"+view+"-"+new Date().toISOString().slice(0,10)+".csv", [headers,...rows]);
-  };\n  const filterOptions = view === "groups" ? ["public","private"] : ["pending","accepted","rejected","declined"];
+  };
+  const filterOptions = view === "groups" ? ["public","private"] : ["pending","accepted","rejected","declined"];
   return <section className="community-management panel-card">
     <div className="community-toolbar">
       <label className="feed-search"><Search size={16}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search names, IDs, groups or status"/></label>
@@ -61,7 +62,7 @@ export default function FriendsGroupsManagement() {
       <div><UsersRound size={17}/><b>{data.groups.length}</b><span>Groups loaded</span></div>
       <div><UserRound size={17}/><b>{pendingInvitations.length}</b><span>Pending group invites</span></div>
     </div>
-    <div className="community-tabs">{tabs.map((tab) => <button key={tab.id} className={view === tab.id ? "selected" : ""} onClick={() => setView(tab.id)}>{tab.label}<span>{tab.count}</span></button>)}</div>
+    <div className="community-tabs">{tabs.map((tab) => <button key={tab.id} className={view === tab.id ? "selected" : ""} onClick={() => { setView(tab.id); setStatusFilter("all"); }}>{tab.label}<span>{tab.count}</span></button>)}</div>
     {error && <div className="users-alert error">{error}</div>}
     {loading ? <div className="users-empty">Loading protected community records…</div> : filtered.length === 0 ? <div className="users-empty">No records found in this view.</div> :
       <div className="users-table-wrap">
