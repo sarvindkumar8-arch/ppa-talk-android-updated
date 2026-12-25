@@ -39,3 +39,36 @@
 .admin-directory-heading p{font-size:9px;color:#8996a7;margin:5px 0 0}
 .admin-directory-heading button{border:1px solid #dce4ee;border-radius:7px;background:#fff;color:#52647b;padding:7px 10px;font-size:9px;font-weight:700}
 .admin-directory-heading button:disabled{opacity:.55}
+
+.finance-adjustments{display:grid;grid-template-columns:minmax(280px,.85fr) minmax(0,1.4fr);gap:16px;align-items:start}
+.finance-adjustment-panel,.finance-requests-panel{padding:22px;min-width:0}
+.finance-safety-note{display:flex;align-items:flex-start;gap:9px;padding:12px;border:1px solid #dcebe2;background:#f3faf5;color:#47735a;border-radius:8px;font-size:10px;line-height:1.6;margin:17px 0}
+.finance-safety-note svg{flex:none}
+.finance-adjustment-form{gap:8px}
+.finance-field-hint{font-size:9px;color:#8996a7;margin:-3px 0 4px}
+.finance-adjustment-form button{margin-top:8px}
+.finance-request-list{display:grid;gap:10px;margin-top:15px}
+.finance-request-card{border:1px solid #e9edf3;border-radius:10px;padding:14px}
+.finance-request-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.finance-request-amount{display:block;font:800 15px Manrope;color:#263951}
+.finance-request-top small{display:block;color:#8b98a8;font-size:9px;margin-top:4px;overflow-wrap:anywhere}
+.finance-status{font-size:8px;text-transform:uppercase;letter-spacing:.7px;font-weight:700;border-radius:20px;padding:5px 8px;background:#f0f3f7;color:#64758a}
+.finance-status.pending{background:#fff5e4;color:#94651e}
+.finance-status.approved{background:#eaf6ef;color:#32734e}
+.finance-status.rejected{background:#fff0ee;color:#a83c35}
+.finance-request-reason{font-size:10px;line-height:1.55;color:#52647a;margin:12px 0}
+.finance-request-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#9aa5b2;font-size:8px;border-top:1px solid #eff2f6;padding-top:9px}
+.finance-waiting{font-size:9px;color:#8a6c35;background:#fff8eb;border-radius:7px;padding:9px;margin:12px 0 0}
+.finance-review{margin-top:13px;display:grid;gap:7px}
+.finance-review label{font-size:9px;font-weight:700;color:#53647a}
+.finance-review textarea{width:100%;border:1px solid #dce4ee;border-radius:7px;padding:9px;font:inherit;font-size:10px;resize:vertical}
+.finance-review-actions{display:flex;justify-content:flex-end;gap:8px}
+.finance-review-actions button{display:flex;align-items:center;gap:5px;border-radius:7px;padding:8px 10px;font-size:9px;font-weight:700}
+.finance-review-actions button:disabled{opacity:.55}
+.finance-reject{border:1px solid #f0d6d3;background:#fff7f6;color:#a84c45}
+.finance-approve{border:0;background:#173a58;color:#fff}
+.finance-reviewed{display:grid;gap:6px;margin-top:11px;color:#8d99a8;font-size:9px}
+.finance-reviewed b{color:#32734e;font-size:9px}
+.finance-reviewed p{margin:0;color:#68798e;font-size:9px;line-height:1.5}
+@media(max-width:1050px){.finance-adjustments{grid-template-columns:1fr}}
+@media(max-width:760px){.finance-adjustment-panel,.finance-requests-panel{padding:15px}.finance-request-meta{display:grid}}
