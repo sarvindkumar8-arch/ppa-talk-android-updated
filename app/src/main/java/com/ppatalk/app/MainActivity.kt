@@ -8785,8 +8785,9 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     }
                                 }
                             } else {
+                            val resolvedThumbnailUrl = rememberProfileDisplayUrl(item.thumbnailUrl)
                             Box(Modifier.weight(1f).aspectRatio(1f).clip(MaterialTheme.shapes.small).clickable { openGalleryItem(item) }) {
-                                AsyncImage(model = item.thumbnailUrl, contentDescription = item.caption.ifBlank { "Open media" },
+                                AsyncImage(model = resolvedThumbnailUrl, contentDescription = item.caption.ifBlank { "Open media" },
                                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 if (item.type == "video") Icon(Icons.Default.PlayCircleFilled, contentDescription = "Play reel",
                                     tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
@@ -9187,9 +9188,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                             albumNames.forEach { album ->
                                 val albumItems = ownPhotoItems.filter { it.category == album }
                                 if (albumItems.isNotEmpty()) {
+                                    val albumCoverUrl = rememberProfileDisplayUrl(albumItems.first().thumbnailUrl)
                                     Row(Modifier.fillMaxWidth().clickable { photoLibraryAlbum = album }.padding(vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        AsyncImage(model = albumItems.first().thumbnailUrl, contentDescription = album,
+                                        AsyncImage(model = albumCoverUrl, contentDescription = album,
                                             modifier = Modifier.size(76.dp).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
                                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                             Text(album, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
