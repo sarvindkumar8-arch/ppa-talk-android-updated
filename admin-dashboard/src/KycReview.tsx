@@ -18,10 +18,16 @@ export default function KycReview() {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   const openDocument = async (item: CreatorKycCase, storagePath: string) => {
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) { setError("Allow pop-ups to securely open the identity document."); return; }
     setBusy(item.uid); setError("");
-    try { const url = await getCreatorKycDocumentUrl({ uid: item.uid, storagePath }); window.open(url, "_blank", "noopener,noreferrer"); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to open identity document."); }
-    finally { setBusy(""); }
+    try {
+      const url = await getCreatorKycDocumentUrl({ uid: item.uid, storagePath });
+      popup.location.href = url;
+    } catch (cause) {
+      popup.close();
+      setError(cause instanceof Error ? cause.message : "Unable to open identity document.");
+    } finally { setBusy(""); }
   };
   const review = async (item: CreatorKycCase, decision: "approve" | "reject" | "more_info") => {
     const reason = (reasons[item.uid] || "").trim();
