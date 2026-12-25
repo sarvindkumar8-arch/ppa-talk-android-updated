@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { ShieldCheck, UserCog } from "lucide-react";
 import { auth } from "./firebase";
+import { loadAdministrators, type AdminDirectoryEntry } from "./adminApi";
 
 type Operation = "set_role" | "suspend" | "reactivate";
 type Role = "super_admin" | "finance" | "kyc" | "moderation";
@@ -14,6 +15,19 @@ export default function AdminManagement() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
+  const [administrators, setAdministrators] = useState<AdminDirectoryEntry[]>([]);
+  const [directoryError, setDirectoryError] = useState("");
+  const [directoryBusy, setDirectoryBusy] = useState(true);
+
+  const refreshDirectory = async () => {
+    setDirectoryBusy(true);
+    setDirectoryError("");
+    try { setAdministrators(await loadAdministrators()); }
+    catch (cause) { setDirectoryError(cause instanceof Error ? cause.message : "Unable to load administrator directory."); }
+    finally { setDirectoryBusy(false); }
+  };
+
+  useEffect(() => { void refreshDirectory(); }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -39,6 +53,7 @@ export default function AdminManagement() {
       setFeedback("Access updated successfully. Role: " + response.data.role + " · Status: " + response.data.status);
       setTargetUid("");
       setReason("");
+      await refreshDirectory();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to update administrator access.");
     } finally {
@@ -74,5 +89,15 @@ export default function AdminManagement() {
       <button type="submit" disabled={busy}>{busy ? "Updating access…" : "Confirm administrator change"}</button>
     </form>
     <div className="admin-management-foot"><UserCog size={15} /> This currently manages existing Firebase accounts. New-account invitations require an approved email delivery workflow.</div>
+    <div className="admin-directory-heading"><div><h4>Managed administrators</h4><p>Only accounts previously added to the admin directory appear here.</p></div><button type="button" onClick={() => void refreshDirectory()} disabled={directoryBusy}>Refresh</button></div>
+    {directoryError && <p className="admin-feedback error" role="alert">{directoryError}</p>}
+    {directoryBusy ? <p className="audit-empty">Loading administrator directory…</p> : administrators.length === 0
+      ? <p className="audit-empty">No managed administrator records yet.</p>
+      : <div className="audit-table-wrap"><table className="audit-table">
+        <thead><tr><th>Email</th><th>UID</th><th>Role</th><th>Status</th></tr></thead>
+        <tbody>{administrators.map((admin) => <tr key={admin.uid}>
+          <td>{admin.email || "—"}</td><td>{admin.uid}</td><td>{admin.role || "—"}</td><td>{admin.status}</td>
+        </tr>)}</tbody>
+      </table></div>}
   </section>;
 }
