@@ -3,6 +3,8 @@ import AdminAccess from "./AdminAccess";
 import AdminManagement from "./AdminManagement";
 import AdminAuditLogs from "./AdminAuditLogs";
 import FinancialAdjustments from "./FinancialAdjustments";
+import KycReview from "./KycReview";
+import Withdrawals from "./Withdrawals";
 import { useAdminSession, type AdminRole } from "./useAdminSession";
 import { loadAdminSummary, type AdminSummary } from "./adminApi";
 import {
@@ -42,8 +44,8 @@ function buildStats(summary: AdminSummary | null, role: AdminRole | null) {
     { label: "Live rooms", value: number(summary?.liveRooms), note: summary?.liveRooms == null ? "Not available for this role" : "Live server count", icon: Radio, tone: "purple" },
     { label: "Open reports", value: number(summary?.openReports), note: summary?.openReports == null ? "Not available for this role" : "Awaiting moderation", icon: Flag, tone: "amber" }
   ];
-  if (role === "finance") return [...base.slice(0, 2), { label: "Pending withdrawals", value: number(summary?.pendingWithdrawals), note: "Withdrawal workflow not provisioned", icon: ArrowDownLeft, tone: "green" }];
-  if (role === "kyc") return [{ label: "Pending KYC", value: number(summary?.pendingKyc), note: "KYC workflow not provisioned", icon: BadgeCheck, tone: "amber" }];
+  if (role === "finance") return [...base.slice(0, 2), { label: "Pending withdrawals", value: number(summary?.pendingWithdrawals), note: "Pending payout requests", icon: ArrowDownLeft, tone: "green" }];
+  if (role === "kyc") return [{ label: "Pending KYC", value: number(summary?.pendingKyc), note: "Awaiting identity review", icon: BadgeCheck, tone: "amber" }];
   return [...base, { label: "Pending KYC", value: number(summary?.pendingKyc), note: "KYC workflow not provisioned", icon: BadgeCheck, tone: "green" }];
 }
 
@@ -183,7 +185,7 @@ export default function App() {
                 </div>
               </article>
             </section>
-          </> : active === "Admin Management" ? <><AdminManagement /><AdminAuditLogs /></> : active === "Coins & Wallet" ? <FinancialAdjustments /> : <section className="module-placeholder panel-card">
+          </> : active === "Admin Management" ? <><AdminManagement /><AdminAuditLogs /></> : active === "Coins & Wallet" ? <FinancialAdjustments /> : active === "Withdrawals" ? <Withdrawals /> : active === "KYC Review" ? <KycReview /> : <section className="module-placeholder panel-card">
             <div className="placeholder-icon"><current.icon size={25} /></div>
             <span className="eyebrow">{current.group.toUpperCase()}</span>
             <h2>{active}</h2>
