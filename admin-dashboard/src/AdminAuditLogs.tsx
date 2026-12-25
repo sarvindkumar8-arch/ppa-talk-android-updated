@@ -39,8 +39,8 @@ export default function AdminAuditLogs() {
     const rows = filtered.map((entry) => [date(entry.createdAt), entry.actorEmail || "", entry.actorUid,
       entry.actorRole, entry.action, entry.target, entry.targetEmail || "", entry.targetRole || "", entry.reason, entry.outcome]);
     const csvCell = (value: string) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-    const csv = [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\\r\\n");
-    const url = URL.createObjectURL(new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+    const csv = [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "ppa-connect-admin-audit.csv";
