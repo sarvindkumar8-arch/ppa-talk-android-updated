@@ -17,15 +17,15 @@ Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Ba
 - Sidebar navigation is filtered by role. This is only a UI convenience; it is not a security boundary.
 - The overview calls the server-authorized adminGetDashboardSummary callable. Community counts are role-scoped; KYC and withdrawal counts remain unavailable until those workflows are provisioned.
 - adminUpdateAdminAccess lets a Super Admin assign/change roles and suspend/reactivate existing Firebase Auth accounts. Every successful action writes an audit record. It blocks self-changes and Super Admin suspension. Active Super Admin accounts also cannot be demoted to Finance, KYC or Moderation through this ordinary workflow, preventing accidental loss of the platform recovery role.
-- Super Admin can create a new administrator account with a random unknown password and a pending role record. The callable returns separate Firebase email-verification and password-setup links; the invitee must verify the email, set a password, sign in and explicitly activate the invitation before custom admin claims are issued. Link delivery is manual until a transactional email provider and production dashboard domain are configured. Production hosting is not configured.
+- Super Admin can create a new administrator account with a random unknown password and a pending role record. After the callable creates the account, the dashboard asks Firebase Authentication to send its built-in password-reset/setup email. The invitee sets a password, signs in, requests a Firebase email-verification message from the access screen, verifies the address and activates the invitation. The server checks the verified ID token and grants custom admin claims only after activation. No SMTP credentials or third-party email provider are stored in the dashboard.
 
 ## Firebase Web setup
 1. In Firebase Console → Project settings → Your apps, create/select the Web App for project `ppa-talk`.
 2. Copy its Web configuration into `admin-dashboard/.env`, using `.env.example` as the template.
 3. Enable Email/Password under Firebase Authentication → Sign-in method.
 4. Add the actual dashboard hostname to Authentication → Settings → Authorized domains.
-5. Before enabling invitations, set `ADMIN_DASHBOARD_URL` in the Functions environment to that real HTTPS hostname. Invitation creation intentionally fails closed until this is configured.
-5. Have a trusted server/Admin SDK operator provision the first Super Admin with custom claims `{ admin: true, adminRole: "super_admin" }`. Never let a browser client assign its own admin claims.
+5. Configure the password-reset and email-address-verification templates in Firebase Authentication → Templates. The invitation flow uses Firebase Authentication built-in email delivery; no SMTP provider or `ADMIN_DASHBOARD_URL` Functions setting is required for the default Firebase action handler.
+6. Have a trusted server/Admin SDK operator provision the first Super Admin with custom claims `{ admin: true, adminRole: "super_admin" }`. Never let a browser client assign its own admin claims.
 
 Do not commit `.env`. Never put service-account credentials in Vite variables or browser code. Mandatory admin-login 2FA is intentionally not included.
 

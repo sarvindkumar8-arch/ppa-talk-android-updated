@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signOut,
   type User
@@ -50,14 +51,20 @@ export function useAdminSession() {
 
   const activateInvitation = async () => {
     if (!auth?.currentUser) throw new Error("Sign in with the invited email account first.");
+    await auth.currentUser.getIdToken(true);
     await activateInvitedAdminAccess();
     await auth.currentUser.getIdToken(true);
     window.location.reload();
+  };
+
+  const sendVerificationEmail = async () => {
+    if (!auth?.currentUser) throw new Error("Sign in with the invited email account first.");
+    await sendEmailVerification(auth.currentUser);
   };
 
   const logout = async () => {
     if (auth) await signOut(auth);
   };
 
-  return { state, user, role, login, logout, activateInvitation };
+  return { state, user, role, login, logout, activateInvitation, sendVerificationEmail };
 }

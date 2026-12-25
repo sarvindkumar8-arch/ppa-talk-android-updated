@@ -2157,10 +2157,6 @@ exports.adminCreateAdminInvitation = onCall({ region: REGION, maxInstances: 5 },
       !roles.includes(role) || reason.length < 10 || reason.length > 500) {
     throw new HttpsError("invalid-argument", "Enter a valid email, administrator role and reason (10–500 characters).");
   }
-  const dashboardUrl = process.env.ADMIN_DASHBOARD_URL;
-  if (typeof dashboardUrl !== "string" || !/^https:\/\//.test(dashboardUrl)) {
-    throw new HttpsError("failed-precondition", "Configure ADMIN_DASHBOARD_URL with the real HTTPS dashboard hostname before creating invitations.");
-  }
   let createdUser;
   try {
     createdUser = await getAuth().createUser({
@@ -2169,36 +2165,20 @@ exports.adminCreateAdminInvitation = onCall({ region: REGION, maxInstances: 5 },
       disabled: false,
       password: randomBytes(32).toString("base64url")
     });
-    const actionSettings = {
-      url: dashboardUrl,
-      handleCodeInApp: false
-    };
-    const [verificationUrl, passwordSetupUrl] = await Promise.all([
-      getAuth().generateEmailVerificationLink(email, actionSettings),
-      getAuth().generatePasswordResetLink(email, actionSettings)
-    ]);
     await db.collection("adminDirectory").doc(createdUser.uid).set({
-      uid: createdUser.uid,
-      email,
-      role,
-      status: "pending_setup",
+      uid: createdUser.uid, email, role, status: "pending_setup",
       createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedBy: actorUid
+      updatedAt: FieldValue.serverTimestamp(), updatedBy: actorUid
     });
     await db.collection("adminAuditLogs").add({
       actorUid,
       actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
-      actorRole: "super_admin",
-      action: "admin.invitation.create",
-      target: createdUser.uid,
-      targetEmail: email,
-      targetRole: role,
-      reason,
-      outcome: "success",
-      createdAt: FieldValue.serverTimestamp()
+      actorRole: "super_admin", action: "admin.invitation.create",
+      target: createdUser.uid, targetEmail: email, targetRole: role, reason,
+      outcome: "success", createdAt: FieldValue.serverTimestamp()
     });
-    return { success: true, uid: createdUser.uid, email, role, verificationUrl, passwordSetupUrl };
+    // The dashboard sends the password setup email through Firebase Authentication.
+    return { success: true, uid: createdUser.uid, email, role };
   } catch (error) {
     if (createdUser?.uid) {
       await getAuth().deleteUser(createdUser.uid).catch(() => {});

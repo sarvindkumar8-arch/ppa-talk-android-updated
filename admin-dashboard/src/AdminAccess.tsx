@@ -7,15 +7,18 @@ type Props = {
   onLogin?: (email: string, password: string) => Promise<void>;
   onLogout?: () => Promise<void>;
   onActivate?: () => Promise<void>;
+  onSendVerification?: () => Promise<void>;
   role?: AdminRole | null;
 };
 
-export default function AdminAccess({ mode, onLogin, onLogout, onActivate, role }: Props) {
+export default function AdminAccess({ mode, onLogin, onLogout, onActivate, onSendVerification, role }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [activationBusy, setActivationBusy] = useState(false);
+  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [verificationFeedback, setVerificationFeedback] = useState("");
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -49,7 +52,9 @@ export default function AdminAccess({ mode, onLogin, onLogout, onActivate, role 
         <small className="access-foot"><LockKeyhole size={13} /> Admin access is controlled by server-issued Firebase claims.</small>
       </> : mode === "denied" ? <>
         <h1>Access not authorized</h1>
-        <p>If a Super Admin invited this email, verify your email address, set your password using the two invitation links, sign in again, then activate access here.</p>
+        <p>If a Super Admin invited this email, first use the password setup email. After signing in, send and verify your email address, then activate access here.</p>
+        {onSendVerification && <button className="access-secondary" onClick={async () => { setVerificationBusy(true); setVerificationFeedback(""); setError(""); try { await onSendVerification(); setVerificationFeedback("Verification email sent. Open it, verify this address, then return here and activate access."); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not send verification email."); } finally { setVerificationBusy(false); } }}>{verificationBusy ? "Sending verification email…" : "Send verification email"}</button>}
+        {verificationFeedback && <div className="access-foot" role="status">{verificationFeedback}</div>}
         {onActivate && <button onClick={async () => { setActivationBusy(true); setError(""); try { await onActivate(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Invitation activation failed."); } finally { setActivationBusy(false); } }}>{activationBusy ? "Activating access…" : "Activate invited admin access"}</button>}
         {error && <div className="access-error" role="alert">{error}</div>}
         <button className="access-secondary" onClick={() => void onLogout?.()}>Sign out</button>

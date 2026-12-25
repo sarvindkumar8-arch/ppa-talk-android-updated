@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { ShieldCheck, UserCog } from "lucide-react";
 import { auth } from "./firebase";
-import { createAdminInvitation, loadAdministrators, type AdminDirectoryEntry, type AdminInvitationResult } from "./adminApi";
+import { createAdminInvitation, sendAdminInvitationSetupEmail, loadAdministrators, type AdminDirectoryEntry, type AdminInvitationResult } from "./adminApi";
 
 type Operation = "set_role" | "suspend" | "reactivate";
 type Role = "super_admin" | "finance" | "kyc" | "moderation";
@@ -22,9 +22,10 @@ export default function AdminManagement() {
   const [inviteRole, setInviteRole] = useState<Role>("moderation");
   const [inviteReason, setInviteReason] = useState("");
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteEmailBusy, setInviteEmailBusy] = useState(false);
+  const [inviteEmailStatus, setInviteEmailStatus] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [invitation, setInvitation] = useState<AdminInvitationResult | null>(null);
-  const [copyFeedback, setCopyFeedback] = useState("");
 
   const refreshDirectory = async () => {
     setDirectoryBusy(true);
@@ -40,14 +41,15 @@ export default function AdminManagement() {
     event.preventDefault();
     setInviteBusy(true);
     setInviteError("");
+    setInviteEmailStatus("");
     setInvitation(null);
-    setCopyFeedback("");
     try {
       const result = await createAdminInvitation({ email: inviteEmail.trim(), role: inviteRole, reason: inviteReason.trim() });
       setInvitation(result);
       setInviteEmail("");
       setInviteReason("");
       await refreshDirectory();
+      await sendSetupEmail(result.email);
     } catch (cause) {
       setInviteError(cause instanceof Error ? cause.message : "Unable to create administrator invitation.");
     } finally {
@@ -55,7 +57,21 @@ export default function AdminManagement() {
     }
   };
 
-  const copyLink = async (value: string, label: string) => {
+  const sendSetupEmail = async (email: string) => {
+    setInviteEmailBusy(true);
+    setInviteEmailStatus("");
+    try {
+      await sendAdminInvitationSetupEmail(email);
+      setInviteEmailStatus("Password setup email sent by Firebase Authentication to " + email + ".");
+    } catch (cause) {
+      setInviteEmailStatus("The admin account was created, but Firebase could not send the setup email. Retry below. " +
+        (cause instanceof Error ? cause.message : ""));
+    } finally {
+      setInviteEmailBusy(false);
+    }
+  };
+
+
     try {
       await navigator.clipboard.writeText(value);
       setCopyFeedback(label + " copied.");
@@ -139,11 +155,10 @@ export default function AdminManagement() {
       </form>
       {invitation && <div className="admin-invitation-result">
         <b>Invitation created for {invitation.email}</b>
-        <p>Send both links to the invitee using your approved communication channel. They must verify the email, set a password, sign in, then activate access from the dashboard sign-in screen.</p>
-        <div><span>Email verification link</span><button type="button" onClick={() => void copyLink(invitation.verificationUrl, "Verification link")}>Copy verification link</button></div>
-        <div><span>Password setup link</span><button type="button" onClick={() => void copyLink(invitation.passwordSetupUrl, "Password setup link")}>Copy password link</button></div>
+        <p>Firebase Authentication sends the password setup email. After setting a password, the invitee signs in, requests a verification email from the access screen, verifies the address, then activates the invitation.</p>
+        <div><span>Password setup email</span><button type="button" onClick={() => void sendSetupEmail(invitation.email)} disabled={inviteEmailBusy}>{inviteEmailBusy ? "Sending…" : "Send / resend setup email"}</button></div>
+        {inviteEmailStatus && <small role="status">{inviteEmailStatus}</small>}
         <small>Role: {invitation.role.replace("_", " ")} · Status: pending setup</small>
-        {copyFeedback && <small role="status">{copyFeedback}</small>}
       </div>}
     </div>
     <div className="admin-directory-heading"><div><h4>Managed administrators</h4><p>Only accounts previously added to the admin directory appear here.</p></div><button type="button" onClick={() => void refreshDirectory()} disabled={directoryBusy}>Refresh</button></div>

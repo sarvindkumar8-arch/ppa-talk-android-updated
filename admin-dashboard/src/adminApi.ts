@@ -1,4 +1,5 @@
 import { getFunctions, httpsCallable } from "firebase/functions";
+import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "./firebase";
 
 export type AdminSummary = {
@@ -202,8 +203,6 @@ export type AdminInvitationResult = {
   uid: string;
   email: string;
   role: "super_admin" | "finance" | "kyc" | "moderation";
-  verificationUrl: string;
-  passwordSetupUrl: string;
 };
 
 export async function createAdminInvitation(input: {
@@ -218,4 +217,10 @@ export async function createAdminInvitation(input: {
 export async function activateInvitedAdminAccess(): Promise<{ success: boolean; role: AdminInvitationResult["role"] }> {
   const response = await adminCallable<void, { success: boolean; role: AdminInvitationResult["role"] }>("adminActivateInvitedAccess")();
   return response.data;
+}
+
+
+export async function sendAdminInvitationSetupEmail(email: string): Promise<void> {
+  if (!auth) throw new Error("Firebase is not configured.");
+  await sendPasswordResetEmail(auth, email.trim());
 }
