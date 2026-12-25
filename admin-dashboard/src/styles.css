@@ -184,3 +184,34 @@
 .battle-record-meta{display:flex;gap:8px 15px;flex-wrap:wrap;margin-top:11px;color:#7d8b9c;font-size:9px}
 .battle-session-id{display:block;margin-top:9px;color:#a0aab6;font-size:9px;overflow-wrap:anywhere}
 @media(max-width:760px){.battles-management{padding:12px}.battle-contestants{gap:6px;padding:9px}.battle-contestants>strong{font-size:17px}}
+
+.gifts-diamonds-management{display:grid;gap:14px}
+.gifts-overview,.gifts-data-panel{padding:18px}
+.gifts-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:15px}
+.gifts-kpis>div{display:grid;gap:6px;padding:13px;border:1px solid #edf0f4;border-radius:9px;color:#8b98a8}
+.gifts-kpis b{font-size:19px;color:#2c3e54;font-variant-numeric:tabular-nums}
+.gifts-kpis span{font-size:10px}
+.gift-transaction-list,.gift-wallet-list{display:grid;gap:8px}
+.gift-transaction-card{border:1px solid #e9edf3;border-radius:10px;padding:13px}
+.gift-transaction-top,.gift-transaction-values,.gift-transaction-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.gift-transaction-top b{display:inline-flex;align-items:center;gap:7px;color:#34465d;font-size:12px}
+.gift-transaction-top>span,.gift-transaction-card small{font-size:9px;color:#95a0ae}
+.gift-transaction-values{justify-content:flex-start;margin:11px 0;color:#65768b;font-size:10px}
+.gift-transaction-values strong{background:#f5f8fb;border-radius:6px;padding:6px 8px;font-weight:600}
+.gift-transaction-meta{justify-content:flex-start;color:#8995a4;font-size:9px}
+.gift-transaction-meta code{color:#5f7086}
+.gift-transaction-card>small{display:block;margin-top:8px;overflow-wrap:anywhere}
+.gift-catalogue-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.gift-catalogue-card{display:grid;gap:8px;border:1px solid #e9edf3;border-radius:9px;padding:12px}
+.gift-catalogue-card>div{display:flex;align-items:center;gap:7px;color:#34465d;font-size:11px}
+.gift-catalogue-card>strong{font-size:15px;color:#26384e}
+.gift-catalogue-card>small{font-size:9px;color:#98a3b1}
+.gift-wallet-row{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;border-bottom:1px solid #edf0f4;padding:11px 5px}
+.gift-wallet-row>div{display:grid;gap:4px;min-width:0}
+.gift-wallet-row b{font-size:11px;color:#34465d}
+.gift-wallet-row small{font-size:9px;color:#9aa5b3;overflow-wrap:anywhere}
+.gift-wallet-row>span,.gift-wallet-row>strong{font-size:10px;color:#64758b;white-space:nowrap}
+.gift-wallet-row>strong{display:flex;align-items:center;gap:5px;color:#8a6ab4}
+.gifts-adjustments-heading h3{font-size:14px;color:#2e4057;margin:4px 0}
+.gifts-adjustments-heading p{font-size:10px;color:#8995a4;margin:0}
+@media(max-width:760px){.gifts-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gift-catalogue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gift-wallet-row{grid-template-columns:1fr auto}.gift-wallet-row>strong{grid-column:2}.gifts-overview,.gifts-data-panel{padding:12px}}
