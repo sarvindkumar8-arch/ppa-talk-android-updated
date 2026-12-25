@@ -250,7 +250,8 @@ fun LiveArenaScreen(
     }
 
     LaunchedEffect(section, registered) {
-        if (section == "Wallet" && registered == true && !starterCoinOfferLoading) {
+        if (section in listOf("Wallet", "Profile") && registered == true) refreshWallet()
+        if (section in listOf("Wallet", "Profile") && registered == true && !starterCoinOfferLoading) {
             starterCoinOfferLoading = true
             functions.getHttpsCallable("getLiveArenaCoinOfferStatus").call()
                 .addOnSuccessListener { result ->
@@ -637,6 +638,79 @@ fun LiveArenaScreen(
             when (section) {
                 "Profile" -> {
                     item { Text("Live Arena Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(name.ifBlank { "Live Arena Creator" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        if (ownLiveId.isNotBlank()) Text("PPA Live ID: $ownLiveId", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (walletLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text("🪙 Coins", style = MaterialTheme.typography.bodySmall)
+                                            Text(walletCoins.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text("💎 Diamonds", style = MaterialTheme.typography.bodySmall)
+                                            Text(walletDiamonds.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                if (walletMessage.isNotBlank()) Text(walletMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = { refreshWallet(); section = "Wallet" }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.AccountBalanceWallet, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Wallet • Buy Coins • Transaction History")
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth(), onClick = { section = "Analytics"; refreshCreatorAnalytics() }) {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Insights, null, tint = LiveOrange)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Creator Analytics", fontWeight = FontWeight.SemiBold)
+                                    Text("Live time, viewers and gift performance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(Icons.Default.ChevronRight, null)
+                            }
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth(), onClick = { section = "Leaderboard"; refreshLeaderboard() }) {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.EmojiEvents, null, tint = LiveOrange)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Leaderboard", fontWeight = FontWeight.SemiBold)
+                                    Text("Creator rankings and Diamonds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(Icons.Default.ChevronRight, null)
+                            }
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth(), onClick = { section = "KYC & Withdrawal" }) {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.VerifiedUser, null, tint = LiveOrange)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("KYC & Withdrawal", fontWeight = FontWeight.SemiBold)
+                                    Text("KYC status, Diamond payout and withdrawal rules", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(Icons.Default.ChevronRight, null)
+                            }
+                        }
+                    }
             if (ownLiveId.isNotBlank()) item {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1382,7 +1456,10 @@ fun LiveArenaScreen(
                                 Divider()
                                 Text("Withdrawals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text("Minimum withdrawal: 1,000 Diamonds")
-                                Text("Creator share: 70%  •  PPA CONNECT: 30%")
+                                Text("Diamond payout rate is based on each individual withdrawal request.")
+                                Text("1–10,000 Diamonds: Creator ₹30 / 100 • App ₹42 / 100")
+                                Text("10,001–1,00,000 Diamonds: Creator ₹35 / 100 • App ₹37 / 100")
+                                Text("Above 1,00,000 Diamonds: Creator ₹40 / 100 • App ₹32 / 100")
                                 Text("No additional withdrawal fee.")
                                 Text("Withdrawal requests require completed payment-provider, business and KYC onboarding, followed by Admin Approval.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
