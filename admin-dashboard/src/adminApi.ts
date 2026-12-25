@@ -120,3 +120,78 @@ export async function reviewFinancialAdjustmentRequest(input: {
   )(input);
   return response.data;
 }
+
+
+export type CreatorKycCase = {
+  uid: string;
+  legalName: string;
+  dateOfBirth: string;
+  age: number | null;
+  documents: { label: string; storagePath: string }[];
+  status: string;
+  identityVerified: boolean;
+  ageVerified: boolean;
+  submittedAt: number | null;
+  reviewerUid: string | null;
+  reviewerEmail: string | null;
+  reviewedAt: number | null;
+  reviewReason: string | null;
+};
+
+export async function loadCreatorKycCases(): Promise<CreatorKycCase[]> {
+  const response = await adminCallable<void, { cases: CreatorKycCase[] }>("adminListCreatorKycCases")();
+  return response.data.cases;
+}
+
+export async function getCreatorKycDocumentUrl(input: { uid: string; storagePath: string }): Promise<string> {
+  const response = await adminCallable<typeof input, { url: string }>("adminGetCreatorKycDocumentUrl")(input);
+  return response.data.url;
+}
+
+export async function reviewCreatorKyc(input: {
+  uid: string;
+  decision: "approve" | "reject" | "more_info";
+  identityVerified: boolean;
+  reason: string;
+}): Promise<{ success: boolean; uid: string; status: string }> {
+  const response = await adminCallable<typeof input, { success: boolean; uid: string; status: string }>("adminReviewCreatorKyc")(input);
+  return response.data;
+}
+
+export type CreatorWithdrawal = {
+  id: string;
+  uid: string;
+  diamonds: number;
+  amountPaise: number;
+  paisePerDiamond: number;
+  feePaise: number;
+  payoutMethod: "upi" | "bank" | string;
+  payoutDetails: {
+    upiId?: string;
+    accountHolderName?: string;
+    bankName?: string;
+    accountNumber?: string;
+    ifsc?: string;
+  };
+  status: string;
+  transferReference: string | null;
+  reviewReason: string | null;
+  createdAt: number | null;
+  reviewedAt: number | null;
+  paidAt: number | null;
+};
+
+export async function loadCreatorWithdrawals(): Promise<CreatorWithdrawal[]> {
+  const response = await adminCallable<void, { requests: CreatorWithdrawal[] }>("adminListCreatorWithdrawals")();
+  return response.data.requests;
+}
+
+export async function reviewCreatorWithdrawal(input: {
+  requestId: string;
+  decision: "approve" | "reject" | "mark_paid";
+  reason: string;
+  transferReference?: string;
+}): Promise<{ success: boolean; requestId: string; status: string; refundedBalance: number | null }> {
+  const response = await adminCallable<typeof input, { success: boolean; requestId: string; status: string; refundedBalance: number | null }>("adminReviewCreatorWithdrawal")(input);
+  return response.data;
+}
