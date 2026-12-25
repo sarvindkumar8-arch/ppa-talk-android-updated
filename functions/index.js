@@ -3170,3 +3170,122 @@ exports.adminListFriendsAndGroups = onCall({ region: REGION, maxInstances: 5 }, 
   });
   return { requests, groups, invitations, friendEdges };
 });
+
+
+// Live Arena operations console: room metadata and safety reports only.
+// No private chat history, media URLs, wallet balances, or KYC evidence are returned.
+exports.adminListLiveArenaOperations = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can view Live Arena operations.");
+  }
+  await consumeRateLimit("admin-live-arena-operations-list", uid, 30, 60 * 60 * 1000);
+  const [roomSnap, reportSnap] = await Promise.all([
+    db.collection("liveArenaRooms").where("status", "==", "live").limit(50).get(),
+    db.collection("liveArenaReports").orderBy("createdAt", "desc").limit(100).get()
+  ]);
+  const rooms = await Promise.all(roomSnap.docs.map(async (doc) => {
+    const data = doc.data();
+    const hostUid = typeof data.hostUid === "string" ? data.hostUid : "";
+    const [liveProfile, guests, moderation] = await Promise.all([
+      hostUid ? db.collection("liveArenaUsers").doc(hostUid).get() : Promise.resolve(null),
+      doc.ref.collection("guests").where("status", "==", "accepted").count().get(),
+      db.collection("liveArenaRoomModeration").doc(doc.id).collection("members").count().get()
+    ]);
+    return {
+      roomId: doc.id,
+      hostUid,
+      hostName: String(data.hostName || liveProfile?.get("name") || "Live Creator").slice(0, 60),
+      liveId: liveProfile?.get("liveId") || "",
+      title: String(data.title || "Live").slice(0, 100),
+      visibility: data.visibility === "private" ? "private" : "public",
+      entryCoins: Number.isSafeInteger(data.entryCoins) ? data.entryCoins : 0,
+      viewerCount: Number.isSafeInteger(data.viewerCount) ? data.viewerCount : 0,
+      acceptedGuests: guests.data().count,
+      moderatedMembers: moderation.data().count,
+      battleId: typeof data.battleId === "string" ? data.battleId : "",
+      isBattleRoom: data.isBattleRoom === true,
+      battleMode: data.battleMode === "debate" ? "debate" : "battle",
+      liveStartedAt: data.liveStartedAt?.toMillis?.() || null,
+      createdAt: data.createdAt?.toMillis?.() || null
+    };
+  }));
+  const reports = reportSnap.docs.map((doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      roomId: typeof data.roomId === "string" ? data.roomId : "",
+      reporterUid: typeof data.reporterUid === "string" ? data.reporterUid : "",
+      targetUid: typeof data.targetUid === "string" ? data.targetUid : "",
+      reason: String(data.reason || "Other").slice(0, 100),
+      details: String(data.details || "").slice(0, 500),
+      messageText: String(data.messageText || "").slice(0, 500),
+      status: String(data.status || "open"),
+      createdAt: data.createdAt?.toMillis?.() || null,
+      reviewNote: String(data.reviewNote || "").slice(0, 500)
+    };
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "live_arena.operations.read",
+    target: "liveArenaRooms, liveArenaReports",
+    reason: "Administrator viewed Live Arena operations",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { rooms, reports };
+});
+
+exports.adminReviewLiveArenaReport = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can review Live Arena reports.");
+  }
+  await consumeRateLimit("admin-live-arena-report-review", uid, 40, 60 * 60 * 1000);
+  const data = request.data || {};
+  const reportId = data.reportId;
+  const status = data.status;
+  const reviewNote = typeof data.reviewNote === "string" ? data.reviewNote.trim() : "";
+  if (typeof reportId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(reportId) ||
+      !["resolved", "dismissed"].includes(status) || reviewNote.length < 10 || reviewNote.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a valid report decision and review note (10–500 characters).");
+  }
+  const ref = db.collection("liveArenaReports").doc(reportId);
+  let targetUid = null;
+  let roomId = null;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError("not-found", "Live Arena report not found.");
+    if (snap.get("status") !== "open") throw new HttpsError("failed-precondition", "This report has already been reviewed.");
+    targetUid = snap.get("targetUid") || null;
+    roomId = snap.get("roomId") || null;
+    tx.update(ref, {
+      status,
+      reviewedBy: uid,
+      reviewNote,
+      reviewedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "live_arena.report." + status,
+    target: reportId,
+    targetUid,
+    roomId,
+    reason: reviewNote,
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, reportId, status };
+});
