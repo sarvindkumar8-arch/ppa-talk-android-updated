@@ -23,7 +23,8 @@ Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Ba
 1. In Firebase Console → Project settings → Your apps, create/select the Web App for project `ppa-talk`.
 2. Copy its Web configuration into `admin-dashboard/.env`, using `.env.example` as the template.
 3. Enable Email/Password under Firebase Authentication → Sign-in method.
-4. Add the eventual dashboard hostname to Authentication → Settings → Authorized domains.
+4. Add the actual dashboard hostname to Authentication → Settings → Authorized domains.
+5. Before enabling invitations, set `ADMIN_DASHBOARD_URL` in the Functions environment to that real HTTPS hostname. Invitation creation intentionally fails closed until this is configured.
 5. Have a trusted server/Admin SDK operator provision the first Super Admin with custom claims `{ admin: true, adminRole: "super_admin" }`. Never let a browser client assign its own admin claims.
 
 Do not commit `.env`. Never put service-account credentials in Vite variables or browser code. Mandatory admin-login 2FA is intentionally not included.
