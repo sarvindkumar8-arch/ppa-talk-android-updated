@@ -20,3 +20,28 @@ export async function loadAdminSummary(): Promise<AdminSummary> {
   const response = await callable();
   return response.data;
 }
+
+
+export type AdminAuditEntry = {
+  id: string;
+  actorUid: string;
+  actorEmail: string | null;
+  actorRole: string;
+  action: string;
+  target: string;
+  targetEmail: string | null;
+  targetRole: string | null;
+  reason: string;
+  outcome: string;
+  createdAt: number | null;
+};
+
+export async function loadAdminAuditLogs(): Promise<AdminAuditEntry[]> {
+  if (!auth) throw new Error("Firebase is not configured.");
+  const callable = httpsCallable<void, { entries: AdminAuditEntry[] }>(
+    getFunctions(auth.app, "asia-south1"),
+    "adminListAuditLogs"
+  );
+  const response = await callable();
+  return response.data.entries;
+}
