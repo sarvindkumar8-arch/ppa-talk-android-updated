@@ -1964,6 +1964,60 @@ exports.issueOwnAccountSessionToken = onCall(
 );
 
 
+// Admin dashboard summary: every request is authorized from server-verified
+// Firebase custom claims. Client-side navigation is never treated as security.
+exports.adminGetDashboardSummary = onCall({ region: REGION, maxInstances: 10 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  const allowedRoles = ["super_admin", "finance", "kyc", "moderation"];
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !allowedRoles.includes(role)) {
+    throw new HttpsError("permission-denied", "You are not authorized to access the PPA CONNECT admin dashboard.");
+  }
+
+  await consumeRateLimit("admin-dashboard-summary", uid, 60, 60 * 60 * 1000);
+
+  const canSeeCommunity = role === "super_admin" || role === "moderation";
+  const summary = {
+    role,
+    totalUsers: null,
+    liveRooms: null,
+    openReports: null,
+    pendingKyc: null,
+    pendingWithdrawals: null,
+    generatedAt: Date.now()
+  };
+
+  if (canSeeCommunity) {
+    const [usersCount, liveRoomsCount, userReportsCount, liveReportsCount] = await Promise.all([
+      db.collection("users").count().get(),
+      db.collection("liveArenaRooms").where("status", "==", "live").count().get(),
+      db.collection("userReports").where("status", "==", "open").count().get(),
+      db.collection("liveArenaReports").where("status", "==", "open").count().get()
+    ]);
+    summary.totalUsers = usersCount.data().count;
+    summary.liveRooms = liveRoomsCount.data().count;
+    summary.openReports = userReportsCount.data().count + liveReportsCount.data().count;
+  }
+
+  // KYC and payout workflows are not yet provisioned in Firestore. Return null
+  // instead of misleading zeroes until their reviewed collections are created.
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "dashboard.summary.read",
+    target: "platform",
+    reason: "Admin overview loaded",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  return summary;
+});
+
+
 // Live Arena wallet, gift and battle APIs use the existing Firebase Auth identity
 // and Firestore database. Purchases and creator payouts remain disabled until onboarding.
 Object.assign(exports, require("./live-arena-firestore")({
