@@ -116,7 +116,7 @@
 @media(max-width:650px){.feed-management{padding:12px}.feed-post-row{gap:8px;padding:10px}.feed-post-heading{align-items:flex-start;flex-direction:column;gap:3px}.feed-post-action{padding:0}.feed-filters{flex-wrap:wrap}}
 
 .community-management{padding:18px}
-.community-toolbar{display:flex;gap:10px;align-items:center}
+.community-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.community-filter{height:40px;min-width:145px;padding:0 11px;border:1px solid #e4e9f0;border-radius:8px;background:#fbfcfe;color:#53647b;font:inherit;font-size:11px}
 .community-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
 .community-stats>div{border:1px solid #edf0f4;border-radius:9px;padding:12px;display:grid;grid-template-columns:22px 1fr;align-items:center;column-gap:7px}
 .community-stats svg{color:#7890ad;grid-row:span 2}
@@ -130,7 +130,7 @@
 .community-status.pending{background:#fff5e4;color:#94651e}
 .community-status.accepted{background:#eaf6ef;color:#32734e}
 .community-status.rejected,.community-status.declined{background:#fff0ee;color:#a83c35}
-@media(max-width:760px){.community-management{padding:12px}.community-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.community-toolbar{align-items:stretch}.community-tabs{margin-right:-2px}}
+@media(max-width:760px){.community-management{padding:12px}.community-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.community-toolbar{align-items:stretch}.community-toolbar .feed-search{flex-basis:100%}.community-filter{flex:1;min-width:0}.community-tabs{margin-right:-2px}}
 
 .live-arena-management{padding:18px}
 .live-room-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
