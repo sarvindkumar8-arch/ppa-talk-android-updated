@@ -384,3 +384,19 @@ export async function loadLiveArenaBattles(): Promise<AdminBattleRecord[]> {
   const response = await adminCallable<void, { battles: AdminBattleRecord[] }>("adminListLiveArenaBattles")();
   return response.data.battles;
 }
+
+export type AdminGiftCatalogItem = { id: string; name: string; coinPrice: number; active: boolean };
+export type AdminGiftTransaction = {
+  id: string; giftName: string; giftId: string; quantity: number; coins: number; diamonds: number;
+  senderUid: string; receiverUid: string; roomId: string; battleId: string; createdAt: number | null;
+};
+export type AdminDiamondWallet = { uid: string; name: string; coins: number; diamonds: number };
+export type GiftsAndDiamondsData = {
+  gifts: AdminGiftCatalogItem[]; transactions: AdminGiftTransaction[];
+  wallets: AdminDiamondWallet[]; walletCount: number; transactionCountReturned: number;
+  transactionsMayBePartial: boolean; walletsMayBePartial: boolean;
+};
+export async function loadGiftsAndDiamonds(): Promise<GiftsAndDiamondsData> {
+  const response = await adminCallable<void, GiftsAndDiamondsData>("adminListGiftsAndDiamonds")();
+  return response.data;
+}
