@@ -1607,6 +1607,31 @@ internal fun LiveArenaVideoRoom(
                                     unfocusedPlaceholderColor = Color(0xFFBDBDBD)
                                 ),value = pollOptionB, onValueChange = { pollOptionB = it.take(60) },
                                 label = { Text("Option 2") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            val draftPollOptions = listOf(pollOptionA, pollOptionB, pollOptionC, pollOptionD)
+                                .map { it.trim() }.filter { it.isNotBlank() }
+                            val pollOptionsAreValid = draftPollOptions.size in 2..4 &&
+                                draftPollOptions.map { it.lowercase() }.distinct().size == draftPollOptions.size
+                            Button(enabled = !pollBusy && pollQuestion.trim().length >= 5 && pollOptionsAreValid,
+                                onClick = {
+                                    pollBusy = true
+                                    pollMessage = ""
+                                    functions.getHttpsCallable("createLiveArenaPoll").call(hashMapOf(
+                                        "roomId" to roomId, "question" to pollQuestion.trim(),
+                                        "options" to draftPollOptions
+                                    )).addOnSuccessListener {
+                                        pollBusy = false
+                                        pollQuestion = ""; pollOptionA = ""; pollOptionB = ""
+                                        pollOptionC = ""; pollOptionD = ""
+                                        pollMessage = "Poll published."
+                                        refreshLivePolls()
+                                    }.addOnFailureListener { error ->
+                                        pollBusy = false
+                                        pollMessage = error.localizedMessage ?: "Could not publish poll."
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (pollBusy) "Publishing…" else "Publish poll")
+                            }
+
                             OutlinedTextField(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
@@ -1635,30 +1660,6 @@ internal fun LiveArenaVideoRoom(
                                     unfocusedPlaceholderColor = Color(0xFFBDBDBD)
                                 ),value = pollOptionD, onValueChange = { pollOptionD = it.take(60) },
                                 label = { Text("Option 4 (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            val draftPollOptions = listOf(pollOptionA, pollOptionB, pollOptionC, pollOptionD)
-                                .map { it.trim() }.filter { it.isNotBlank() }
-                            val pollOptionsAreValid = draftPollOptions.size in 2..4 &&
-                                draftPollOptions.map { it.lowercase() }.distinct().size == draftPollOptions.size
-                            Button(enabled = !pollBusy && pollQuestion.trim().length >= 5 && pollOptionsAreValid,
-                                onClick = {
-                                    pollBusy = true
-                                    pollMessage = ""
-                                    functions.getHttpsCallable("createLiveArenaPoll").call(hashMapOf(
-                                        "roomId" to roomId, "question" to pollQuestion.trim(),
-                                        "options" to draftPollOptions
-                                    )).addOnSuccessListener {
-                                        pollBusy = false
-                                        pollQuestion = ""; pollOptionA = ""; pollOptionB = ""
-                                        pollOptionC = ""; pollOptionD = ""
-                                        pollMessage = "Poll published."
-                                        refreshLivePolls()
-                                    }.addOnFailureListener { error ->
-                                        pollBusy = false
-                                        pollMessage = error.localizedMessage ?: "Could not publish poll."
-                                    }
-                                }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (pollBusy) "Publishing…" else "Publish poll")
-                            }
                             if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                     }
                     if (activeLivePanel == "tasks") {
