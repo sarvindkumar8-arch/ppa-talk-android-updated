@@ -4718,27 +4718,8 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    modifier = Modifier.size(38.dp), shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant, onClick = onOpenAuthorProfile
-                ) {
-                    var authorPhotoUrl by remember(post.uid) { mutableStateOf("") }
-                    DisposableEffect(post.uid) {
-                        val directoryRegistration = db.collection("profileDirectory").document(post.uid)
-                            .addSnapshotListener { profile, _ ->
-                                profile?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { authorPhotoUrl = it }
-                            }
-                        val profileRegistration = db.collection("publicProfiles").document(post.uid)
-                            .addSnapshotListener { profile, _ ->
-                                profile?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { authorPhotoUrl = it }
-                            }
-                        onDispose { directoryRegistration.remove(); profileRegistration.remove() }
-                    }
-                    if (authorPhotoUrl.isNotBlank()) AsyncImage(model = authorPhotoUrl,
-                        contentDescription = "Open author profile",
-                        modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                    else Icon(Icons.Default.AccountCircle, contentDescription = "Open profile",
-                        tint = RoyalBlue, modifier = Modifier.padding(2.dp))
+                Box(Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onOpenAuthorProfile)) {
+                    UserProfileAvatar(post.uid, 38.dp)
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
