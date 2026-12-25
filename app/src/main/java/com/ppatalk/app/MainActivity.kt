@@ -8468,6 +8468,24 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         // object stored in publicProfiles. Older profiles may have only a display URL;
         // in that case open the already-authorized display URL instead of sending an
         // invalid display_<timestamp>.jpg path to the original-media endpoint.
+        // Historical profile album entries are not necessarily the CURRENT
+        // profile original, so getSecureProfileMediaUrl cannot authorize all of them.
+        // Refresh each album entry's own display object URL instead.
+        if (item.category == "Profile pictures") {
+            val displayPath = firebaseStorageObjectPath(item.url).orEmpty()
+            if (displayPath.startsWith("profile_photos/$uid/") &&
+                !displayPath.substringAfterLast('/').startsWith("original_")) {
+                FirebaseStorage.getInstance().reference.child(displayPath).downloadUrl
+                    .addOnSuccessListener { freshUrl ->
+                        selectedGalleryItem = item.copy(url = freshUrl.toString(), securePath = null)
+                    }
+                    .addOnFailureListener { error ->
+                        android.util.Log.e("PpaProfileGallery", "Profile album display URL refresh failed id=${item.id}", error)
+                        selectedGalleryItem = item.copy(securePath = null)
+                    }
+                return
+            }
+        }
         if (isCurrentProfileCard) {
             val expectedFolder = if (item.id.contains("cover")) "cover_photos" else "profile_photos"
             val validOriginalPath = path.orEmpty().matches(
