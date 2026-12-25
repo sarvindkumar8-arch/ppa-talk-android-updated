@@ -7,11 +7,14 @@ on:
       - "admin-dashboard/**"
       - "functions/**"
       - "firestore.rules.example"
+      - "storage.rules.example"
       - ".github/workflows/admin-dashboard-build.yml"
   pull_request:
     paths:
       - "admin-dashboard/**"
       - "functions/**"
+      - "firestore.rules.example"
+      - "storage.rules.example"
       - ".github/workflows/admin-dashboard-build.yml"
   workflow_dispatch:
 
