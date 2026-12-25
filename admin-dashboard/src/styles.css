@@ -33,3 +33,9 @@
 .audit-success{background:#eaf6ef;color:#32734e}
 .audit-failure{background:#fff0ee;color:#a83c35}
 .audit-empty{display:flex;align-items:center;gap:8px;color:#8996a7;font-size:11px;padding:18px 0}
+
+.admin-directory-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #edf0f4;margin-top:20px;padding-top:18px}
+.admin-directory-heading h4{font-size:12px;color:#34465d;margin:0}
+.admin-directory-heading p{font-size:9px;color:#8996a7;margin:5px 0 0}
+.admin-directory-heading button{border:1px solid #dce4ee;border-radius:7px;background:#fff;color:#52647b;padding:7px 10px;font-size:9px;font-weight:700}
+.admin-directory-heading button:disabled{opacity:.55}
