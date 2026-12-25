@@ -1,14 +1,8 @@
 name: Deploy PPA CONNECT Firebase Functions
 
 on:
+  # Manual deployment only. Validate APK and backend tests before running this workflow.
   workflow_dispatch:
-  push:
-    branches:
-      - phase-1-final
-    paths:
-      - "functions/**"
-      - "firebase.json"
-      - ".github/workflows/deploy-firebase-functions.yml"
 
 permissions:
   contents: read
@@ -49,4 +43,4 @@ jobs:
       - name: Deploy Firebase Functions to PPA Talk
         env:
           SKIP_RAZORPAY_DEPLOY: '1'
-        run: firebase deploy --only functions --project ppa-talk --non-interactive
+        run: firebase deploy --only functions:getLiveArenaViewerProfile,functions:moderateLiveArenaViewer --project ppa-talk --non-interactive
