@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BadgeCheck, Bell, Blocks, ChartNoAxesCombined,
   ChevronDown, CircleDollarSign, CreditCard, Film, Flag, Gift, Handshake,
@@ -37,10 +37,8 @@ const stats = [
 
 export default function App() {
   const [active, setActive] = useState("Overview");
-  const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const current = modules.find((item) => item.name === active) ?? modules[0];
-  const visible = useMemo(() => modules.filter((item) => item.name.toLowerCase().includes(query.toLowerCase())), [query]);
 
   const choose = (name: string) => {
     setActive(name);
