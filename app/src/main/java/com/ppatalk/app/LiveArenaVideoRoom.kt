@@ -1231,7 +1231,7 @@ internal fun LiveArenaVideoRoom(
                                     activeLivePanel = "moderation"
                                     showControlPanel = true
                                 }) {
-                                    Icon(Icons.Default.Gavel, contentDescription = "Live moderation", tint = Color.White)
+                                    Icon(Icons.Default.MicOff, contentDescription = "Live moderation", tint = Color.White)
                                 }
                                 IconButton(onClick = { activeLivePanel = "settings"; showControlPanel = true }) {
                                     Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
