@@ -1123,6 +1123,79 @@ exports.createLiveArenaLiveKitToken = onCall({
   return { serverUrl, token: jwt, roomName: liveKitRoomName, identity: uid, role: isHost ? "host" : isAcceptedGuest ? "guest" : "viewer" };
 });
 
+// Public ad delivery is read-only: clients receive only approved, date-valid campaign fields.
+const AD_PLACEMENTS = new Set(["feed", "reels", "live"]);
+function isCampaignActiveForDelivery(data, today) {
+  return data && data.status === "approved" &&
+    typeof data.startDate === "string" && data.startDate <= today &&
+    typeof data.endDate === "string" && data.endDate >= today &&
+    typeof data.destinationUrl === "string" && data.destinationUrl.startsWith("https://");
+}
+exports.getEligibleAdCampaigns = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in to load sponsored content.");
+  const placement = request.data?.placement;
+  if (!AD_PLACEMENTS.has(placement)) throw new HttpsError("invalid-argument", "Choose a valid ad placement.");
+  await consumeRateLimit("ad-campaign-delivery", uid, 60, 60 * 60 * 1000);
+  const today = new Date().toISOString().slice(0, 10);
+  const snap = await db.collection("adminAdCampaigns")
+    .where("status", "==", "approved")
+    .where("placement", "==", placement)
+    .limit(100).get();
+  const campaigns = snap.docs
+    .filter(doc => isCampaignActiveForDelivery(doc.data(), today))
+    .slice(0, 10)
+    .map(doc => {
+      const d = doc.data();
+      return {
+        id: doc.id,
+        name: String(d.name || "Sponsored").slice(0, 100),
+        advertiser: String(d.advertiser || "").slice(0, 80),
+        placement,
+        destinationUrl: d.destinationUrl
+      };
+    });
+  return { campaigns, generatedAt: Date.now() };
+});
+
+// Record coarse, deduplicated delivery events. This is analytics only, not billing or spend settlement.
+exports.recordAdCampaignEvent = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in to record sponsored content activity.");
+  const campaignId = request.data?.campaignId;
+  const placement = request.data?.placement;
+  const eventType = request.data?.eventType;
+  if (typeof campaignId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(campaignId) ||
+      !AD_PLACEMENTS.has(placement) || !["impression", "click"].includes(eventType)) {
+    throw new HttpsError("invalid-argument", "Invalid sponsored content event.");
+  }
+  await consumeRateLimit("ad-campaign-event", uid, 120, 60 * 60 * 1000);
+  const campaignRef = db.collection("adminAdCampaigns").doc(campaignId);
+  const campaignSnap = await campaignRef.get();
+  const today = new Date().toISOString().slice(0, 10);
+  if (!campaignSnap.exists || campaignSnap.get("placement") !== placement ||
+      !isCampaignActiveForDelivery(campaignSnap.data(), today)) {
+    throw new HttpsError("failed-precondition", "This campaign is not currently eligible.");
+  }
+  const dayKey = today.replace(/-/g, "");
+  const eventKey = createHash("sha256")
+    .update([uid, campaignId, placement, eventType, dayKey].join(":"))
+    .digest("hex");
+  const eventRef = db.collection("adCampaignEvents").doc(eventKey);
+  try {
+    await eventRef.create({
+      uid, campaignId, placement, eventType, day: today,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { recorded: true, duplicate: false };
+  } catch (error) {
+    if (error.code === 6 || error.code === "already-exists") {
+      return { recorded: true, duplicate: true };
+    }
+    throw error;
+  }
+});
+
 // Authorize and mint a short-lived URL for media attached to a Firestore post or story.
 // This endpoint intentionally accepts a Firestore document ID and verifies the stored
 // object path; clients cannot request arbitrary objects from another user's folder.
