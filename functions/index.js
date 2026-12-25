@@ -2164,6 +2164,32 @@ exports.adminListAuditLogs = onCall({ region: REGION, maxInstances: 5 }, async (
 });
 
 
+// List only the administrator directory managed through Super Admin controls.
+// This endpoint never exposes ordinary Firebase users.
+exports.adminListAdministrators = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in as a Super Admin.");
+  if (claims.admin !== true || claims.adminRole !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only a Super Admin can view administrator accounts.");
+  }
+  await consumeRateLimit("admin-list-administrators", uid, 30, 60 * 60 * 1000);
+  const snap = await db.collection("adminDirectory").orderBy("updatedAt", "desc").limit(100).get();
+  return {
+    administrators: snap.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        uid: doc.id,
+        email: data.email || null,
+        role: data.role || null,
+        status: data.status || "unknown",
+        updatedAt: data.updatedAt?.toMillis?.() || null
+      };
+    })
+  };
+});
+
+
 // Live Arena wallet, gift and battle APIs use the existing Firebase Auth identity
 // and Firestore database. Purchases and creator payouts remain disabled until onboarding.
 Object.assign(exports, require("./live-arena-firestore")({
