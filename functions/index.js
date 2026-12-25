@@ -2443,6 +2443,103 @@ exports.adminModerateFeedPost = onCall({ region: REGION, maxInstances: 5 }, asyn
 });
 
 
+// Stories moderation: expire a story for viewers while preserving its original expiry.
+exports.adminListStories = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can review stories.");
+  }
+  await consumeRateLimit("admin-stories-list", uid, 30, 60 * 60 * 1000);
+  const snap = await db.collection("stories").orderBy("createdAt", "desc").limit(100).get();
+  const stories = await Promise.all(snap.docs.map(async (doc) => {
+    const data = doc.data();
+    let profile = {};
+    try {
+      const p = await db.collection("publicProfiles").doc(data.uid || "").get();
+      if (p.exists) profile = p.data();
+    } catch (_) {}
+    const expiresAt = data.expiresAt?.toMillis?.() || null;
+    return {
+      id: doc.id, uid: data.uid || "",
+      authorName: data.authorName || profile.displayName || "PPA CONNECT user",
+      username: profile.username || "",
+      mediaType: data.mediaType || "",
+      createdAt: data.createdAt?.toMillis?.() || null,
+      expiresAt,
+      hidden: data.adminModerationHidden === true,
+      expired: expiresAt !== null && expiresAt <= Date.now(),
+      reason: data.adminModerationReason || ""
+    };
+  }));
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role, action: "stories.read", target: "stories",
+    reason: "Administrator viewed story moderation queue", outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { stories };
+});
+
+exports.adminModerateStory = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can moderate stories.");
+  }
+  await consumeRateLimit("admin-story-moderate", uid, 30, 60 * 60 * 1000);
+  const data = request.data || {};
+  const storyId = data.storyId;
+  const operation = data.operation;
+  const reason = typeof data.reason === "string" ? data.reason.trim() : "";
+  if (typeof storyId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(storyId) ||
+      !["hide", "restore"].includes(operation) || reason.length < 10 || reason.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a valid story, action and reason (10–500 characters).");
+  }
+  const ref = db.collection("stories").doc(storyId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "The story no longer exists.");
+  const current = snap.data();
+  if (operation === "hide") {
+    if (current.adminModerationHidden === true) throw new HttpsError("failed-precondition", "This story is already hidden.");
+    if (!current.expiresAt || typeof current.expiresAt.toMillis !== "function") {
+      throw new HttpsError("failed-precondition", "Story expiry data is missing; it cannot be safely hidden.");
+    }
+    await ref.update({
+      adminModerationHidden: true,
+      adminModerationOriginalExpiresAt: current.expiresAt,
+      expiresAt: Timestamp.fromMillis(1),
+      adminModerationReason: reason,
+      adminModerationUpdatedAt: FieldValue.serverTimestamp(),
+      adminModerationUpdatedBy: uid
+    });
+  } else {
+    if (current.adminModerationHidden !== true || !current.adminModerationOriginalExpiresAt) {
+      throw new HttpsError("failed-precondition", "This story has no restorable moderation record.");
+    }
+    await ref.update({
+      expiresAt: current.adminModerationOriginalExpiresAt,
+      adminModerationHidden: FieldValue.delete(),
+      adminModerationOriginalExpiresAt: FieldValue.delete(),
+      adminModerationReason: FieldValue.delete(),
+      adminModerationUpdatedAt: FieldValue.serverTimestamp(),
+      adminModerationUpdatedBy: uid
+    });
+  }
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role, action: "stories." + operation, target: storyId,
+    targetUid: current.uid || null, reason, outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, storyId, status: operation === "hide" ? "hidden" : "restored" };
+});
+
+
 // Read-only audit history is restricted to Super Admin. The browser never
 // reads the audit collection directly.
 exports.adminListAuditLogs = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
