@@ -2361,7 +2361,7 @@ exports.adminReviewFinancialAdjustmentRequest = onCall({ region: REGION, maxInst
       } catch (error) {
         throw new HttpsError("failed-precondition", error.message);
       }
-      const balanceBefore = wallet[balanceField] === undefined ? 0 : wallet[balanceField];
+      const balanceBefore = wallet[balanceField] === undefined || wallet[balanceField] === null ? 0 : wallet[balanceField];
       tx.set(walletRef, {
         uid: adjustment.targetUid,
         [balanceField]: balanceAfter,
