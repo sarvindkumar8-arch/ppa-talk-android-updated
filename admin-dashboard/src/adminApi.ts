@@ -284,3 +284,18 @@ export async function moderateFeedPost(input: {
   )(input);
   return response.data;
 }
+
+export type ModerationStory = {
+  id: string; uid: string; authorName: string; username: string; mediaType: string;
+  createdAt: number | null; expiresAt: number | null; hidden: boolean; expired: boolean; reason: string;
+};
+export async function loadModerationStories(): Promise<ModerationStory[]> {
+  const response = await adminCallable<void, { stories: ModerationStory[] }>("adminListStories")();
+  return response.data.stories;
+}
+export async function moderateStory(input: {
+  storyId: string; operation: "hide" | "restore"; reason: string;
+}): Promise<{ success: boolean; storyId: string; status: string }> {
+  const response = await adminCallable<typeof input, { success: boolean; storyId: string; status: string }>("adminModerateStory")(input);
+  return response.data;
+}
