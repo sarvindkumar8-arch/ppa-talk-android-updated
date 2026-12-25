@@ -8839,7 +8839,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         rowItems.forEach { item ->
                             if (item == null) {
                                 Box(
-                                    Modifier.weight(1f).aspectRatio(1f)
+                                    Modifier.weight(1f).aspectRatio(if (isReels) 0.5625f else 1f)
                                         .clip(MaterialTheme.shapes.small)
                                         .background(Color(0xFFE86B55))
                                         .clickable { showProfileReelCreator = true },
@@ -8858,7 +8858,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                             } else {
                                 rememberSecureMediaUrl("image", item.id, item.securePath.orEmpty(), item.url)
                             }
-                            Box(Modifier.weight(1f).aspectRatio(1f).clip(MaterialTheme.shapes.small)
+                            Box(Modifier.weight(1f).aspectRatio(if (isReels) 0.5625f else 1f).clip(MaterialTheme.shapes.small)
                                 .background(if (item.type == "video") Color(0xFF17243A) else MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { openGalleryItem(item) }) {
                                 if (resolvedThumbnailUrl.isNotBlank()) {
