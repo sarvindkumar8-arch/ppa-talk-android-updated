@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BadgeCheck, Bell, Blocks, ChartNoAxesCombined,
-  ChevronDown, CircleDollarSign, ClipboardList, CreditCard, Film, Flag, Gift, Handshake,
-  LayoutDashboard, LifeBuoy, Megaphone, Menu, MessageSquare, Radio, Search, Settings,
-  ShieldCheck, ShoppingBag, Swords, Users, Wallet, X
+  ChevronDown, CircleDollarSign, CreditCard, Film, Flag, Gift, Handshake,
+  LayoutDashboard, Megaphone, Menu, MessageSquare, Radio, Settings,
+  ShieldCheck, Swords, Users, Wallet, X
 } from "lucide-react";
 
 type Module = { name: string; group: string; icon: typeof LayoutDashboard; description: string };
