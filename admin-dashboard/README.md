@@ -16,7 +16,7 @@ Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Ba
 - A signed-in user is admitted only when the refreshed Firebase ID token contains `admin: true` and `adminRole` is one of `super_admin`, `finance`, `kyc` or `moderation`.
 - Sidebar navigation is filtered by role. This is only a UI convenience; it is not a security boundary.
 - The overview calls the server-authorized adminGetDashboardSummary callable. Community counts are role-scoped; KYC and withdrawal counts remain unavailable until those workflows are provisioned.
-- adminUpdateAdminAccess lets a Super Admin assign/change roles and suspend/reactivate existing Firebase Auth accounts. Every successful action writes an audit record. It blocks self-changes and Super Admin suspension.
+- adminUpdateAdminAccess lets a Super Admin assign/change roles and suspend/reactivate existing Firebase Auth accounts. Every successful action writes an audit record. It blocks self-changes and Super Admin suspension. Active Super Admin accounts also cannot be demoted to Finance, KYC or Moderation through this ordinary workflow, preventing accidental loss of the platform recovery role.
 - New administrator account invitations are not implemented because a verified email-delivery workflow is not configured. Production hosting is not configured.
 
 ## Firebase Web setup
