@@ -3159,6 +3159,64 @@ private fun ReelFullscreenViewer(
     if (showComments) PostCommentsDialog(reel, currentUid) { showComments = false }
 }
 
+private data class PpaAdCampaign(val id: String, val name: String, val advertiser: String, val destinationUrl: String)
+
+@Composable
+private fun SponsoredCampaignCard(campaign: PpaAdCampaign, currentUid: String) {
+    val context = LocalContext.current
+    LaunchedEffect(campaign.id, currentUid) {
+        FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("recordAdCampaignEvent")
+            .call(mapOf("campaignId" to campaign.id, "placement" to "feed", "eventType" to "impression"))
+            .addOnFailureListener { error -> android.util.Log.w("PpaAds", "Impression tracking failed", error) }
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sponsored", color = Orange, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                Text(campaign.advertiser.ifBlank { "Advertiser" }, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            Text(campaign.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Explore this promotion", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Button(onClick = {
+                FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("recordAdCampaignEvent")
+                    .call(mapOf("campaignId" to campaign.id, "placement" to "feed", "eventType" to "click"))
+                    .addOnFailureListener { error -> android.util.Log.w("PpaAds", "Click tracking failed", error) }
+                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(campaign.destinationUrl))) }
+                catch (_: Exception) { Toast.makeText(context, "Unable to open this promotion.", Toast.LENGTH_SHORT).show() }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Learn more") }
+        }
+    }
+}
+
+private fun loadPpaFeedCampaigns(onLoaded: (List<PpaAdCampaign>) -> Unit) {
+    FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("getEligibleAdCampaigns")
+        .call(mapOf("placement" to "feed"))
+        .addOnSuccessListener { result ->
+            val data = result.data as? Map<*, *>
+            val campaigns = (data?.get("campaigns") as? List<*>).orEmpty().mapNotNull { raw ->
+                val item = raw as? Map<*, *> ?: return@mapNotNull null
+                val id = item["id"] as? String ?: return@mapNotNull null
+                val name = item["name"] as? String ?: "Sponsored"
+                val advertiser = item["advertiser"] as? String ?: ""
+                val url = item["destinationUrl"] as? String ?: return@mapNotNull null
+                val parsed = Uri.parse(url)
+                if (parsed.scheme != "https" || parsed.host.isNullOrBlank()) return@mapNotNull null
+                PpaAdCampaign(id, name, advertiser, url)
+            }
+            onLoaded(campaigns)
+        }
+        .addOnFailureListener { error ->
+            android.util.Log.w("PpaAds", "Feed campaign request failed", error)
+            onLoaded(emptyList())
+        }
+}
+
 @Composable
 fun HomeFeed(
     currentUid: String,
@@ -3183,6 +3241,8 @@ fun HomeFeed(
     var hiddenPostIds by remember { mutableStateOf(setOf<String>()) }
     var blockedUserUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var visiblePostLimit by remember(currentUid) { mutableIntStateOf(10) }
+    var feedAdCampaigns by remember(currentUid) { mutableStateOf<List<PpaAdCampaign>>(emptyList()) }
+    LaunchedEffect(currentUid) { loadPpaFeedCampaigns { feedAdCampaigns = it } }
     DisposableEffect(currentUid) {
         val db = FirebaseFirestore.getInstance()
         val ownerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
@@ -3321,7 +3381,16 @@ fun HomeFeed(
             .filterNot { it.id in hiddenPostIds }
             .filterNot { it.uid in blockedUserUids }
             .sortedByDescending { it.createdAt?.time ?: 0L }
-        items(filteredPosts.take(visiblePostLimit), key = { it.id }) { post ->
+        val feedPage = filteredPosts.take(visiblePostLimit)
+        items(feedPage.take(3), key = { it.id }) { post ->
+            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+                onOpenReel = { selectedFeedReel = post },
+                onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
+        }
+        if (feedAdCampaigns.isNotEmpty() && feedPage.size >= 3) {
+            item(key = "ppa-sponsored-feed-ad") { SponsoredCampaignCard(feedAdCampaigns.first(), currentUid) }
+        }
+        items(feedPage.drop(3), key = { it.id }) { post ->
             FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
                 onOpenReel = { selectedFeedReel = post },
                 onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
