@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, BadgeCheck, CalendarDays, ExternalLink, Megaphone, PauseCircle, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, BadgeCheck, CalendarDays, Download, ExternalLink, Megaphone, PauseCircle, Plus, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { createAdminAdCampaign, loadAdminAdCampaigns, setAdminAdCampaignStatus, type AdminAdCampaign } from "./adminApi";
 import { useAdminSession } from "./useAdminSession";
 
@@ -20,6 +20,9 @@ export default function AdsManagement() {
   const [budget,setBudget] = useState("10000");
   const [startDate,setStartDate] = useState(new Date().toISOString().slice(0,10));
   const [endDate,setEndDate] = useState(new Date(Date.now()+30*86400000).toISOString().slice(0,10));
+  const [search,setSearch] = useState("");
+  const [statusFilter,setStatusFilter] = useState("all");
+  const [placementFilter,setPlacementFilter] = useState("all");
   const canManage = session.role === "super_admin";
 
   const refresh = async () => {
@@ -44,6 +47,20 @@ export default function AdsManagement() {
       await refresh();
     } catch(e) {setError(e instanceof Error?e.message:"Campaign draft create nahi hua.");}
     finally {setBusy(false);}
+  };
+
+  const filteredItems = items.filter(item => {
+    const q=search.trim().toLowerCase();
+    const matchesSearch=!q || [item.id,item.name,item.advertiser,item.placement,item.status].some(value=>String(value).toLowerCase().includes(q));
+    return matchesSearch && (statusFilter==="all" || item.status===statusFilter) && (placementFilter==="all" || item.placement===placementFilter);
+  });
+  const exportCsv = () => {
+    const cell=(value:unknown)=>"\"" + String(value ?? "").replace(/"/g,'""') + "\"";
+    const rows=[["Campaign ID","Campaign Name","Advertiser","Placement","Status","Budget INR","Start Date","End Date","Destination URL","Created At"],
+      ...filteredItems.map(item=>[item.id,item.name,item.advertiser,item.placement,item.status,item.budgetRupees,item.startDate,item.endDate,item.destinationUrl,dateTime(item.createdAt)])];
+    const csv="\\uFEFF"+rows.map(row=>row.map(cell).join(",")).join("\\r\\n");
+    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
+    const anchor=document.createElement("a");anchor.href=url;anchor.download="ppa-connect-ad-campaigns.csv";anchor.click();URL.revokeObjectURL(url);
   };
 
   const changeStatus = async (item:AdminAdCampaign,status:"approved"|"paused") => {
@@ -76,7 +93,7 @@ export default function AdsManagement() {
     </section>}
     <section className="panel-card ads-list">
       <div className="panel-heading"><div><h3><Megaphone size={17}/> Campaign registry</h3><p>Latest 100 campaigns · approval is not proof of ad delivery.</p></div><span className="count-pill">{items.length} campaigns</span></div>
-      {loading?<div className="module-loading"><RefreshCw size={17}/> Loading campaigns…</div>:!items.length?<div className="empty-state">No campaign drafts created yet.</div>:items.map(item=><article className="ads-campaign-row" key={item.id}>
+      {loading?<div className="module-loading"><RefreshCw size={17}/> Loading campaigns…</div>:!filteredItems.length?<div className="empty-state">{items.length?"No campaigns match these filters.":"No campaign drafts created yet."}</div>:filteredItems.map(item=><article className="ads-campaign-row" key={item.id}>
         <div className="ads-campaign-main"><div><b>{item.name}</b><small>{item.advertiser} · {item.placement.toUpperCase()}</small></div><span className={`payment-status ${statusTone(item.status)}`}>{item.status}</span></div>
         <div className="ads-campaign-meta"><span>Budget <b>₹{item.budgetRupees.toLocaleString("en-IN")}</b></span><span><CalendarDays size={12}/> {item.startDate} → {item.endDate}</span><span>Created {dateTime(item.createdAt)}</span></div>
         <a href={item.destinationUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> Open destination</a>
