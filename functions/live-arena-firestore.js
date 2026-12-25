@@ -1535,6 +1535,29 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     });
   });
 
+  const getLiveArenaViewerProfile = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    await consumeRateLimit("live-arena-viewer-profile", uid, 60, 60 * 60 * 1000);
+    const roomId = request.data && request.data.roomId;
+    const targetUid = request.data && request.data.targetUid;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+        typeof targetUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(targetUid)) {
+      fail("invalid-argument", "Invalid viewer profile request.");
+    }
+    const room = await roomRef(roomId).get();
+    if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
+    const isHost = room.get("hostUid") === uid;
+    const moderator = isHost ? null : await roomRef(roomId).collection("moderators").doc(uid).get();
+    if (!isHost && !moderator?.exists) fail("permission-denied", "Only the creator or an assigned moderator can view viewer profiles.");
+    if (targetUid === uid || targetUid === room.get("hostUid")) fail("invalid-argument", "Invalid viewer.");
+    const profile = await liveUserRef(targetUid).get();
+    if (!profile.exists || profile.get("status") !== "active") fail("not-found", "Viewer Live profile was not found.");
+    return { uid: targetUid, name: String(profile.get("name") || "Viewer").slice(0, 60),
+      liveId: String(profile.get("liveId") || ""),
+      profilePhotoUrl: typeof profile.get("profilePhotoUrl") === "string" ? profile.get("profilePhotoUrl") : "" };
+  });
+
   const inviteLiveArenaGuest = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
     const uid = requireUid(request);
     await requireLiveUser(uid);
@@ -1542,13 +1565,15 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const roomId = request.data && request.data.roomId;
     const guestLiveId = typeof (request.data && request.data.guestLiveId) === "string"
       ? request.data.guestLiveId.trim().toUpperCase() : "";
+    const requestedGuestUid = typeof (request.data && request.data.targetUid) === "string" ? request.data.targetUid : "";
     if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
-        !/^PPA[0-9A-F]{8}$/.test(guestLiveId)) {
-      fail("invalid-argument", "Enter a valid PPA Live ID.");
+        (!requestedGuestUid && !/^PPA[0-9A-F]{8}$/.test(guestLiveId)) ||
+        (requestedGuestUid && !/^[A-Za-z0-9:_-]{1,128}$/.test(requestedGuestUid))) {
+      fail("invalid-argument", "Enter a valid viewer or PPA Live ID.");
     }
-    const matchingGuest = await db.collection("liveArenaUsers").where("liveId", "==", guestLiveId).limit(1).get();
-    if (matchingGuest.empty) fail("not-found", "No active creator was found for this Live ID.");
-    const guestUid = matchingGuest.docs[0].id;
+    const matchingGuest = requestedGuestUid ? null : await db.collection("liveArenaUsers").where("liveId", "==", guestLiveId).limit(1).get();
+    if (matchingGuest && matchingGuest.empty) fail("not-found", "No active creator was found for this Live ID.");
+    const guestUid = requestedGuestUid || matchingGuest.docs[0].id;
     if (guestUid === uid) fail("invalid-argument", "You cannot invite yourself.");
     const room = await roomRef(roomId).get();
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
@@ -1752,7 +1777,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, listLiveArenaGuests, setLiveArenaModerator,
+  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaViewerProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, listLiveArenaGuests, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, activateLiveArenaRoom, deleteLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomStatus, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
