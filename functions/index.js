@@ -2153,9 +2153,13 @@ exports.adminCreateAdminInvitation = onCall({ region: REGION, maxInstances: 5 },
   const role = data.role;
   const reason = typeof data.reason === "string" ? data.reason.trim() : "";
   const roles = ["super_admin", "finance", "kyc", "moderation"];
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 ||
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
       !roles.includes(role) || reason.length < 10 || reason.length > 500) {
     throw new HttpsError("invalid-argument", "Enter a valid email, administrator role and reason (10–500 characters).");
+  }
+  const dashboardUrl = process.env.ADMIN_DASHBOARD_URL;
+  if (typeof dashboardUrl !== "string" || !/^https:\/\//.test(dashboardUrl)) {
+    throw new HttpsError("failed-precondition", "Configure ADMIN_DASHBOARD_URL with the real HTTPS dashboard hostname before creating invitations.");
   }
   let createdUser;
   try {
@@ -2166,7 +2170,7 @@ exports.adminCreateAdminInvitation = onCall({ region: REGION, maxInstances: 5 },
       password: randomBytes(32).toString("base64url")
     });
     const actionSettings = {
-      url: process.env.ADMIN_DASHBOARD_URL || "https://admin.ppaconnect.com",
+      url: dashboardUrl,
       handleCodeInApp: false
     };
     const [verificationUrl, passwordSetupUrl] = await Promise.all([
