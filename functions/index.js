@@ -2295,6 +2295,19 @@ exports.adminReviewCreatorKyc = onCall({ region: REGION, maxInstances: 5 }, asyn
   const auditRef = db.collection("adminAuditLogs").doc();
   const actorEmail = typeof actor.claims.email === "string" ? actor.claims.email.slice(0, 254) : null;
   let finalStatus = decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "more_info";
+  if (decision === "approve") {
+    const evidence = await caseRef.get();
+    const docs = evidence.exists && Array.isArray(evidence.get("documents")) ? evidence.get("documents") : [];
+    if (!docs.length) {
+      throw new HttpsError("failed-precondition", "At least one uploaded identity document is required before approval.");
+    }
+    const checks = await Promise.all(docs.map((item) =>
+      typeof item?.storagePath === "string" ? getStorage().bucket().file(item.storagePath).exists() : Promise.resolve([false])
+    ));
+    if (checks.some((result) => result[0] !== true)) {
+      throw new HttpsError("failed-precondition", "One or more KYC evidence files are missing. Ask the creator to resubmit them.");
+    }
+  }
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(caseRef);
     if (!snap.exists) throw new HttpsError("not-found", "KYC case was not found.");
