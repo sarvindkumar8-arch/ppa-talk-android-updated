@@ -37,6 +37,59 @@ import kotlinx.coroutines.delay
 private val LiveBlue = Color(0xFF2457D6)
 private val LiveOrange = Color(0xFFF27A21)
 
+private data class LiveSponsoredCampaign(val id: String, val name: String, val advertiser: String, val destinationUrl: String)
+
+private fun loadLiveSponsoredCampaigns(onLoaded: (List<LiveSponsoredCampaign>) -> Unit) {
+    FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("getEligibleAdCampaigns")
+        .call(mapOf("placement" to "live"))
+        .addOnSuccessListener { result ->
+            val data = result.data as? Map<*, *>
+            val campaigns = (data?.get("campaigns") as? List<*>).orEmpty().mapNotNull { raw ->
+                val item = raw as? Map<*, *> ?: return@mapNotNull null
+                val id = item["id"] as? String ?: return@mapNotNull null
+                val name = item["name"] as? String ?: "Sponsored"
+                val advertiser = item["advertiser"] as? String ?: ""
+                val url = item["destinationUrl"] as? String ?: return@mapNotNull null
+                val parsed = Uri.parse(url)
+                if (parsed.scheme != "https" || parsed.host.isNullOrBlank()) return@mapNotNull null
+                LiveSponsoredCampaign(id, name, advertiser, url)
+            }
+            onLoaded(campaigns)
+        }
+        .addOnFailureListener { error ->
+            android.util.Log.w("PpaAds", "Live campaign request failed", error)
+            onLoaded(emptyList())
+        }
+}
+
+@Composable
+private fun LiveSponsoredCampaignCard(campaign: LiveSponsoredCampaign, uid: String) {
+    val context = LocalContext.current
+    LaunchedEffect(campaign.id, uid) {
+        FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("recordAdCampaignEvent")
+            .call(mapOf("campaignId" to campaign.id, "placement" to "live", "eventType" to "impression"))
+            .addOnFailureListener { error -> android.util.Log.w("PpaAds", "Live impression tracking failed", error) }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sponsored", color = LiveOrange, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text(campaign.advertiser.ifBlank { "Advertiser" }, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(campaign.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Button(onClick = {
+                FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("recordAdCampaignEvent")
+                    .call(mapOf("campaignId" to campaign.id, "placement" to "live", "eventType" to "click"))
+                    .addOnFailureListener { error -> android.util.Log.w("PpaAds", "Live click tracking failed", error) }
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(campaign.destinationUrl))) }
+                    .onFailure { android.widget.Toast.makeText(context, "Unable to open this promotion.", android.widget.Toast.LENGTH_SHORT).show() }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Learn more") }
+        }
+    }
+}
+
 @Composable
 fun LiveArenaScreen(
     uid: String,
@@ -83,6 +136,8 @@ fun LiveArenaScreen(
     var showRoomDialog by remember { mutableStateOf(false) }
     var rooms by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var roomsLoading by remember { mutableStateOf(false) }
+    var liveAdCampaigns by remember(uid) { mutableStateOf<List<LiveSponsoredCampaign>>(emptyList()) }
+    LaunchedEffect(uid) { loadLiveSponsoredCampaigns { liveAdCampaigns = it } }
     var discoverSearch by remember { mutableStateOf("") }
     var discoverFilter by remember { mutableStateOf("All") }
     var activeRoomId by remember { mutableStateOf<String?>(null) }
@@ -832,6 +887,9 @@ fun LiveArenaScreen(
                         if (roomsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if (rooms.isEmpty()) EmptyLiveCard(Icons.Default.LiveTv, "No creators are live right now", "Live rooms will appear here.")
                         else if (visibleRooms.isEmpty()) Text("No Live rooms match this search or filter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (section == "Discover" && liveAdCampaigns.isNotEmpty()) {
+                        item(key = "ppa-sponsored-live-ad") { LiveSponsoredCampaignCard(liveAdCampaigns.first(), uid) }
                     }
                     items(visibleRooms.chunked(2)) { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
