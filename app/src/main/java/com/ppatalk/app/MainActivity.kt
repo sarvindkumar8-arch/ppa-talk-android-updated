@@ -5091,23 +5091,38 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
         val registrations = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
         fun readPhoto(snapshot: com.google.firebase.firestore.DocumentSnapshot?, target: (String) -> Unit) {
             val displayUrl = snapshot?.getString("photoUrl").orEmpty()
-            if (displayUrl.isNotBlank()) {
-                target(displayUrl)
-                return
-            }
-            // Some older profile records retain only the original Storage object path.
-            // Resolve that path to a current download URL so avatars remain visible
-            // even when the legacy display URL was never copied to directory/friend docs.
             val originalPath = snapshot?.getString("photoOriginalPath").orEmpty()
                 .ifBlank { snapshot?.getString("photoOriginalUrl").orEmpty() }
             val objectPath = firebaseStorageObjectPath(originalPath).orEmpty()
-            if (objectPath.startsWith("profile_photos/")) {
-                FirebaseStorage.getInstance().reference.child(objectPath).downloadUrl
-                    .addOnSuccessListener { target(it.toString()) }
-                    .addOnFailureListener { error ->
-                        android.util.Log.w("PpaProfileAvatar", "Could not resolve avatar Storage path for $uid", error)
-                    }
+            // Profile photo download tokens are revoked by the secure-media migration.
+            // Resolve the canonical original path through the authenticated callable first;
+            // a stale display URL alone can otherwise leave every avatar blank.
+            if (objectPath.matches(Regex("^profile_photos/" + Regex.escape(uid) + "/original_[A-Za-z0-9_.-]+$"))) {
+                val authUser = FirebaseAuth.getInstance().currentUser
+                if (authUser != null) {
+                    authUser.getIdToken(true)
+                        .addOnSuccessListener {
+                            FirebaseFunctions.getInstance("asia-south1")
+                                .getHttpsCallable("getSecureProfileMediaUrl")
+                                .call(mapOf("profileUid" to uid, "objectPath" to objectPath))
+                                .addOnSuccessListener { result ->
+                                    val secureUrl = (result.data as? Map<*, *>)?.get("url") as? String
+                                    if (!secureUrl.isNullOrBlank()) target(secureUrl)
+                                    else if (displayUrl.isNotBlank()) target(displayUrl)
+                                }
+                                .addOnFailureListener { error ->
+                                    android.util.Log.w("PpaProfileAvatar", "Secure avatar lookup failed for $uid", error)
+                                    if (displayUrl.isNotBlank()) target(displayUrl)
+                                }
+                        }
+                        .addOnFailureListener { error ->
+                            android.util.Log.w("PpaProfileAvatar", "Avatar token refresh failed for $uid", error)
+                            if (displayUrl.isNotBlank()) target(displayUrl)
+                        }
+                    return
+                }
             }
+            if (displayUrl.isNotBlank()) target(displayUrl)
         }
         registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ ->
             readPhoto(snap) { publicPhotoUrl = it }
