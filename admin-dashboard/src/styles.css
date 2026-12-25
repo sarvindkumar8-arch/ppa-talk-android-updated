@@ -166,3 +166,21 @@
 .safety-report-meta code{color:#607086}
 .safety-report-id{display:block;margin-top:7px;color:#a2acb8;font-size:9px}
 @media(max-width:760px){.safety-management{padding:12px}.safety-report-card{align-items:stretch;flex-direction:column}.safety-report-card .live-report-actions{flex-direction:row;justify-content:flex-end}.safety-report-card .live-report-actions button{flex:1;justify-content:center}}
+
+.battles-management{padding:18px}
+.battle-record-list{display:grid;gap:10px}
+.battle-record-card{border:1px solid #e9edf3;border-radius:10px;padding:14px;background:#fff}
+.battle-record-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.battle-mode-tag{display:inline-flex;align-items:center;gap:6px;text-transform:capitalize;font-size:10px;font-weight:700;color:#52647b;background:#f2f5f9;border-radius:20px;padding:5px 9px}
+.battle-mode-tag.debate{color:#7957a5;background:#f5effb}
+.battle-record-card h3{font-size:13px;color:#26384e;margin:12px 0}
+.battle-contestants{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;background:#f8fafc;border-radius:8px;padding:12px}
+.battle-contestants>div{display:grid;gap:4px;min-width:0}
+.battle-contestants>div:last-child{text-align:right}
+.battle-contestants b{font-size:11px;color:#33465d;overflow-wrap:anywhere}
+.battle-contestants small{font-size:9px;color:#8b98a8}
+.battle-contestants>strong{font-size:20px;color:#26384e;white-space:nowrap;font-variant-numeric:tabular-nums}
+.battle-contestants>strong i{font-style:normal;color:#a4afbc;margin:0 5px}
+.battle-record-meta{display:flex;gap:8px 15px;flex-wrap:wrap;margin-top:11px;color:#7d8b9c;font-size:9px}
+.battle-session-id{display:block;margin-top:9px;color:#a0aab6;font-size:9px;overflow-wrap:anywhere}
+@media(max-width:760px){.battles-management{padding:12px}.battle-contestants{gap:6px;padding:9px}.battle-contestants>strong{font-size:17px}}
