@@ -22,7 +22,7 @@ export default function StoriesManagement() {
   function exportCsv(){
     const header=["Story ID","Creator","Username","User ID","Media Type","Visibility","Created At","Expires At","Expired","Moderation Reason"];
     const rows=filtered.map(s=>[s.id,s.authorName,s.username,s.uid,s.mediaType,s.hidden?"Hidden":s.expired?"Expired":"Active",stamp(s.createdAt),stamp(s.expiresAt),s.expired?"Yes":"No",s.reason]);
-    const csv="\\uFEFF"+[header,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+    const csv="\uFEFF"+[header,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
     const link=document.createElement("a");link.href=url;link.download="ppa-connect-stories-moderation.csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
   }
