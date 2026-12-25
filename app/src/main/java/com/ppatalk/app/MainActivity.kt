@@ -5071,16 +5071,41 @@ fun PostLikesDialog(post: FeedPost, onDismiss: () -> Unit) {
 
 @Composable
 private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
-    var photoUrl by remember(uid) { mutableStateOf("") }
-    DisposableEffect(uid) {
+    var publicPhotoUrl by remember(uid) { mutableStateOf("") }
+    var directoryPhotoUrl by remember(uid) { mutableStateOf("") }
+    var friendPhotoUrl by remember(uid) { mutableStateOf("") }
+    var ownPhotoUrl by remember(uid) { mutableStateOf("") }
+    val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    val photoUrl = publicPhotoUrl.ifBlank {
+        friendPhotoUrl.ifBlank { directoryPhotoUrl.ifBlank { ownPhotoUrl } }
+    }
+    DisposableEffect(uid, currentUid) {
         if (uid.isBlank()) return@DisposableEffect onDispose { }
         val db = FirebaseFirestore.getInstance()
         val registrations = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
-        fun accept(snapshot: com.google.firebase.firestore.DocumentSnapshot?) {
-            snapshot?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { photoUrl = it }
+        fun readPhoto(snapshot: com.google.firebase.firestore.DocumentSnapshot?): String =
+            snapshot?.getString("photoUrl")?.takeIf { it.isNotBlank() }.orEmpty()
+
+        // Canonical public profile wins; directory/friend copies are fallbacks
+        // because they may lag behind a recent profile-photo update.
+        registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ ->
+            publicPhotoUrl = readPhoto(snap)
         }
-        registrations += db.collection("profileDirectory").document(uid).addSnapshotListener { snap, _ -> accept(snap) }
-        registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ -> accept(snap) }
+        registrations += db.collection("profileDirectory").document(uid).addSnapshotListener { snap, _ ->
+            directoryPhotoUrl = readPhoto(snap)
+        }
+        if (currentUid.isNotBlank()) {
+            registrations += db.collection("friends").document(currentUid)
+                .collection("list").document(uid).addSnapshotListener { snap, _ ->
+                    friendPhotoUrl = readPhoto(snap)
+                }
+        }
+        // Read the private users document only for the signed-in account itself.
+        if (uid == currentUid) {
+            registrations += db.collection("users").document(uid).addSnapshotListener { snap, _ ->
+                ownPhotoUrl = readPhoto(snap)
+            }
+        }
         onDispose { registrations.forEach { it.remove() } }
     }
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
