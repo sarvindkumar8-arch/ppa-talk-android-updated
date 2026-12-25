@@ -3289,3 +3289,115 @@ exports.adminReviewLiveArenaReport = onCall({ region: REGION, maxInstances: 5 },
   });
   return { success: true, reportId, status };
 });
+
+
+// Community safety queue based on the app's userReports and postReports schema.
+exports.adminListSafetyReports = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can view safety reports.");
+  }
+  await consumeRateLimit("admin-safety-reports-list", uid, 30, 60 * 60 * 1000);
+  const [userSnap, postSnap] = await Promise.all([
+    db.collection("userReports").orderBy("createdAt", "desc").limit(100).get(),
+    db.collection("postReports").orderBy("createdAt", "desc").limit(100).get()
+  ]);
+  const users = userSnap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id, type: "user",
+      reporterUid: typeof d.reporterUid === "string" ? d.reporterUid : "",
+      targetUid: typeof d.targetUid === "string" ? d.targetUid : "",
+      reason: typeof d.reason === "string" ? d.reason : "Other",
+      details: typeof d.details === "string" ? d.details.slice(0, 500) : "",
+      status: typeof d.status === "string" ? d.status : "open",
+      createdAt: d.createdAt?.toMillis?.() || null,
+      reviewNote: typeof d.reviewNote === "string" ? d.reviewNote.slice(0, 500) : ""
+    };
+  });
+  const posts = postSnap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id, type: "post",
+      reporterUid: typeof d.reporterUid === "string" ? d.reporterUid : "",
+      targetUid: typeof d.postOwnerUid === "string" ? d.postOwnerUid : "",
+      postId: typeof d.postId === "string" ? d.postId : "",
+      reason: typeof d.reason === "string" ? d.reason : "Post or reel report",
+      details: "",
+      status: typeof d.status === "string" ? d.status : "open",
+      createdAt: d.createdAt?.toMillis?.() || null,
+      reviewNote: typeof d.reviewNote === "string" ? d.reviewNote.slice(0, 500) : ""
+    };
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "safety.reports.read",
+    target: "userReports, postReports",
+    reason: "Administrator viewed community safety queue",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { reports: [...users, ...posts].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) };
+});
+
+exports.adminReviewSafetyReport = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can review safety reports.");
+  }
+  await consumeRateLimit("admin-safety-report-review", uid, 40, 60 * 60 * 1000);
+  const d = request.data || {};
+  const type = d.type;
+  const reportId = d.reportId;
+  const status = d.status;
+  const reviewNote = typeof d.reviewNote === "string" ? d.reviewNote.trim() : "";
+  if (!["user", "post"].includes(type) || typeof reportId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,150}$/.test(reportId) ||
+      !["resolved", "dismissed"].includes(status) ||
+      reviewNote.length < 10 || reviewNote.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a valid report type, decision and review note (10–500 characters).");
+  }
+  const collectionName = type === "user" ? "userReports" : "postReports";
+  const ref = db.collection(collectionName).doc(reportId);
+  let targetUid = null;
+  let reporterUid = null;
+  let postId = null;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError("not-found", "Safety report not found.");
+    const currentStatus = snap.get("status") || "open";
+    if (currentStatus !== "open") throw new HttpsError("failed-precondition", "This report has already been reviewed.");
+    targetUid = type === "user" ? snap.get("targetUid") || null : snap.get("postOwnerUid") || null;
+    reporterUid = snap.get("reporterUid") || null;
+    postId = snap.get("postId") || null;
+    tx.set(ref, {
+      status,
+      reviewedBy: uid,
+      reviewNote,
+      reviewedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "safety.report." + type + "." + status,
+    target: reportId,
+    targetUid,
+    reporterUid,
+    postId,
+    reason: reviewNote,
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, reportId, type, status };
+});
