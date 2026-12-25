@@ -195,3 +195,27 @@ export async function reviewCreatorWithdrawal(input: {
   const response = await adminCallable<typeof input, { success: boolean; requestId: string; status: string; refundedBalance: number | null }>("adminReviewCreatorWithdrawal")(input);
   return response.data;
 }
+
+
+export type AdminInvitationResult = {
+  success: boolean;
+  uid: string;
+  email: string;
+  role: "super_admin" | "finance" | "kyc" | "moderation";
+  verificationUrl: string;
+  passwordSetupUrl: string;
+};
+
+export async function createAdminInvitation(input: {
+  email: string;
+  role: AdminInvitationResult["role"];
+  reason: string;
+}): Promise<AdminInvitationResult> {
+  const response = await adminCallable<typeof input, AdminInvitationResult>("adminCreateAdminInvitation")(input);
+  return response.data;
+}
+
+export async function activateInvitedAdminAccess(): Promise<{ success: boolean; role: AdminInvitationResult["role"] }> {
+  const response = await adminCallable<void, { success: boolean; role: AdminInvitationResult["role"] }>("adminActivateInvitedAccess")();
+  return response.data;
+}
