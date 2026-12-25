@@ -18,6 +18,7 @@ const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = requir
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
 const { canChangeAdminRole } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
+const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const {
   canManageFinancialAdjustments,
   validateFinancialAdjustment,
@@ -3758,4 +3759,86 @@ exports.adminListAnnouncements = onCall({ region: REGION, maxInstances: 5 }, asy
       deliveryCompletedAt: d.deliveryCompletedAt?.toMillis?.() || null
     };
   }) };
+});
+
+
+// Admin campaign registry only. The Android client currently has no ad-serving
+// or impression/click tracking integration; approved status is not a live delivery signal.
+exports.adminListAdCampaigns = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (!canViewCampaigns(claims)) throw new HttpsError("permission-denied", "Only Super Admin or Finance can view campaigns.");
+  await consumeRateLimit("admin-ad-campaign-list", uid, 30, 60 * 60 * 1000);
+  const snap = await db.collection("adminAdCampaigns").orderBy("createdAt", "desc").limit(100).get();
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: claims.adminRole, action: "ads.campaigns.read", target: "adminAdCampaigns",
+    reason: "Viewed campaign registry", outcome: "success", createdAt: FieldValue.serverTimestamp()
+  });
+  return { campaigns: snap.docs.map(doc => {
+    const d = doc.data();
+    return {
+      id: doc.id, name: String(d.name || "").slice(0, 100),
+      advertiser: String(d.advertiser || "").slice(0, 80),
+      placement: String(d.placement || "unknown"),
+      destinationUrl: String(d.destinationUrl || "").slice(0, 500),
+      budgetRupees: Number.isSafeInteger(d.budgetRupees) ? d.budgetRupees : 0,
+      startDate: String(d.startDate || ""), endDate: String(d.endDate || ""),
+      status: String(d.status || "draft"),
+      createdAt: d.createdAt?.toMillis?.() || null,
+      updatedAt: d.updatedAt?.toMillis?.() || null,
+      createdByUid: String(d.createdByUid || "")
+    };
+  }) };
+});
+
+exports.adminCreateAdCampaign = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (!canManageCampaigns(claims)) throw new HttpsError("permission-denied", "Only Super Admin can create campaigns.");
+  await consumeRateLimit("admin-ad-campaign-create", uid, 20, 60 * 60 * 1000);
+  const result = validateCampaign(request.data || {});
+  if (!result.ok) throw new HttpsError("invalid-argument", result.error);
+  const ref = db.collection("adminAdCampaigns").doc();
+  await ref.create({
+    ...result.value, status: "draft",
+    createdByUid: uid, createdByEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: claims.adminRole, action: "ads.campaign.create", target: ref.id,
+    reason: "Created a campaign draft", outcome: "success", createdAt: FieldValue.serverTimestamp()
+  });
+  return { campaignId: ref.id, status: "draft" };
+});
+
+exports.adminSetAdCampaignStatus = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (!canManageCampaigns(claims)) throw new HttpsError("permission-denied", "Only Super Admin can review campaigns.");
+  await consumeRateLimit("admin-ad-campaign-status", uid, 30, 60 * 60 * 1000);
+  const id = request.data?.campaignId;
+  const status = request.data?.status;
+  const reason = typeof request.data?.reason === "string" ? request.data.reason.trim() : "";
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !validateCampaignStatus(status) || reason.length < 10 || reason.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a campaign, approved/paused status and a reason (10–500 characters).");
+  }
+  const ref = db.collection("adminAdCampaigns").doc(id);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError("not-found", "Campaign not found.");
+    const current = snap.data().status || "draft";
+    if (current === status) throw new HttpsError("failed-precondition", "Campaign already has this status.");
+    tx.update(ref, { status, updatedAt: FieldValue.serverTimestamp(), reviewedByUid: uid, reviewReason: reason });
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: claims.adminRole, action: "ads.campaign.status", target: id,
+    reason, outcome: status, createdAt: FieldValue.serverTimestamp()
+  });
+  return { campaignId: id, status };
 });
