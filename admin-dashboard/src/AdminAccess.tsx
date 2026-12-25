@@ -10,7 +10,7 @@ type Props = {
   role?: AdminRole | null;
 };
 
-export default function AdminAccess({ mode, onLogin, onLogout, role }: Props) {
+export default function AdminAccess({ mode, onLogin, onLogout, onActivate, role }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
