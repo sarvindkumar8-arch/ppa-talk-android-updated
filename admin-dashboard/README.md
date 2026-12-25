@@ -42,3 +42,11 @@ npm run dev
 Build check: `npm run build`.
 
 Production deployment must wait until the server-side authorization, audit, dual-approval and emulator/security tests are complete.
+
+
+## Two-person Coin / Diamond balance corrections
+- Finance and Super Admin can submit a signed Coin or Diamond adjustment request with a target UID and a reason. Submission does not change any balance.
+- A different Finance or Super Admin must approve or reject the request with a separate review reason. The requester is blocked from reviewing their own request on the server.
+- Approval applies the signed delta to `liveArenaWallets/{uid}` and creates a `liveArenaWalletLedger` entry in the same Firestore transaction. Negative balances and unsafe integer values are rejected.
+- Rejected requests never change a wallet. Requests, decisions and audit records are stored server-side; the browser does not write wallet documents or ledger entries.
+- The Coins & Wallet module displays the latest 100 requests and provides the request/review interface.
