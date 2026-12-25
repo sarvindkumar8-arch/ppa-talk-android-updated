@@ -2352,7 +2352,7 @@ internal fun LiveArenaVideoRoom(
                                             viewerActionBusy = true
                                             viewerActionMessage = ""
                                             functions.getHttpsCallable("inviteLiveArenaGuest")
-                                                .call(hashMapOf("roomId" to roomId, "targetUid" to viewerUid))
+                                                .call(hashMapOf("roomId" to roomId, "guestLiveId" to viewerLiveId))
                                                 .addOnSuccessListener {
                                                     viewerActionBusy = false
                                                     viewerActionMessage = "Guest invitation sent."
