@@ -26,6 +26,36 @@ export default function AdminManagement() {
   const [inviteEmailStatus, setInviteEmailStatus] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [invitation, setInvitation] = useState<AdminInvitationResult | null>(null);
+  const [directoryQuery, setDirectoryQuery] = useState("");
+  const [directoryRole, setDirectoryRole] = useState("all");
+  const [directoryStatus, setDirectoryStatus] = useState("all");
+
+  const filteredAdministrators = administrators.filter((admin) => {
+    const query = directoryQuery.trim().toLowerCase();
+    const matchesQuery = !query || [admin.email, admin.uid, admin.role, admin.status]
+      .some((value) => (value || "").toLowerCase().includes(query));
+    return matchesQuery &&
+      (directoryRole === "all" || admin.role === directoryRole) &&
+      (directoryStatus === "all" || admin.status === directoryStatus);
+  });
+
+  const exportAdministrators = () => {
+    const quote = (value: string | null | undefined) => '"' + (value || "").replace(/"/g, '""') + '"';
+    const rows = [
+      ["Email", "UID", "Role", "Status", "Updated at"],
+      ...filteredAdministrators.map((admin) => [
+        admin.email || "", admin.uid, admin.role || "", admin.status,
+        admin.updatedAt ? new Date(admin.updatedAt).toISOString() : ""
+      ])
+    ];
+    const csv = rows.map((row) => row.map((value) => quote(String(value))).join(",")).join("\\r\\n");
+    const url = URL.createObjectURL(new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ppa-connect-administrators.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const refreshDirectory = async () => {
     setDirectoryBusy(true);
@@ -158,11 +188,26 @@ export default function AdminManagement() {
     {directoryError && <p className="admin-feedback error" role="alert">{directoryError}</p>}
     {directoryBusy ? <p className="audit-empty">Loading administrator directory…</p> : administrators.length === 0
       ? <p className="audit-empty">No managed administrator records yet.</p>
-      : <div className="audit-table-wrap"><table className="audit-table">
-        <thead><tr><th>Email</th><th>UID</th><th>Role</th><th>Status</th></tr></thead>
-        <tbody>{administrators.map((admin) => <tr key={admin.uid}>
-          <td>{admin.email || "—"}</td><td>{admin.uid}</td><td>{admin.role || "—"}</td><td>{admin.status}</td>
-        </tr>)}</tbody>
-      </table></div>}
+      : <>
+        <div className="admin-directory-controls">
+          <input aria-label="Search administrators" value={directoryQuery} onChange={(event) => setDirectoryQuery(event.target.value)} placeholder="Search email, UID, role or status" />
+          <select aria-label="Filter administrators by role" value={directoryRole} onChange={(event) => setDirectoryRole(event.target.value)}>
+            <option value="all">All roles</option><option value="super_admin">Super Admin</option><option value="finance">Finance</option><option value="kyc">KYC</option><option value="moderation">Moderation</option>
+          </select>
+          <select aria-label="Filter administrators by status" value={directoryStatus} onChange={(event) => setDirectoryStatus(event.target.value)}>
+            <option value="all">All statuses</option>
+            {[...new Set(administrators.map((admin) => admin.status))].map((status) => <option key={status} value={status}>{status}</option>)}
+          </select>
+          <button type="button" onClick={exportAdministrators} disabled={filteredAdministrators.length === 0}>Export CSV</button>
+          <span>{filteredAdministrators.length} of {administrators.length} administrators</span>
+        </div>
+        {filteredAdministrators.length === 0 ? <p className="audit-empty">No administrators match these filters.</p> :
+          <div className="audit-table-wrap"><table className="audit-table">
+            <thead><tr><th>Email</th><th>UID</th><th>Role</th><th>Status</th></tr></thead>
+            <tbody>{filteredAdministrators.map((admin) => <tr key={admin.uid}>
+              <td>{admin.email || "—"}</td><td>{admin.uid}</td><td>{admin.role || "—"}</td><td>{admin.status}</td>
+            </tr>)}</tbody>
+          </table></div>}
+      </>}
   </section>;
 }
