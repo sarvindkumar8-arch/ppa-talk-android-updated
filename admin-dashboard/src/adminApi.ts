@@ -422,3 +422,24 @@ export async function loadAdminPayments(): Promise<AdminPaymentsData> {
   const response = await adminCallable<void, AdminPaymentsData>("adminListPayments")();
   return response.data;
 }
+
+
+export type AdminAnnouncement = {
+  id: string; title: string; body: string; audience: string; status: string;
+  registeredTokensFound: number; successCount: number; failureCount: number;
+  recipientLimitReached: boolean; createdAt: number | null; deliveryCompletedAt: number | null;
+};
+export async function loadAdminAnnouncements(): Promise<AdminAnnouncement[]> {
+  const response = await adminCallable<void, { announcements: AdminAnnouncement[] }>("adminListAnnouncements")();
+  return response.data.announcements;
+}
+export async function sendAdminAnnouncement(input: { title: string; body: string; requestId: string }): Promise<{
+  announcementId: string; status: string; registeredTokensFound: number;
+  successCount: number; failureCount: number; recipientLimitReached: boolean;
+}> {
+  const response = await adminCallable<typeof input, {
+    announcementId: string; status: string; registeredTokensFound: number;
+    successCount: number; failureCount: number; recipientLimitReached: boolean;
+  }>("adminSendAnnouncement")(input);
+  return response.data;
+}
