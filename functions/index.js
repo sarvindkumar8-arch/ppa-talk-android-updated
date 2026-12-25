@@ -16,6 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
+const { canChangeAdminRole } = require("./admin-access-policy");
 const {
   canManageFinancialAdjustments,
   validateFinancialAdjustment,
@@ -2080,6 +2081,9 @@ exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, asy
   let nextStatus = "active";
 
   if (operation === "set_role") {
+    if (!canChangeAdminRole(target.customClaims || {}, role)) {
+      throw new HttpsError("failed-precondition", "An active Super Admin cannot be demoted through ordinary access management. Use the trusted recovery procedure.");
+    }
     if (target.disabled) {
       throw new HttpsError("failed-precondition", "Reactivate this account before changing its role.");
     }
