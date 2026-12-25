@@ -101,6 +101,25 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(allowedUserFields());
       allow delete: if owns(userId);
 
+      // Historical profile-photo uploads are private to the account owner.
+      match /profilePhotos/{photoId} {
+        allow read: if owns(userId);
+        allow create: if owns(userId)
+          && request.resource.data.uid == userId
+          && request.resource.data.photoUrl is string
+          && request.resource.data.photoOriginalPath is string
+          && request.resource.data.mediaType == 'image'
+          && request.resource.data.photoKind == 'profile'
+          && request.resource.data.keys().hasOnly([
+            'uid', 'photoUrl', 'photoOriginalPath', 'mediaType', 'photoKind', 'createdAt'
+          ]);
+        allow update: if owns(userId)
+          && resource.data.uid == userId
+          && request.resource.data.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl', 'photoOriginalPath', 'createdAt']);
+        allow delete: if owns(userId);
+      }
+
       // A user can manage only their own private block list.
       match /blockedUsers/{blockedUid} {
         allow read: if owns(userId);

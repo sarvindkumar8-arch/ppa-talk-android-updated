@@ -131,7 +131,8 @@ private val Orange = Color(0xFFF27A21)
 private data class ProfileGalleryItem(
     val id: String, val url: String, val thumbnailUrl: String,
     val type: String, val category: String, val caption: String,
-    val securePath: String? = null
+    val securePath: String? = null,
+    val createdAt: Long = 0L
 )
 
 private data class LocationSuggestion(
@@ -8334,6 +8335,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var followingCount by remember { mutableStateOf(0) }
     var profileTab by remember { mutableStateOf("All") }
     var galleryItems by remember { mutableStateOf(emptyList<ProfileGalleryItem>()) }
+    var savedProfilePhotoItems by remember { mutableStateOf(emptyList<ProfileGalleryItem>()) }
     var galleryFilter by remember { mutableStateOf("All photos") }
     var selectedGalleryItem by remember { mutableStateOf<ProfileGalleryItem?>(null) }
     var showStoryComposer by remember { mutableStateOf(false) }
@@ -8500,11 +8502,26 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                     ProfileGalleryItem(doc.id, url.ifBlank { storagePath }, thumbnail,
                         resolvedType,
                         when (photoKind) { "profile" -> "Profile pictures"; "cover" -> "Cover photos"; else -> "Uploads" },
-                        doc.getString("text").orEmpty(), originalPath)
+                        doc.getString("text").orEmpty(), originalPath,
+                        doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
                 }
-            }.sortedByDescending { it.id }
+            }.sortedByDescending { it.createdAt }
         }
-        onDispose { postsRegistration.remove(); friendsRegistration.remove(); professionalRegistration.remove(); followersRegistration.remove(); followingRegistration.remove(); galleryRegistration.remove(); highlightRegistration.remove() }
+        val savedProfilePhotosRegistration = db.collection("users").document(uid)
+            .collection("profilePhotos").addSnapshotListener { snap, error ->
+                if (error != null) {
+                    android.util.Log.w("PpaProfileMedia", "Saved profile photo album load failed", error)
+                } else if (snap != null) {
+                    savedProfilePhotoItems = snap.documents.mapNotNull { doc ->
+                        val url = doc.getString("photoUrl").orEmpty()
+                        val originalPath = doc.getString("photoOriginalPath").orEmpty()
+                        if (url.isBlank() || originalPath.isBlank()) null else ProfileGalleryItem(
+                            doc.id, url, url, "image", "Profile pictures", "Profile photo", originalPath,
+                            doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
+                    }.sortedByDescending { it.createdAt }
+                }
+            }
+        onDispose { postsRegistration.remove(); friendsRegistration.remove(); professionalRegistration.remove(); followersRegistration.remove(); followingRegistration.remove(); galleryRegistration.remove(); savedProfilePhotosRegistration.remove(); highlightRegistration.remove() }
     }
 
     DisposableEffect(uid) {
@@ -8645,6 +8662,21 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                 } else {
                                                     photoUrl = displayDownload.toString()
                                                     photoOriginalUrl = originalRef.path
+                                                    // Save every profile-photo upload in the owner's private Photos album,
+                                                    // independent of public/private profile visibility.
+                                                    val savedPhotoId = "profile_" + System.currentTimeMillis().toString()
+                                                    firestore.collection("users").document(uid)
+                                                        .collection("profilePhotos").document(savedPhotoId).set(mapOf(
+                                                            "uid" to uid,
+                                                            "photoUrl" to displayDownload.toString(),
+                                                            "photoOriginalPath" to originalRef.path,
+                                                            "mediaType" to "image",
+                                                            "photoKind" to "profile",
+                                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                        ))
+                                                        .addOnFailureListener { albumException ->
+                                                            android.util.Log.e("PpaProfileMedia", "Profile photo album save failed", albumException)
+                                                        }
                                                     // Keep the signed-in owner's private user document in sync.
                                                     // Private profiles intentionally omit photoUrl from profileDirectory;
                                                     // avatar widgets must still have an owner-authorized source.
@@ -8900,9 +8932,11 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         ProfileGalleryItem("current-cover", currentCoverDisplayUrl, currentCoverDisplayUrl, "image", "Cover photos", "Cover photo", it)
                     }
                 )
-                val gallerySource = galleryItems + currentProfilePhotos.filter { current ->
-                    galleryItems.none { it.url == current.url }
-                }
+                val gallerySource = (savedProfilePhotoItems + galleryItems + currentProfilePhotos)
+                    .distinctBy { it.url }
+                    .sortedByDescending { item ->
+                        if (item.id == "current-profile") Long.MAX_VALUE else item.createdAt
+                    }
                 val filteredItems = gallerySource.filter { item ->
                     if (isReels) item.type == "video" else item.type == "image" && when (galleryFilter) {
                         "Cover photos" -> item.category == "Cover photos"
