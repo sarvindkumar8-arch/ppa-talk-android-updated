@@ -8306,6 +8306,25 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         val isCurrentProfileCard = item.id == "current-profile" ||
             item.id == "current-cover" || item.id == "current-profile-preview" ||
             item.id == "current-cover-preview"
+        // The profile-media callable only accepts the canonical original_<timestamp>.jpg
+        // object stored in publicProfiles. Older profiles may have only a display URL;
+        // in that case open the already-authorized display URL instead of sending an
+        // invalid display_<timestamp>.jpg path to the original-media endpoint.
+        if (isCurrentProfileCard) {
+            val expectedFolder = if (item.id.contains("cover")) "cover_photos" else "profile_photos"
+            val validOriginalPath = path.orEmpty().matches(
+                Regex("^" + expectedFolder + "/" + Regex.escape(uid) + "/original_[A-Za-z0-9_.-]+$")
+            )
+            if (!validOriginalPath) {
+                if (item.url.isNotBlank()) {
+                    selectedGalleryItem = item.copy(securePath = null)
+                } else {
+                    message = "Profile photo URL nahi mil paya. Photo dobara upload karein."
+                    isError = true
+                }
+                return
+            }
+        }
         val callableName = if (isCurrentProfileCard) "getSecureProfileMediaUrl" else "getSecureMediaUrl"
         val args = if (isCurrentProfileCard) {
             mapOf("profileUid" to uid, "objectPath" to path.orEmpty())
