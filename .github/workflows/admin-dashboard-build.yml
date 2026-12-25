@@ -5,10 +5,12 @@ on:
     branches: [admin-dashboard]
     paths:
       - "admin-dashboard/**"
+      - "functions/**"
       - ".github/workflows/admin-dashboard-build.yml"
   pull_request:
     paths:
       - "admin-dashboard/**"
+      - "functions/**"
       - ".github/workflows/admin-dashboard-build.yml"
   workflow_dispatch:
 
@@ -27,3 +29,16 @@ jobs:
           cache-dependency-path: admin-dashboard/package.json
       - run: npm install
       - run: npm run build
+
+  functions-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
