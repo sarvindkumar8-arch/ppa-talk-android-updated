@@ -356,3 +356,6 @@
 .admin-directory-controls button:disabled{opacity:.5;cursor:not-allowed}
 .admin-directory-controls>span{font-size:9px;color:#8996a7;white-space:nowrap}
 @media(max-width:560px){.admin-directory-controls{align-items:stretch}.admin-directory-controls input{flex-basis:100%}.admin-directory-controls select,.admin-directory-controls button{flex:1}}
+
+.analytics-management .module-toolbar .toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:520px){.analytics-management .module-toolbar{align-items:flex-start;gap:12px;flex-direction:column}.analytics-management .module-toolbar .toolbar-actions{width:100%}.analytics-management .module-toolbar .toolbar-actions button{flex:1}}
