@@ -21,3 +21,15 @@
 .admin-feedback.error{color:#a83c35;background:#fff0ee;border:1px solid #f3d0cc}
 .admin-feedback.success{color:#276347;background:#edf8f1;border:1px solid #cfe9d8}
 .admin-management-foot{display:flex;align-items:center;gap:7px;color:#8b98a8;font-size:9px;line-height:1.6;margin-top:18px}
+.audit-panel{max-width:1100px;padding:22px;margin-top:18px}
+.audit-refresh{display:grid;place-items:center;width:34px;height:34px;border:1px solid #e1e7ef;border-radius:8px;background:#fff;color:#53647a}
+.audit-refresh:disabled{opacity:.55}
+.audit-table-wrap{overflow-x:auto;margin-top:16px}
+.audit-table{width:100%;border-collapse:collapse;min-width:760px;text-align:left}
+.audit-table th{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#8592a4;background:#f7f9fc;padding:11px 10px}
+.audit-table td{font-size:10px;color:#405168;padding:12px 10px;border-bottom:1px solid #edf0f4;vertical-align:top;max-width:230px;overflow-wrap:anywhere}
+.audit-table td small{display:block;color:#97a2b0;font-size:9px;margin-top:4px}
+.audit-success,.audit-failure{display:inline-block;padding:4px 7px;border-radius:5px;font-size:9px;font-weight:700}
+.audit-success{background:#eaf6ef;color:#32734e}
+.audit-failure{background:#fff0ee;color:#a83c35}
+.audit-empty{display:flex;align-items:center;gap:8px;color:#8996a7;font-size:11px;padding:18px 0}
