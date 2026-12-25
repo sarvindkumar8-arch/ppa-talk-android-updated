@@ -8291,29 +8291,47 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var photoLibraryAlbum by remember { mutableStateOf<String?>(null) }
 
     fun openGalleryItem(item: ProfileGalleryItem) {
-        val path = item.securePath?.takeIf { it.isNotBlank() } ?: firebaseStorageObjectPath(item.url)
-        val isProtectedProfileImage = path != null &&
-            (path.startsWith("profile_photos/$uid/") || path.startsWith("cover_photos/$uid/"))
-        if (!isProtectedProfileImage) {
-            selectedGalleryItem = item
-            return
+        val path = item.securePath?.takeIf { it.isNotBlank() }
+            ?: firebaseStorageObjectPath(item.url)
+            ?: item.url.takeIf { it.contains("/") }
+        // Synthetic current-profile/current-cover cards are not post documents.
+        // Resolve those through the profile-media callable; uploaded gallery entries
+        // (including legacy photos and Reels) must use their own Firestore post ID.
+        val isCurrentProfileCard = item.id == "current-profile" ||
+            item.id == "current-cover" || item.id == "current-profile-preview" ||
+            item.id == "current-cover-preview"
+        val callableName = if (isCurrentProfileCard) "getSecureProfileMediaUrl" else "getSecureMediaUrl"
+        val args = if (isCurrentProfileCard) {
+            mapOf("profileUid" to uid, "objectPath" to path.orEmpty())
+        } else {
+            mapOf(
+                "mediaType" to if (item.type == "video") "video" else "image",
+                "documentId" to item.id,
+                "objectPath" to path.orEmpty()
+            )
         }
-        // Protected profile originals must be opened through the callable URL.
-        // Never pass the raw Storage object path to Coil's image loader.
-        FirebaseFunctions.getInstance("asia-south1")
-            .getHttpsCallable("getSecureProfileMediaUrl")
-            .call(mapOf("profileUid" to uid, "objectPath" to path))
-            .addOnSuccessListener { result ->
-                val secureUrl = (result.getData() as? Map<*, *>)?.get("url") as? String
-                if (secureUrl.isNullOrBlank()) {
-                    message = "Secure photo URL nahi mil paya."
-                    isError = true
-                } else {
-                    selectedGalleryItem = item.copy(url = secureUrl, securePath = null)
-                }
+        FirebaseAuth.getInstance().currentUser?.getIdToken(true)
+            ?.addOnSuccessListener {
+                FirebaseFunctions.getInstance("asia-south1")
+                    .getHttpsCallable(callableName)
+                    .call(args)
+                    .addOnSuccessListener { result ->
+                        val secureUrl = (result.getData() as? Map<*, *>)?.get("url") as? String
+                        if (secureUrl.isNullOrBlank()) {
+                            message = "Secure media URL nahi mil paya."
+                            isError = true
+                        } else {
+                            selectedGalleryItem = item.copy(url = secureUrl, securePath = null)
+                        }
+                    }
+                    .addOnFailureListener { error ->
+                        android.util.Log.e("PpaProfileGallery", "Secure gallery open failed id=${item.id}", error)
+                        message = error.localizedMessage ?: "Photo access verify nahi ho paya."
+                        isError = true
+                    }
             }
-            .addOnFailureListener { error ->
-                message = error.localizedMessage ?: "Photo access verify nahi ho paya."
+            ?.addOnFailureListener { error ->
+                message = error.localizedMessage ?: "Sign-in token refresh nahi ho paya."
                 isError = true
             }
     }
@@ -8390,15 +8408,20 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         val galleryRegistration = db.collection("posts").whereEqualTo("uid", uid).addSnapshotListener { snap, _ ->
             if (snap != null) galleryItems = snap.documents.mapNotNull { doc ->
                 val url = doc.getString("mediaUrl").orEmpty()
-                if (url.isBlank()) null else {
+                val storagePath = doc.getString("storagePath").orEmpty()
+                // Reel uploads intentionally store an empty mediaUrl and a protected
+                // Storage path. Keep those records in the profile gallery as well.
+                if (url.isBlank() && storagePath.isBlank()) null else {
                     val mediaType = doc.getString("mediaType").orEmpty().lowercase()
                     val postType = doc.getString("postType").orEmpty().lowercase()
                     val photoKind = doc.getString("photoKind").orEmpty().lowercase()
-                    val isProfileOriginal = photoKind == "profile" || photoKind == "cover"
+                    val resolvedType = if (mediaType.contains("video") || postType == "reel" || postType == "reels") "video" else "image"
                     val originalPath = doc.getString("originalPath")
-                        ?: if (isProfileOriginal) firebaseStorageObjectPath(url) else null
-                    ProfileGalleryItem(doc.id, url, doc.getString("thumbnailUrl").orEmpty().ifBlank { url },
-                        if (mediaType.contains("video") || postType == "reel" || postType == "reels") "video" else "image",
+                        ?: storagePath.takeIf { it.isNotBlank() }
+                        ?: firebaseStorageObjectPath(url)
+                    val thumbnail = doc.getString("thumbnailUrl").orEmpty().ifBlank { url }
+                    ProfileGalleryItem(doc.id, url.ifBlank { storagePath }, thumbnail,
+                        resolvedType,
                         when (photoKind) { "profile" -> "Profile pictures"; "cover" -> "Cover photos"; else -> "Uploads" },
                         doc.getString("text").orEmpty(), originalPath)
                 }
@@ -8824,12 +8847,24 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     }
                                 }
                             } else {
-                            val resolvedThumbnailUrl = rememberProfileDisplayUrl(item.thumbnailUrl)
-                            Box(Modifier.weight(1f).aspectRatio(1f).clip(MaterialTheme.shapes.small).clickable { openGalleryItem(item) }) {
-                                AsyncImage(model = resolvedThumbnailUrl, contentDescription = item.caption.ifBlank { "Open media" },
-                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                if (item.type == "video") Icon(Icons.Default.PlayCircleFilled, contentDescription = "Play reel",
-                                    tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
+                            val resolvedThumbnailUrl = if (item.type == "video") {
+                                item.thumbnailUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
+                            } else {
+                                rememberSecureMediaUrl("image", item.id, item.securePath.orEmpty(), item.url)
+                            }
+                            Box(Modifier.weight(1f).aspectRatio(1f).clip(MaterialTheme.shapes.small)
+                                .background(if (item.type == "video") Color(0xFF17243A) else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { openGalleryItem(item) }) {
+                                if (resolvedThumbnailUrl.isNotBlank()) {
+                                    AsyncImage(model = resolvedThumbnailUrl, contentDescription = item.caption.ifBlank { "Open media" },
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                }
+                                if (item.type == "video") {
+                                    Icon(Icons.Default.PlayCircleFilled, contentDescription = "Open reel",
+                                        tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
+                                    Text("REEL", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(5.dp))
+                                }
                             }
                             }
                         }
