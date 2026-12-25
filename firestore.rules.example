@@ -1003,6 +1003,16 @@ service cloud.firestore {
     }
 
 
+
+    // Creator identity and payout records are callable-only. No browser or
+    // mobile client can read or mutate KYC cases, withdrawal requests or admin logs.
+    match /creatorKycCases/{uid} {
+      allow read, create, update, delete: if false;
+    }
+    match /creatorWithdrawalRequests/{requestId} {
+      allow read, create, update, delete: if false;
+    }
+
     // Administrator financial requests and audit records are callable-only.
     // The browser must never read or mutate these collections directly.
     match /adminFinancialAdjustmentRequests/{requestId} {
