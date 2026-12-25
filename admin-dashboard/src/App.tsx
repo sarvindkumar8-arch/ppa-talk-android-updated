@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import AdminAccess from "./AdminAccess";
+import { useAdminSession, type AdminRole } from "./useAdminSession";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BadgeCheck, Bell, Blocks, ChartNoAxesCombined,
   ChevronDown, CircleDollarSign, CreditCard, Film, Flag, Gift, Handshake,
@@ -38,7 +40,13 @@ const stats = [
 export default function App() {
   const [active, setActive] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const allowedNames = session.role ? roleModules[session.role] : [];
+  const visibleModules = modules.filter((item) => allowedNames.includes(item.name));
   const current = modules.find((item) => item.name === active) ?? modules[0];
+
+  useEffect(() => {
+    if (session.state === "allowed" && !allowedNames.includes(active)) setActive("Overview");
+  }, [session.state, session.role, active]);
 
   const choose = (name: string) => {
     setActive(name);
@@ -57,7 +65,7 @@ export default function App() {
         <div className="workspace-chip"><span className="status-dot" /> Platform workspace <ChevronDown size={14} /></div>
         <div className="nav-caption">MAIN MENU</div>
         <nav className="nav-list" aria-label="Admin modules">
-          {modules.map((item) => {
+          {visibleModules.map((item) => {
             const Icon = item.icon;
             return <button key={item.name} className={`nav-item ${active === item.name ? "active" : ""}`} onClick={() => choose(item.name)}>
               <Icon size={17} strokeWidth={1.8} /><span>{item.name}</span>{item.name === "Reports & Safety" && <i className="nav-pip" />}
@@ -79,7 +87,7 @@ export default function App() {
           <div className="topbar-right">
             <div className="environment"><span className="status-dot" /> UI preview</div>
             <button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button>
-            <div className="profile-chip"><div className="avatar">PA</div><div><b>Admin workspace</b><span>Access not connected</span></div><ChevronDown size={15} /></div>
+            <div className="profile-chip"><div className="avatar">PA</div><div><b>{session.user?.email || "Admin"}</b><span>{session.role?.replace("_", " ")}</span></div><button className="logout-button" onClick={() => void session.logout()}>Sign out</button></div>
           </div>
         </header>
 
@@ -122,7 +130,7 @@ export default function App() {
               <article className="panel-card modules-panel">
                 <div className="panel-heading"><div><h3>Management modules</h3><p>Choose an area to manage.</p></div><span className="count-pill">18 modules</span></div>
                 <div className="quick-grid">
-                  {modules.slice(1, 7).map((item) => { const Icon = item.icon; return <button className="quick-module" key={item.name} onClick={() => choose(item.name)}><span><Icon size={18} /></span><b>{item.name}</b><ArrowUpRight size={14} /></button>; })}
+                  {visibleModules.filter((item) => item.name !== "Overview").slice(0, 6).map((item) => { const Icon = item.icon; return <button className="quick-module" key={item.name} onClick={() => choose(item.name)}><span><Icon size={18} /></span><b>{item.name}</b><ArrowUpRight size={14} /></button>; })}
                 </div>
               </article>
               <article className="panel-card security-panel">
