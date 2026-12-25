@@ -19,7 +19,8 @@ const modules: Module[] = [
   { name: "Battles & Debates", group: "Engagement", icon: Swords, description: "Battle sessions, debate rooms and results." },
   { name: "Coins & Wallet", group: "Finance", icon: Wallet, description: "Coin balances, wallet ledger and adjustment requests." },
   { name: "Gifts & Diamonds", group: "Finance", icon: Gift, description: "Gift catalogue, Diamond earnings and creator balances." },
-  { name: "Withdrawals & KYC", group: "Finance", icon: BadgeCheck, description: "Withdrawal queue and identity, bank or UPI verification." },
+  { name: "Withdrawals", group: "Finance", icon: ArrowDownLeft, description: "Creator withdrawal requests, payout status and finance review." },
+  { name: "KYC Review", group: "Trust & Safety", icon: BadgeCheck, description: "Legal identity, age, bank and UPI document verification." },
   { name: "Payments", group: "Finance", icon: CreditCard, description: "Payment status, refunds, reconciliation and disputes." },
   { name: "Ads & Campaigns", group: "Growth", icon: Megaphone, description: "Ad placements, campaigns and delivery reporting." },
   { name: "Notifications", group: "Growth", icon: Bell, description: "Push announcements and in-app communication." },
@@ -39,8 +40,8 @@ const stats = [
 
 const roleModules: Record<AdminRole, string[]> = {
   super_admin: modules.map((item) => item.name),
-  finance: ["Overview", "Coins & Wallet", "Gifts & Diamonds", "Withdrawals & KYC", "Payments", "Analytics"],
-  kyc: ["Overview", "Withdrawals & KYC"],
+  finance: ["Overview", "Coins & Wallet", "Gifts & Diamonds", "Withdrawals", "Payments", "Analytics"],
+  kyc: ["Overview", "KYC Review"],
   moderation: ["Overview", "Users", "Feed & Posts", "Friends & Groups", "Stories & Reels", "Live Arena", "Battles & Debates", "Reports & Safety"]
 };
 
