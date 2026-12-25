@@ -467,3 +467,17 @@ export async function setAdminAdCampaignStatus(input: {
   const response = await adminCallable<typeof input, { campaignId: string; status: string }>("adminSetAdCampaignStatus")(input);
   return response.data;
 }
+
+
+export type AdminPlatformAnalytics = {
+  role: "super_admin" | "finance" | "kyc" | "moderation";
+  generatedAt: number;
+  totalUsers: number | null; totalPosts: number | null; totalStories: number | null;
+  liveRooms: number | null; openReports: number | null;
+  giftTransactions: number | null; coinOrders: number | null; marketplaceOrders: number | null;
+  withdrawalRequests: number | null; pendingKyc: number | null;
+};
+export async function loadPlatformAnalytics(): Promise<AdminPlatformAnalytics> {
+  const response = await adminCallable<void, AdminPlatformAnalytics>("adminGetPlatformAnalytics")();
+  return response.data;
+}
