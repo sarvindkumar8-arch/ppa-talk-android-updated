@@ -15,7 +15,9 @@ Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Ba
 - Firebase Web SDK email/password sign-in gate is implemented.
 - A signed-in user is admitted only when the refreshed Firebase ID token contains `admin: true` and `adminRole` is one of `super_admin`, `finance`, `kyc` or `moderation`.
 - Sidebar navigation is filtered by role. This is only a UI convenience; it is not a security boundary.
-- No dashboard data APIs, admin provisioning callable, audit-log writer or production hosting have been connected yet. KPI values remain blank rather than showing fabricated data.
+- The overview calls the server-authorized adminGetDashboardSummary callable. Community counts are role-scoped; KYC and withdrawal counts remain unavailable until those workflows are provisioned.
+- adminUpdateAdminAccess lets a Super Admin assign/change roles and suspend/reactivate existing Firebase Auth accounts. Every successful action writes an audit record. It blocks self-changes and Super Admin suspension.
+- New administrator account invitations are not implemented because a verified email-delivery workflow is not configured. Production hosting is not configured.
 
 ## Firebase Web setup
 1. In Firebase Console → Project settings → Your apps, create/select the Web App for project `ppa-talk`.
