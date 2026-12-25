@@ -4027,36 +4027,72 @@ fun CreateStoryDialog(uid: String, displayName: String, onDismiss: () -> Unit, p
         val db = FirebaseFirestore.getInstance()
         val items = mutableListOf<Map<String, String>>()
         db.collection("publicProfiles").document(uid).get()
-            .addOnSuccessListener { profile ->
-                profile.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let {
-                    items.add(mapOf("url" to it, "type" to "image", "title" to "Profile photo", "source" to "Profile"))
-                }
-                profile.getString("coverPhotoUrl")?.takeIf { it.isNotBlank() }?.let {
-                    items.add(mapOf("url" to it, "type" to "image", "title" to "Cover photo", "source" to "Profile"))
-                }
-                db.collection("posts").whereEqualTo("uid", uid).get()
-                    .addOnSuccessListener { snapshot ->
-                        snapshot.documents.forEach { doc ->
-                            val url = doc.getString("mediaUrl").orEmpty()
-                            if (url.isNotBlank()) {
-                                val type = doc.getString("mediaType").orEmpty().lowercase()
-                                val postType = doc.getString("postType").orEmpty().lowercase()
-                                val isVideo = type.contains("video") || postType == "reel" || postType == "reels"
-                                items.add(mapOf(
-                                    "url" to url,
-                                    "type" to if (isVideo) "video" else "image",
-                                    "title" to (if (isVideo) "Reel" else "Photo"),
-                                    "source" to if (isVideo) "Reels" else "Photos"
-                                ))
-                            }
+            .addOnSuccessListener { publicProfile ->
+                // Public profile fields are canonical when present. Private/older
+                // accounts may keep the same display photos only in users/{uid}.
+                db.collection("users").document(uid).get()
+                    .addOnSuccessListener { privateProfile ->
+                        val profilePhoto = publicProfile.getString("photoUrl")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: privateProfile.getString("photoUrl").orEmpty()
+                        val coverPhoto = publicProfile.getString("coverPhotoUrl")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: privateProfile.getString("coverPhotoUrl").orEmpty()
+                        if (profilePhoto.isNotBlank()) {
+                            items.add(mapOf("url" to profilePhoto, "type" to "image", "title" to "Profile photo", "source" to "Profile"))
                         }
-                        profileMedia = items.distinctBy { it["url"] }
-                        profileMediaLoading = false
+                        if (coverPhoto.isNotBlank()) {
+                            items.add(mapOf("url" to coverPhoto, "type" to "image", "title" to "Cover photo", "source" to "Profile"))
+                        }
+                        db.collection("posts").whereEqualTo("uid", uid).get()
+                            .addOnSuccessListener { snapshot ->
+                                snapshot.documents.forEach { doc ->
+                                    val url = doc.getString("mediaUrl").orEmpty()
+                                    if (url.isNotBlank()) {
+                                        val type = doc.getString("mediaType").orEmpty().lowercase()
+                                        val postType = doc.getString("postType").orEmpty().lowercase()
+                                        val isVideo = type.contains("video") || postType == "reel" || postType == "reels"
+                                        items.add(mapOf(
+                                            "url" to url,
+                                            "type" to if (isVideo) "video" else "image",
+                                            "title" to (if (isVideo) "Reel" else "Photo"),
+                                            "source" to if (isVideo) "Reels" else "Photos"
+                                        ))
+                                    }
+                                }
+                                profileMedia = items.distinctBy { it["url"] }
+                                profileMediaLoading = false
+                            }
+                            .addOnFailureListener { error ->
+                                profileMedia = items.distinctBy { it["url"] }
+                                profileMediaLoading = false
+                                message = error.localizedMessage ?: "Profile media load nahi ho paayi."
+                            }
                     }
                     .addOnFailureListener { error ->
-                        profileMedia = items.distinctBy { it["url"] }
-                        profileMediaLoading = false
-                        message = error.localizedMessage ?: "Profile media load nahi ho paayi."
+                        // Keep public photos usable even if the private document cannot be read.
+                        publicProfile.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let {
+                            items.add(mapOf("url" to it, "type" to "image", "title" to "Profile photo", "source" to "Profile"))
+                        }
+                        publicProfile.getString("coverPhotoUrl")?.takeIf { it.isNotBlank() }?.let {
+                            items.add(mapOf("url" to it, "type" to "image", "title" to "Cover photo", "source" to "Profile"))
+                        }
+                        db.collection("posts").whereEqualTo("uid", uid).get()
+                            .addOnSuccessListener { snapshot ->
+                                snapshot.documents.forEach { doc ->
+                                    val url = doc.getString("mediaUrl").orEmpty()
+                                    if (url.isNotBlank()) {
+                                        val type = doc.getString("mediaType").orEmpty().lowercase()
+                                        val postType = doc.getString("postType").orEmpty().lowercase()
+                                        val isVideo = type.contains("video") || postType == "reel" || postType == "reels"
+                                        items.add(mapOf("url" to url, "type" to if (isVideo) "video" else "image",
+                                            "title" to if (isVideo) "Reel" else "Photo", "source" to if (isVideo) "Reels" else "Photos"))
+                                    }
+                                }
+                                profileMedia = items.distinctBy { it["url"] }
+                                profileMediaLoading = false
+                            }
+                            .addOnFailureListener { profileMediaLoading = false; message = error.localizedMessage ?: "Profile media load nahi ho paayi." }
                     }
             }
             .addOnFailureListener { error ->
@@ -4322,7 +4358,30 @@ Button(
                         (selectedStoryFilter != "Original" || storyBrightness != 0f ||
                             storyContrast != 1f || storySaturation != 1f)
                     if (selectedRemoteUrl.isNotBlank()) {
-                        if (hasPhotoEdits) {
+                        if (mediaType == "image") {
+                            // Copy profile/cover photos into stories/{uid}; a Story must
+                            // not depend on a profile-photo URL or its separate access rules.
+                            FirebaseStorage.getInstance().getReferenceFromUrl(selectedRemoteUrl)
+                                .getBytes(20L * 1024L * 1024L)
+                                .addOnSuccessListener { bytes ->
+                                    val sourceFile = java.io.File(storyContext.cacheDir, "story_source_${System.currentTimeMillis()}.jpg")
+                                    sourceFile.writeBytes(bytes)
+                                    val uploadUri = if (hasPhotoEdits) {
+                                        createFilteredPhotoUri(
+                                            storyContext, Uri.fromFile(sourceFile), selectedStoryFilter,
+                                            storyBrightness, storyContrast, storySaturation
+                                        )
+                                    } else Uri.fromFile(sourceFile)
+                                    if (uploadUri == null) {
+                                        busy = false
+                                        message = "Photo edit apply nahi ho paaya. Original photo try karein."
+                                    } else uploadStoryFile(uploadUri)
+                                }
+                                .addOnFailureListener { e ->
+                                    busy = false
+                                    message = e.localizedMessage ?: "Profile/Cover photo load nahi ho paayi. Dobara try karein."
+                                }
+                        } else if (hasPhotoEdits) {
                             FirebaseStorage.getInstance().getReferenceFromUrl(selectedRemoteUrl)
                                 .getBytes(20L * 1024L * 1024L)
                                 .addOnSuccessListener { bytes ->
@@ -4339,7 +4398,7 @@ Button(
                                 }
                                 .addOnFailureListener { e ->
                                     busy = false
-                                    message = e.localizedMessage ?: "Profile photo edit ke liye load nahi ho paayi."
+                                    message = e.localizedMessage ?: "Profile media edit ke liye load nahi ho paayi."
                                 }
                         } else saveStory(selectedRemoteUrl)
                     } else {
