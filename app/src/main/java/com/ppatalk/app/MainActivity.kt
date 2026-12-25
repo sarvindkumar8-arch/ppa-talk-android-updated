@@ -9092,10 +9092,16 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     }
                                 }
                             } else {
-                            val resolvedThumbnailUrl = if (item.type == "video") {
-                                item.thumbnailUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
-                            } else {
-                                rememberSecureMediaUrl("image", item.id, item.securePath.orEmpty(), item.url)
+                            val resolvedThumbnailUrl = when {
+                                item.type == "video" ->
+                                    item.thumbnailUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
+                                item.category == "Profile pictures" || item.category == "Cover photos" ->
+                                    // Profile/cover objects live under profile_photos/ and
+                                    // cover_photos/, not post_photos/. Resolve them with the
+                                    // profile display URL resolver instead of getSecureMediaUrl.
+                                    rememberProfileDisplayUrl(item.url)
+                                else ->
+                                    rememberSecureMediaUrl("image", item.id, item.securePath.orEmpty(), item.url)
                             }
                             Box(Modifier.weight(1f).aspectRatio(if (isReels) 0.5625f else 1f).clip(MaterialTheme.shapes.small)
                                 .background(if (item.type == "video") Color(0xFF17243A) else MaterialTheme.colorScheme.surfaceVariant)
