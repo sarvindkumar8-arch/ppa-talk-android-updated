@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDownLeft, Check, RefreshCw, Wallet, X } from "lucide-react";
+import { ArrowDownLeft, Check, Download, RefreshCw, Search, Wallet, X } from "lucide-react";
 import { loadCreatorWithdrawals, reviewCreatorWithdrawal, type CreatorWithdrawal } from "./adminApi";
 
 export default function Withdrawals() {
@@ -10,6 +10,8 @@ export default function Withdrawals() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
     try { setRequests(await loadCreatorWithdrawals()); }
@@ -31,12 +33,41 @@ export default function Withdrawals() {
   };
   const money = (paise: number) => "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const date = (value: number | null) => value == null ? "—" : new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const filteredRequests = requests.filter((item) => {
+    const term = search.trim().toLowerCase();
+    const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+    const matchesSearch = !term || [item.id, item.uid, item.status, item.payoutMethod, String(item.diamonds), money(item.amountPaise)].some((value) => value.toLowerCase().includes(term));
+    return matchesStatus && matchesSearch;
+  });
+  const exportCsv = () => {
+    const cell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const rows = [
+      ["Request ID", "Creator UID", "Diamonds", "Amount INR", "Rate per Diamond INR", "Fee INR", "Payout Method", "Status", "Requested At", "Reviewed At", "Paid At", "Transfer Reference"],
+      ...filteredRequests.map((item) => [item.id, item.uid, item.diamonds, (item.amountPaise / 100).toFixed(2), (item.paisePerDiamond / 100).toFixed(2), (item.feePaise / 100).toFixed(2), item.payoutMethod, item.status, date(item.createdAt), date(item.reviewedAt), date(item.paidAt), item.transferReference || ""])
+    ];
+    const csv = "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "ppa-connect-withdrawals.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   return <section className="panel-card operations-panel">
     <div className="panel-heading"><div><h3>Creator Diamond withdrawals</h3><p>Finance-only payout data · latest 100 requests · approved KYC required.</p></div><button className="audit-refresh" type="button" onClick={() => void refresh()} disabled={loading} aria-label="Refresh withdrawals"><RefreshCw size={15} /></button></div>
     <div className="finance-safety-note"><Wallet size={16} /> Diamonds are held on submission. Rejection refunds them. Approval is not payment: record the external bank/UPI transfer reference after payout. No extra fee is deducted.</div>
     {error && <p className="admin-feedback error" role="alert">{error}</p>}{message && <p className="admin-feedback success" role="status">{message}</p>}
-    {loading ? <p className="audit-empty">Loading withdrawals…</p> : requests.length === 0 ? <p className="audit-empty"><ArrowDownLeft size={17} /> No creator withdrawal requests found.</p> :
-      <div className="withdrawal-list">{requests.map((item) => <article className="withdrawal-card" key={item.id}>
+    <div className="audit-toolbar">
+      <label className="audit-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search request ID, creator UID, status…" /></label>
+      <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter withdrawal status">
+        <option value="all">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="paid">Paid</option><option value="rejected">Rejected</option>
+      </select>
+      <button type="button" className="audit-export" onClick={exportCsv} disabled={filteredRequests.length === 0}><Download size={15} /> Export CSV</button>
+      <span className="audit-count">{filteredRequests.length} of {requests.length} requests</span>
+    </div>
+    {loading ? <p className="audit-empty">Loading withdrawals…</p> : requests.length === 0 ? <p className="audit-empty"><ArrowDownLeft size={17} /> No creator withdrawal requests found.</p> : filteredRequests.length === 0 ? <p className="audit-empty">No withdrawals match these filters.</p> :
+      <div className="withdrawal-list">{filteredRequests.map((item) => <article className="withdrawal-card" key={item.id}>
         <div className="withdrawal-card-top"><div><strong>{money(item.amountPaise)}</strong><small>{item.diamonds.toLocaleString("en-IN")} Diamonds · ₹{(item.paisePerDiamond / 100).toFixed(2)} per Diamond</small></div><span className={"finance-status " + item.status}>{item.status.replace("_", " ")}</span></div>
         <div className="withdrawal-meta"><span>Creator UID: <b>{item.uid}</b></span><span>Requested: <b>{date(item.createdAt)}</b></span><span>Fee: <b>{money(item.feePaise)}</b></span></div>
         <div className="payout-destination"><b>{item.payoutMethod === "upi" ? "UPI payout" : "Bank transfer"}</b>
