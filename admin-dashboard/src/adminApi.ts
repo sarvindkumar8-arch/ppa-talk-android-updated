@@ -1,0 +1,22 @@
+import { getFunctions, httpsCallable } from "firebase/functions";
+import { auth } from "./firebase";
+
+export type AdminSummary = {
+  role: "super_admin" | "finance" | "kyc" | "moderation";
+  totalUsers: number | null;
+  liveRooms: number | null;
+  openReports: number | null;
+  pendingKyc: number | null;
+  pendingWithdrawals: number | null;
+  generatedAt: number;
+};
+
+export async function loadAdminSummary(): Promise<AdminSummary> {
+  if (!auth) throw new Error("Firebase is not configured.");
+  const callable = httpsCallable<void, AdminSummary>(
+    getFunctions(auth.app, "asia-south1"),
+    "adminGetDashboardSummary"
+  );
+  const response = await callable();
+  return response.data;
+}
