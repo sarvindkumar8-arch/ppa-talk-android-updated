@@ -1337,24 +1337,28 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       action === "block" ? "blocked" : action === "unblock" ? "unblocked" : "active";
     let liveKitDisconnected = false;
     if (["remove", "block"].includes(action)) {
-      const apiKey = LIVEKIT_API_KEY.value();
-      const apiSecret = LIVEKIT_API_SECRET.value();
-      const serverUrl = LIVEKIT_URL.value();
-      if (!apiKey || !apiSecret || !serverUrl || !serverUrl.startsWith("wss://")) {
-        fail("failed-precondition", "LiveKit server configuration is incomplete; viewer status was not changed.");
-      }
-      try {
-        const serviceUrl = "https://" + serverUrl.slice("wss://".length);
-        const roomService = new RoomServiceClient(serviceUrl, apiKey, apiSecret);
-        await roomService.removeParticipant("live_arena_" + roomId, targetUid);
-        liveKitDisconnected = true;
-      } catch (error) {
-        console.warn("LiveKit participant disconnect did not complete", {
-          roomId, targetUid, code: error && error.code ? String(error.code) : "unknown"
-        });
-        fail("unavailable", "Could not disconnect viewer from LiveKit; moderation status was not changed. Please retry.");
-      }
       const accessRef = db.collection("liveArenaRoomAccess").doc(requestId(targetUid, roomId));
+      const accessBefore = await accessRef.get();
+      const viewerIsInRoom = accessBefore.exists && accessBefore.get("activeInRoom") !== false;
+      if (viewerIsInRoom) {
+        const apiKey = LIVEKIT_API_KEY.value();
+        const apiSecret = LIVEKIT_API_SECRET.value();
+        const serverUrl = LIVEKIT_URL.value();
+        if (!apiKey || !apiSecret || !serverUrl || !serverUrl.startsWith("wss://")) {
+          fail("failed-precondition", "LiveKit server configuration is incomplete; viewer status was not changed.");
+        }
+        try {
+          const serviceUrl = "https://" + serverUrl.slice("wss://".length);
+          const roomService = new RoomServiceClient(serviceUrl, apiKey, apiSecret);
+          await roomService.removeParticipant("live_arena_" + roomId, targetUid);
+          liveKitDisconnected = true;
+        } catch (error) {
+          console.warn("LiveKit participant disconnect did not complete", {
+            roomId, targetUid, code: error && error.code ? String(error.code) : "unknown"
+          });
+          fail("unavailable", "Could not disconnect viewer from LiveKit; moderation status was not changed. Please retry.");
+        }
+      }
       await db.runTransaction(async (tx) => {
         const [roomSnap, accessSnap, memberSnap] = await Promise.all([
           tx.get(ref), tx.get(accessRef), tx.get(memberRef)
