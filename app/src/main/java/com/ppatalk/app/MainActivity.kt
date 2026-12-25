@@ -9033,13 +9033,21 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 val isReels = profileTab == "Reels"
                 val currentProfileDisplayUrl = rememberProfileDisplayUrl(photoUrl)
                 val currentCoverDisplayUrl = rememberProfileDisplayUrl(coverPhotoUrl)
+                // Do not create gallery tiles from Storage paths alone. The grid needs
+                // a resolved HTTP(S) display URL; otherwise Coil renders an empty tile.
                 val currentProfilePhotos = listOfNotNull(
-                    (photoOriginalUrl.ifBlank { photoUrl }).takeIf { it.isNotBlank() }?.let {
-                        ProfileGalleryItem("current-profile", currentProfileDisplayUrl, currentProfileDisplayUrl, "image", "Profile pictures", "Profile photo", it)
-                    },
-                    (coverPhotoOriginalUrl.ifBlank { coverPhotoUrl }).takeIf { it.isNotBlank() }?.let {
-                        ProfileGalleryItem("current-cover", currentCoverDisplayUrl, currentCoverDisplayUrl, "image", "Cover photos", "Cover photo", it)
-                    }
+                    (photoOriginalUrl.ifBlank { photoUrl }).takeIf { it.isNotBlank() }
+                        ?.takeIf { currentProfileDisplayUrl.startsWith("https://") || currentProfileDisplayUrl.startsWith("http://") }
+                        ?.let {
+                            ProfileGalleryItem("current-profile", currentProfileDisplayUrl, currentProfileDisplayUrl,
+                                "image", "Profile pictures", "Profile photo", it)
+                        },
+                    (coverPhotoOriginalUrl.ifBlank { coverPhotoUrl }).takeIf { it.isNotBlank() }
+                        ?.takeIf { currentCoverDisplayUrl.startsWith("https://") || currentCoverDisplayUrl.startsWith("http://") }
+                        ?.let {
+                            ProfileGalleryItem("current-cover", currentCoverDisplayUrl, currentCoverDisplayUrl,
+                                "image", "Cover photos", "Cover photo", it)
+                        }
                 )
                 val gallerySource = (savedProfilePhotoItems + galleryItems + currentProfilePhotos)
                     .distinctBy { it.url }
