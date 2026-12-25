@@ -154,3 +154,15 @@
 .live-report-main blockquote{margin:8px 0;padding:9px 11px;background:#f8f9fb;border-left:2px solid #e0ad5b;color:#65748a;font-size:10px}
 .live-report-actions{display:flex;flex-direction:column;gap:6px;justify-content:center}
 @media(max-width:760px){.live-arena-management{padding:12px}.live-room-grid{grid-template-columns:1fr}.live-report-card{flex-direction:column}.live-report-actions{flex-direction:row;justify-content:flex-end}.live-report-actions button{flex:1;justify-content:center}}
+
+.safety-management{padding:18px}
+.safety-filters{display:grid;gap:5px}
+.safety-report-list{display:grid;gap:9px}
+.safety-report-card{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid #e9edf3;border-radius:10px;padding:13px}
+.safety-report-content{flex:1;min-width:0}
+.safety-report-content .live-report-heading b{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;color:#304258;font-size:11px}
+.safety-report-content p{font-size:10px;line-height:1.5;color:#758397;margin:8px 0}
+.safety-report-meta{display:flex;gap:8px 14px;flex-wrap:wrap;margin-top:9px;color:#8a96a5;font-size:9px}
+.safety-report-meta code{color:#607086}
+.safety-report-id{display:block;margin-top:7px;color:#a2acb8;font-size:9px}
+@media(max-width:760px){.safety-management{padding:12px}.safety-report-card{align-items:stretch;flex-direction:column}.safety-report-card .live-report-actions{flex-direction:row;justify-content:flex-end}.safety-report-card .live-report-actions button{flex:1;justify-content:center}}
