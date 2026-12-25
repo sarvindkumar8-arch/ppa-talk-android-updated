@@ -3,6 +3,7 @@
 const { createHash } = require("node:crypto");
 const { defineSecret } = require("firebase-functions/params");
 const { RoomServiceClient } = require("livekit-server-sdk");
+const { calculateWithdrawalQuote, calculateAgeFromDateOfBirth, validateKycSubmission, validatePayoutDestination } = require("./admin-payout-workflows");
 const LIVEKIT_API_KEY = defineSecret("LIVEKIT_API_KEY");
 const LIVEKIT_API_SECRET = defineSecret("LIVEKIT_API_SECRET");
 const LIVEKIT_URL = defineSecret("LIVEKIT_URL");
@@ -722,14 +723,123 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     return { tasks: tasks.slice(0, 50) };
   });
 
-  const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async (request) => {
-    requireUid(request);
-    const data = request.data || {};
-    const diamonds = data.diamonds;
-    if (!Number.isSafeInteger(diamonds) || diamonds < 1000) {
-      fail("failed-precondition", "Minimum withdrawal is 1,000 Diamonds.");
+  const submitCreatorKyc = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async (request) => {
+    const uid = requireUid(request);
+    await consumeRateLimit("live-arena-kyc-submit", uid, 5, 24 * 60 * 60 * 1000);
+    let submission;
+    try {
+      submission = validateKycSubmission({
+        uid,
+        legalName: request.data?.legalName,
+        dateOfBirth: request.data?.dateOfBirth,
+        documents: request.data?.documents
+      });
+    } catch (error) {
+      fail("invalid-argument", error.message);
     }
-    fail("failed-precondition", "Creator withdrawals are disabled until business, KYC and payout onboarding are completed.");
+    const liveProfile = await liveUserRef(uid).get();
+    if (!liveProfile.exists || liveProfile.get("status") !== "active") {
+      fail("failed-precondition", "Complete your Live Arena profile before submitting withdrawal KYC.");
+    }
+    const caseRef = db.collection("creatorKycCases").doc(uid);
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(caseRef);
+      if (existing.exists && ["pending", "approved", "in_review"].includes(existing.get("status"))) {
+        fail("failed-precondition", "Your KYC case is already pending, in review or approved.");
+      }
+      tx.set(caseRef, {
+        uid,
+        legalName: submission.legalName,
+        dateOfBirth: submission.dateOfBirth,
+        documents: submission.documents,
+        status: "pending",
+        ageVerified: false,
+        identityVerified: false,
+        submittedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+        submissionVersion: existing.exists ? Number(existing.get("submissionVersion") || 0) + 1 : 1,
+        reviewerUid: FieldValue.delete(),
+        reviewerRole: FieldValue.delete(),
+        reviewedAt: FieldValue.delete(),
+        reviewReason: FieldValue.delete()
+      });
+    });
+    return { success: true, status: "pending" };
+  });
+
+  const requestCreatorRedeem = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 5 }, async (request) => {
+    const uid = requireUid(request);
+    await consumeRateLimit("live-arena-withdrawal-submit", uid, 5, 24 * 60 * 60 * 1000);
+    const data = request.data || {};
+    let quote;
+    let destination;
+    try {
+      quote = calculateWithdrawalQuote(data.diamonds);
+      destination = validatePayoutDestination({
+        payoutMethod: data.payoutMethod,
+        upiId: data.upiId,
+        bankAccount: data.bankAccount
+      });
+    } catch (error) {
+      fail("invalid-argument", error.message);
+    }
+
+    const caseRef = db.collection("creatorKycCases").doc(uid);
+    const wallet = walletRef(uid);
+    const requestRef = db.collection("creatorWithdrawalRequests").doc();
+    const ledgerRef = db.collection("liveArenaWalletLedger").doc();
+    await db.runTransaction(async (tx) => {
+      const [kycSnap, walletSnap] = await Promise.all([tx.get(caseRef), tx.get(wallet)]);
+      if (!kycSnap.exists || kycSnap.get("status") !== "approved" ||
+          kycSnap.get("ageVerified") !== true || kycSnap.get("identityVerified") !== true) {
+        fail("failed-precondition", "Complete and pass withdrawal KYC (including 18+ identity verification) before requesting a payout.");
+      }
+      const age = calculateAgeFromDateOfBirth(kycSnap.get("dateOfBirth"));
+      if (age === null || age < 18) {
+        fail("permission-denied", "Withdrawal is available only after verified identity confirms age 18 or above.");
+      }
+      const currentDiamonds = walletSnap.exists ? walletSnap.get("diamondBalance") : 0;
+      if (!Number.isSafeInteger(currentDiamonds) || currentDiamonds < quote.diamonds) {
+        fail("failed-precondition", "Insufficient available Diamonds for this withdrawal.");
+      }
+      const nextDiamonds = currentDiamonds - quote.diamonds;
+      tx.set(wallet, { uid, diamondBalance: nextDiamonds, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.create(requestRef, {
+        uid,
+        diamonds: quote.diamonds,
+        amountPaise: quote.amountPaise,
+        paisePerDiamond: quote.paisePerDiamond,
+        slabMin: quote.slabMin,
+        slabMax: quote.slabMax,
+        feePaise: 0,
+        payoutMethod: destination.payoutMethod,
+        payoutDetails: destination.payoutDetails,
+        kycCaseUid: uid,
+        status: "pending",
+        balanceBefore: currentDiamonds,
+        balanceAfterHold: nextDiamonds,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      tx.create(ledgerRef, {
+        uid,
+        currency: "diamond",
+        delta: -quote.diamonds,
+        balanceAfter: nextDiamonds,
+        type: "withdrawal_hold",
+        referenceId: requestRef.id,
+        withdrawalRequestId: requestRef.id,
+        createdAt: FieldValue.serverTimestamp()
+      });
+    });
+    return {
+      success: true,
+      requestId: requestRef.id,
+      status: "pending",
+      diamonds: quote.diamonds,
+      amountPaise: quote.amountPaise,
+      feePaise: 0
+    };
   });
 
   const startLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
@@ -1815,7 +1925,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     };
   });
 
-  return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaViewerProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, listLiveArenaGuests, setLiveArenaModerator,
+  return { registerLiveArenaUser, submitCreatorKyc, getLiveArenaUserProfile, getLiveArenaViewerProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, listLiveArenaGuests, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
     startLiveArenaRoom, activateLiveArenaRoom, deleteLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomStatus, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
