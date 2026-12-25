@@ -299,3 +299,28 @@ export async function moderateStory(input: {
   const response = await adminCallable<typeof input, { success: boolean; storyId: string; status: string }>("adminModerateStory")(input);
   return response.data;
 }
+
+
+export type FriendRequestRecord = {
+  id: string; fromUid: string; toUid: string; status: string;
+};
+export type GroupDirectoryRecord = {
+  id: string; name: string; description: string; ownerUid: string;
+  memberCount: number; adminCount: number; visibility: string; createdAt: number | null;
+};
+export type GroupInvitationRecord = {
+  id: string; groupId: string; groupName: string; inviterUid: string;
+  invitedUid: string; status: string; createdAt: number | null;
+};
+export type FriendEdgeRecord = {
+  ownerUid: string; friendUid: string; ownerName: string; friendName: string;
+  ownerUsername: string; friendUsername: string;
+};
+export type FriendsGroupsData = {
+  requests: FriendRequestRecord[]; groups: GroupDirectoryRecord[];
+  invitations: GroupInvitationRecord[]; friendEdges: FriendEdgeRecord[];
+};
+export async function loadFriendsAndGroups(): Promise<FriendsGroupsData> {
+  const response = await adminCallable<void, FriendsGroupsData>("adminListFriendsAndGroups")();
+  return response.data;
+}
