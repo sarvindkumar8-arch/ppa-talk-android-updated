@@ -2340,6 +2340,109 @@ exports.adminSetPlatformUserStatus = onCall({ region: REGION, maxInstances: 5 },
 });
 
 
+// Feed post moderation. Hiding changes audience to private using Admin SDK,
+// while retaining the original audience so a reviewed post can be restored.
+exports.adminListFeedPosts = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can review feed posts.");
+  }
+  await consumeRateLimit("admin-feed-post-list", uid, 30, 60 * 60 * 1000);
+  const snap = await db.collection("posts").orderBy("createdAt", "desc").limit(100).get();
+  const posts = await Promise.all(snap.docs.map(async (doc) => {
+    const data = doc.data();
+    let author = {};
+    try {
+      const profile = await db.collection("publicProfiles").doc(data.uid || "").get();
+      if (profile.exists) author = profile.data();
+    } catch (_) {}
+    const [likes, comments] = await Promise.all([
+      doc.ref.collection("likes").count().get(),
+      doc.ref.collection("comments").count().get()
+    ]);
+    return {
+      id: doc.id,
+      uid: data.uid || "",
+      authorName: data.authorName || author.displayName || "PPA CONNECT user",
+      username: author.username || "",
+      text: typeof data.text === "string" ? data.text.slice(0, 5000) : "",
+      postType: data.postType || "post",
+      mediaType: data.mediaType || "",
+      audience: data.audience || "public",
+      moderationHidden: data.adminModerationHidden === true,
+      moderationReason: data.adminModerationReason || "",
+      createdAt: data.createdAt?.toMillis?.() || (typeof data.createdAt === "number" ? data.createdAt : null),
+      likes: likes.data().count,
+      comments: comments.data().count
+    };
+  }));
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role, action: "feed.posts.read", target: "posts",
+    reason: "Administrator viewed feed post moderation queue", outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { posts };
+});
+
+exports.adminModerateFeedPost = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can moderate feed posts.");
+  }
+  await consumeRateLimit("admin-feed-post-moderate", uid, 30, 60 * 60 * 1000);
+  const data = request.data || {};
+  const postId = data.postId;
+  const operation = data.operation;
+  const reason = typeof data.reason === "string" ? data.reason.trim() : "";
+  if (typeof postId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(postId) ||
+      !["hide", "restore"].includes(operation) || reason.length < 10 || reason.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a valid post, action and reason (10–500 characters).");
+  }
+  const ref = db.collection("posts").doc(postId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "The feed post no longer exists.");
+  const current = snap.data();
+  if (operation === "hide") {
+    if (current.adminModerationHidden === true) throw new HttpsError("failed-precondition", "This post is already hidden.");
+    const originalAudience = ["public", "friends", "private"].includes(current.audience) ? current.audience : "public";
+    await ref.update({
+      audience: "private",
+      adminModerationHidden: true,
+      adminModerationOriginalAudience: originalAudience,
+      adminModerationReason: reason,
+      adminModerationUpdatedAt: FieldValue.serverTimestamp(),
+      adminModerationUpdatedBy: uid
+    });
+  } else {
+    if (current.adminModerationHidden !== true) throw new HttpsError("failed-precondition", "This post is not hidden by moderation.");
+    const originalAudience = ["public", "friends", "private"].includes(current.adminModerationOriginalAudience)
+      ? current.adminModerationOriginalAudience : "public";
+    await ref.update({
+      audience: originalAudience,
+      adminModerationHidden: FieldValue.delete(),
+      adminModerationOriginalAudience: FieldValue.delete(),
+      adminModerationReason: FieldValue.delete(),
+      adminModerationUpdatedAt: FieldValue.serverTimestamp(),
+      adminModerationUpdatedBy: uid
+    });
+  }
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role, action: "feed.post." + operation, target: postId,
+    targetUid: current.uid || null, reason, outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, postId, status: operation === "hide" ? "hidden" : "restored" };
+});
+
+
 // Read-only audit history is restricted to Super Admin. The browser never
 // reads the audit collection directly.
 exports.adminListAuditLogs = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
