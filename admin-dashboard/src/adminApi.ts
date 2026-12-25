@@ -45,3 +45,22 @@ export async function loadAdminAuditLogs(): Promise<AdminAuditEntry[]> {
   const response = await callable();
   return response.data.entries;
 }
+
+
+export type AdminDirectoryEntry = {
+  uid: string;
+  email: string | null;
+  role: string | null;
+  status: string;
+  updatedAt: number | null;
+};
+
+export async function loadAdministrators(): Promise<AdminDirectoryEntry[]> {
+  if (!auth) throw new Error("Firebase is not configured.");
+  const callable = httpsCallable<void, { administrators: AdminDirectoryEntry[] }>(
+    getFunctions(auth.app, "asia-south1"),
+    "adminListAdministrators"
+  );
+  const response = await callable();
+  return response.data.administrators;
+}
