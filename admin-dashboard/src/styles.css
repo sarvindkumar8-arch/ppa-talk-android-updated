@@ -359,3 +359,9 @@
 
 .analytics-management .module-toolbar .toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:520px){.analytics-management .module-toolbar{align-items:flex-start;gap:12px;flex-direction:column}.analytics-management .module-toolbar .toolbar-actions{width:100%}.analytics-management .module-toolbar .toolbar-actions button{flex:1}}
+
+/* User directory filters and export */
+.users-filter{height:40px;min-width:118px;padding:0 10px;border:1px solid #e4e9f0;border-radius:8px;background:#fbfcfe;color:#536176;font:inherit;font-size:10px;outline-color:#91a8c8}
+.users-export{display:flex;align-items:center;gap:7px;white-space:nowrap}
+@media(max-width:900px){.users-toolbar{flex-wrap:wrap}.users-search{flex-basis:100%}.users-filter{flex:1;min-width:0}}
+@media(max-width:560px){.users-toolbar>*{flex:1}.users-refresh,.users-export{justify-content:center}.users-summary{gap:6px;flex-wrap:wrap}}
