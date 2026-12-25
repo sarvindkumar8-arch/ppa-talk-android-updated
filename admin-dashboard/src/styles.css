@@ -72,3 +72,30 @@
 .finance-reviewed p{margin:0;color:#68798e;font-size:9px;line-height:1.5}
 @media(max-width:1050px){.finance-adjustments{grid-template-columns:1fr}}
 @media(max-width:760px){.finance-adjustment-panel,.finance-requests-panel{padding:15px}.finance-request-meta{display:grid}}
+
+.operations-panel{padding:22px;max-width:1250px}
+.kyc-case-list,.withdrawal-list{display:grid;gap:12px;margin-top:16px}
+.kyc-case-card,.withdrawal-card{border:1px solid #e8edf3;border-radius:11px;padding:16px;min-width:0}
+.kyc-case-top,.withdrawal-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.kyc-case-top h4{font:700 13px Manrope;color:#253750;margin:0 0 5px}
+.kyc-case-top small{font-size:9px;color:#8c99a9;overflow-wrap:anywhere}
+.kyc-facts{display:flex;gap:14px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #edf0f4;color:#8794a4;font-size:9px}
+.kyc-facts b{color:#52647a}
+.kyc-documents{display:grid;gap:8px;padding:12px 0}
+.kyc-documents>b{font-size:10px;color:#53647a}
+.kyc-documents button{display:flex;align-items:center;gap:7px;width:fit-content;max-width:100%;border:1px solid #dce5ef;border-radius:7px;background:#f8fafc;color:#45617f;padding:8px 10px;font-size:9px}
+.kyc-documents button span{color:#8a98a9}
+.kyc-documents button:disabled{opacity:.55}
+.kyc-review-form,.withdrawal-actions{display:grid;gap:8px;margin-top:10px;border-top:1px solid #edf0f4;padding-top:13px}
+.kyc-review-form>label:not(.kyc-check),.withdrawal-actions>label{font-size:9px;font-weight:700;color:#53647a}
+.kyc-check{display:flex;align-items:flex-start;gap:8px;color:#617187;font-size:9px;line-height:1.5}
+.kyc-check input{margin:1px 0 0}
+.kyc-review-form textarea,.withdrawal-actions textarea,.withdrawal-actions input{width:100%;border:1px solid #dce4ee;border-radius:7px;padding:9px;background:#fff;color:#26384f;font:inherit;font-size:10px;resize:vertical}
+.finance-more-info{border:1px solid #e4e8ef;background:#f7f9fc;color:#52647a;border-radius:7px;padding:8px 10px;font-size:9px;font-weight:700}
+.withdrawal-card-top strong{display:block;font:800 17px Manrope;color:#253750}
+.withdrawal-card-top small{display:block;font-size:9px;color:#8b98a8;margin-top:4px}
+.withdrawal-meta{display:flex;gap:12px;flex-wrap:wrap;border-bottom:1px solid #edf0f4;padding:11px 0;color:#8996a7;font-size:9px}
+.withdrawal-meta b{color:#53647a}
+.payout-destination{display:grid;gap:5px;padding:12px 0;color:#6e7d91;font-size:9px;overflow-wrap:anywhere}
+.payout-destination>b{font-size:10px;color:#3e526b}
+@media(max-width:760px){.operations-panel{padding:14px}.kyc-case-card,.withdrawal-card{padding:12px}.finance-review-actions{flex-wrap:wrap}.finance-review-actions button{flex:1;justify-content:center}}
