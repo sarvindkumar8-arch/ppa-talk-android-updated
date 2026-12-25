@@ -1002,6 +1002,19 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+
+    // Administrator financial requests and audit records are callable-only.
+    // The browser must never read or mutate these collections directly.
+    match /adminFinancialAdjustmentRequests/{requestId} {
+      allow read, create, update, delete: if false;
+    }
+    match /adminDirectory/{adminUid} {
+      allow read, create, update, delete: if false;
+    }
+    match /adminAuditLogs/{logId} {
+      allow read, create, update, delete: if false;
+    }
+
     // Live Arena financial records are server-managed only. Clients may read
     // their own wallet and public gift catalog; all balance/ledger mutations
     // must go through authenticated callable Functions.
