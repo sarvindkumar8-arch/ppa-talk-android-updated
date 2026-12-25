@@ -1,59 +1,42 @@
 # PPA CONNECT Admin Dashboard
 
-Separate responsive web control center for the complete PPA CONNECT platform. This project lives in its own `admin-dashboard/` folder and is developed on the `admin-dashboard` branch so Android Phase 1 work remains isolated.
+Separate responsive web control center for the complete PPA CONNECT platform. It is developed on the `admin-dashboard` branch so Android Phase 1 work remains isolated.
 
 ## Modules
-- Overview and platform analytics
-- Users and account management
-- Feed, posts, comments and reactions
-- Friends and groups
-- Stories and Reels
-- Live Arena, viewers, guests, polls and moderation
-- Battles and debates
-- Coins, wallet and ledger
-- Gifts, Diamonds and creator earnings
-- Withdrawals and KYC
-- Payments and refunds
-- Notifications and announcements
-- Ads and campaigns
-- Reports, safety and appeals
-- System health, audit logs and admin management
+Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Battles & Debates, Coins & Wallet, Gifts & Diamonds, Withdrawals & KYC, Payments, Ads & Campaigns, Notifications, Reports & Safety, Analytics, System Health, Admin Management and Settings.
 
 ## Admin roles
-- **Super Admin:** all modules, platform settings, create/manage admin accounts, assign permissions, suspend/reactivate admins, and review audit history.
+- **Super Admin:** all modules; create/manage admins, assign permissions, suspend/reactivate admins and review audit history.
 - **Finance:** coins, payments, refunds, commissions, earnings and withdrawals.
 - **KYC:** identity, bank and UPI document review.
 - **Moderation:** reports, complaints, content actions, suspensions and bans.
 
-Permissions must be enforced by trusted server-side Firebase callable functions / custom claims. Hiding a menu item in the browser is not authorization.
+## Current integration status
+- Firebase Web SDK email/password sign-in gate is implemented.
+- A signed-in user is admitted only when the refreshed Firebase ID token contains `admin: true` and `adminRole` is one of `super_admin`, `finance`, `kyc` or `moderation`.
+- Sidebar navigation is filtered by role. This is only a UI convenience; it is not a security boundary.
+- No dashboard data APIs, admin provisioning callable, audit-log writer or production hosting have been connected yet. KPI values remain blank rather than showing fabricated data.
 
-## Mandatory controls
-- Every privileged operation is checked server-side against the actor's role and permission.
-- Append-only audit records include actor UID/role, action, target, reason, timestamp and outcome.
-- Coin or gift balance corrections/reversals require a separate requester and approver; the same admin cannot approve their own request.
-- KYC documents and financial data are not exposed to roles that do not need them.
-- Sensitive actions require confirmation and a reason.
-- Admin login does **not** require mandatory 2FA, per the product decision; use secure sessions, role checks and audit monitoring.
+## Firebase Web setup
+1. In Firebase Console → Project settings → Your apps, create/select the Web App for project `ppa-talk`.
+2. Copy its Web configuration into `admin-dashboard/.env`, using `.env.example` as the template.
+3. Enable Email/Password under Firebase Authentication → Sign-in method.
+4. Add the eventual dashboard hostname to Authentication → Settings → Authorized domains.
+5. Have a trusted server/Admin SDK operator provision the first Super Admin with custom claims `{ admin: true, adminRole: "super_admin" }`. Never let a browser client assign its own admin claims.
 
-## Development status
-The current screen is a UI foundation only. KPI values are intentionally shown as unavailable until secured server-side dashboard summary APIs are implemented. No fake production data is displayed.
+Do not commit `.env`. Never put service-account credentials in Vite variables or browser code. Mandatory admin-login 2FA is intentionally not included.
+
+## Security requirements before live data
+Every callable API must independently verify the authenticated UID and custom claims/permissions on the server. KYC and financial records must be role-scoped. Append-only audit records must include actor, action, target, reason, timestamp and outcome. Coin/gift balance corrections or reversals must require a different requester and approver; the requester cannot approve their own request.
 
 ## Local development
 ```sh
 cd admin-dashboard
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-Build check:
-```sh
-npm run build
-```
+Build check: `npm run build`.
 
-## Integration sequence
-1. Complete responsive shell and navigation.
-2. Add admin identity/role bootstrap and protected routing.
-3. Implement server-side admin claims and callable APIs.
-4. Connect read-only overview and module data.
-5. Add guarded workflows, dual approval and audit logging.
-6. Add deployment configuration only after security and emulator tests pass.
+Production deployment must wait until the server-side authorization, audit, dual-approval and emulator/security tests are complete.
