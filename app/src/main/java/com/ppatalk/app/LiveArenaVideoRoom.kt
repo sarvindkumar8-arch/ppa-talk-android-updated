@@ -1604,9 +1604,6 @@ internal fun LiveArenaVideoRoom(
                         }
                     }
                     if (isHost) {
-                        Column(Modifier.fillMaxWidth().background(Color(0xFF252525)).padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    }
                     if (activeLivePanel == "polls") {
                             Text("Live Audience Poll", color = Color.White, fontWeight = FontWeight.Bold)
                             OutlinedTextField(
@@ -1651,10 +1648,10 @@ internal fun LiveArenaVideoRoom(
                                     unfocusedPlaceholderColor = Color(0xFFBDBDBD)
                                 ),value = pollOptionB, onValueChange = { pollOptionB = it.take(60) },
                                 label = { Text("Option 2") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            val draftPollOptions = listOf(pollOptionA, pollOptionB, pollOptionC, pollOptionD)
-                                .map { it.trim() }.filter { it.isNotBlank() }
-                            val pollOptionsAreValid = draftPollOptions.size in 2..4 &&
-                                draftPollOptions.map { it.lowercase() }.distinct().size == draftPollOptions.size
+                            val draftPollOptions = listOf(pollOptionA, pollOptionB)
+                                .map { it.trim() }
+                            val pollOptionsAreValid = draftPollOptions.all { it.isNotBlank() } &&
+                                draftPollOptions.map { it.lowercase() }.distinct().size == 2
                             Button(enabled = !pollBusy && pollQuestion.trim().length >= 5 && pollOptionsAreValid,
                                 onClick = {
                                     pollBusy = true
@@ -1676,34 +1673,6 @@ internal fun LiveArenaVideoRoom(
                                 Text(if (pollBusy) "Publishing…" else "Publish poll")
                             }
 
-                            OutlinedTextField(
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    disabledTextColor = Color.LightGray,
-                                    cursorColor = Color(0xFF64A5FF),
-                                    focusedContainerColor = Color(0xFF202020),
-                                    unfocusedContainerColor = Color(0xFF202020),
-                                    focusedLabelColor = Color(0xFF90B8FF),
-                                    unfocusedLabelColor = Color(0xFFCCCCCC),
-                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
-                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
-                                ),value = pollOptionC, onValueChange = { pollOptionC = it.take(60) },
-                                label = { Text("Option 3 (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    disabledTextColor = Color.LightGray,
-                                    cursorColor = Color(0xFF64A5FF),
-                                    focusedContainerColor = Color(0xFF202020),
-                                    unfocusedContainerColor = Color(0xFF202020),
-                                    focusedLabelColor = Color(0xFF90B8FF),
-                                    unfocusedLabelColor = Color(0xFFCCCCCC),
-                                    focusedPlaceholderColor = Color(0xFFBDBDBD),
-                                    unfocusedPlaceholderColor = Color(0xFFBDBDBD)
-                                ),value = pollOptionD, onValueChange = { pollOptionD = it.take(60) },
-                                label = { Text("Option 4 (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             if (pollMessage.isNotBlank()) Text(pollMessage, color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                     }
                     if (activeLivePanel == "tasks") {
