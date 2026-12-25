@@ -5089,14 +5089,31 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
         if (uid.isBlank()) return@DisposableEffect onDispose { }
         val db = FirebaseFirestore.getInstance()
         val registrations = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
+        fun resolveDisplayPhoto(displayUrl: String, target: (String) -> Unit) {
+            if (displayUrl.isBlank()) return
+            // Legacy Firebase download tokens may have been revoked. Extract the
+            // existing display object's Storage path and ask the SDK for a fresh URL.
+            val displayPath = firebaseStorageObjectPath(displayUrl).orEmpty()
+            if (displayPath.startsWith("profile_photos/$uid/") &&
+                !displayPath.substringAfterLast('/').startsWith("original_")) {
+                FirebaseStorage.getInstance().reference.child(displayPath).downloadUrl
+                    .addOnSuccessListener { target(it.toString()) }
+                    .addOnFailureListener { error ->
+                        android.util.Log.w("PpaProfileAvatar", "Display avatar URL refresh failed for $uid", error)
+                        target(displayUrl)
+                    }
+            } else {
+                target(displayUrl)
+            }
+        }
         fun readPhoto(snapshot: com.google.firebase.firestore.DocumentSnapshot?, target: (String) -> Unit) {
             val displayUrl = snapshot?.getString("photoUrl").orEmpty()
             val originalPath = snapshot?.getString("photoOriginalPath").orEmpty()
                 .ifBlank { snapshot?.getString("photoOriginalUrl").orEmpty() }
             val objectPath = firebaseStorageObjectPath(originalPath).orEmpty()
-            // Profile photo download tokens are revoked by the secure-media migration.
-            // Resolve the canonical original path through the authenticated callable first;
-            // a stale display URL alone can otherwise leave every avatar blank.
+            // Prefer the secure original for authorized viewers. Always refresh the
+            // public display object URL as fallback because legacy download tokens
+            // may have been revoked, leaving a stale photoUrl in Firestore.
             if (objectPath.matches(Regex("^profile_photos/" + Regex.escape(uid) + "/original_[A-Za-z0-9_.-]+$"))) {
                 val authUser = FirebaseAuth.getInstance().currentUser
                 if (authUser != null) {
@@ -5108,21 +5125,21 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
                                 .addOnSuccessListener { result ->
                                     val secureUrl = (result.data as? Map<*, *>)?.get("url") as? String
                                     if (!secureUrl.isNullOrBlank()) target(secureUrl)
-                                    else if (displayUrl.isNotBlank()) target(displayUrl)
+                                    else resolveDisplayPhoto(displayUrl, target)
                                 }
                                 .addOnFailureListener { error ->
                                     android.util.Log.w("PpaProfileAvatar", "Secure avatar lookup failed for $uid", error)
-                                    if (displayUrl.isNotBlank()) target(displayUrl)
+                                    resolveDisplayPhoto(displayUrl, target)
                                 }
                         }
                         .addOnFailureListener { error ->
                             android.util.Log.w("PpaProfileAvatar", "Avatar token refresh failed for $uid", error)
-                            if (displayUrl.isNotBlank()) target(displayUrl)
+                            resolveDisplayPhoto(displayUrl, target)
                         }
                     return
                 }
             }
-            if (displayUrl.isNotBlank()) target(displayUrl)
+            resolveDisplayPhoto(displayUrl, target)
         }
         registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ ->
             readPhoto(snap) { publicPhotoUrl = it }
