@@ -8437,6 +8437,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var savedProfilePhotoItems by remember { mutableStateOf(emptyList<ProfileGalleryItem>()) }
     var galleryFilter by remember { mutableStateOf("All photos") }
     var selectedGalleryItem by remember { mutableStateOf<ProfileGalleryItem?>(null) }
+    var showGalleryOptions by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
     var showProfileReelCreator by remember { mutableStateOf(false) }
     var showProfileSetup by remember { mutableStateOf(false) }
@@ -9381,21 +9382,138 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
 
     if (selectedGalleryItem != null) {
         val item = selectedGalleryItem!!
-        Dialog(onDismissRequest = { selectedGalleryItem = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val itemIndex = galleryItems.indexOfFirst { it.id == item.id }.let { if (it >= 0) it + 1 else 1 }
+        val itemCount = galleryItems.size.coerceAtLeast(1)
+        val viewerContext = androidx.compose.ui.platform.LocalContext.current
+        Dialog(onDismissRequest = { showGalleryOptions = false; selectedGalleryItem = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Surface(Modifier.fillMaxSize(), color = Color.Black) {
-                Box(Modifier.fillMaxSize()) {
-                    if (item.type == "video") {
-                        AndroidView(factory = { viewContext ->
-                            VideoView(viewContext).apply {
-                                setVideoURI(Uri.parse(item.url))
-                                setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
-                                setOnPreparedListener { player -> player.isLooping = true; start() }
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { showGalleryOptions = false; selectedGalleryItem = null }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close photo", tint = Color.White)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text("$itemIndex of $itemCount", color = Color.White,
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { message = "Tag people is coming soon."; isError = false }) {
+                            Icon(Icons.Default.LocalOffer, contentDescription = "Tag people", tint = Color.White)
+                        }
+                        IconButton(onClick = { message = "Add location is coming soon."; isError = false }) {
+                            Icon(Icons.Default.LocationOn, contentDescription = "Add location", tint = Color.White)
+                        }
+                        Box {
+                            IconButton(onClick = { showGalleryOptions = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Photo options", tint = Color.White)
                             }
-                        }, modifier = Modifier.fillMaxSize())
-                    } else AsyncImage(model = item.url, contentDescription = item.caption,
-                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                    IconButton(onClick = { selectedGalleryItem = null }, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Close media", tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (item.type == "video") {
+                            AndroidView(factory = { viewContext ->
+                                VideoView(viewContext).apply {
+                                    setVideoURI(Uri.parse(item.url))
+                                    setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                                    setOnPreparedListener { player -> player.isLooping = true; start() }
+                                }
+                            }, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                        } else {
+                            AsyncImage(model = item.url, contentDescription = item.caption,
+                                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f),
+                                contentScale = ContentScale.Fit)
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth().background(Color.Black).padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AsyncImage(model = photoUrl, contentDescription = "Profile photo",
+                                modifier = Modifier.size(46.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(displayName.ifBlank { username.ifBlank { "PPA CONNECT user" } },
+                                    color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (item.createdAt > 0L) java.text.SimpleDateFormat("dd MMM 'at' HH:mm", java.util.Locale.getDefault()).format(java.util.Date(item.createdAt)) else " ",
+                                    color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (item.caption.isNotBlank()) {
+                            Text(item.caption, color = Color.White, modifier = Modifier.padding(top = 8.dp))
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { message = "Like action will be connected to this photo."; isError = false }) {
+                                Icon(Icons.Default.ThumbUp, contentDescription = "Like", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            IconButton(onClick = { message = "Comments will open for this photo."; isError = false }) {
+                                Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Comment", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            IconButton(onClick = {
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = if (item.type == "video") "video/*" else "image/*"
+                                    putExtra(android.content.Intent.EXTRA_TEXT, item.url)
+                                }
+                                runCatching { viewerContext.startActivity(android.content.Intent.createChooser(send, "Share photo")) }
+                                    .onFailure { message = "Could not open sharing options."; isError = true }
+                            }) {
+                                Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showGalleryOptions) {
+            Dialog(onDismissRequest = { showGalleryOptions = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                Box(Modifier.fillMaxSize().clickable { showGalleryOptions = false }, contentAlignment = Alignment.BottomCenter) {
+                    Surface(Modifier.fillMaxWidth().clickable(enabled = false) {}.padding(bottom = 0.dp),
+                        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp), color = Color.White) {
+                        Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 24.dp)) {
+                            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 42.dp, height = 5.dp)
+                                .clip(CircleShape).background(Color.LightGray))
+                            Spacer(Modifier.height(12.dp))
+                            @Composable
+                            fun GalleryAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+                                Row(Modifier.fillMaxWidth().clickable { showGalleryOptions = false; onClick() }
+                                    .padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    Icon(icon, contentDescription = null, tint = Color(0xFF62676D), modifier = Modifier.size(28.dp))
+                                    Text(label, color = Color(0xFF17191C), style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                            GalleryAction(Icons.Default.Edit, "Edit caption") {
+                                message = "Caption editing will be connected in the next media-actions update."
+                                isError = false
+                            }
+                            GalleryAction(Icons.Default.Delete, "Delete photo") {
+                                message = "Photo delete requires its owner media record; this action is not enabled yet."
+                                isError = false
+                            }
+                            GalleryAction(Icons.Default.Download, "Save to phone") {
+                                runCatching {
+                                    val request = android.app.DownloadManager.Request(Uri.parse(item.url))
+                                        .setTitle("PPA CONNECT photo")
+                                        .setDescription("Saving photo to Downloads")
+                                        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_PICTURES, "PPA_CONNECT_${System.currentTimeMillis()}.jpg")
+                                    (viewerContext.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(request)
+                                }.onFailure { message = it.localizedMessage ?: "Could not save photo."; isError = true }
+                            }
+                            GalleryAction(Icons.Default.Share, "Share external") {
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = if (item.type == "video") "video/*" else "image/*"
+                                    putExtra(android.content.Intent.EXTRA_TEXT, item.url)
+                                }
+                                runCatching { viewerContext.startActivity(android.content.Intent.createChooser(send, "Share externally")) }
+                                    .onFailure { message = "Could not open sharing options."; isError = true }
+                            }
+                            GalleryAction(Icons.Default.Lock, "Edit privacy") {
+                                message = "Photo privacy editing will be connected after the media ownership fields are verified."
+                                isError = false
+                            }
+                        }
                     }
                 }
             }
