@@ -8593,16 +8593,25 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                     val mediaType = doc.getString("mediaType").orEmpty().lowercase()
                     val postType = doc.getString("postType").orEmpty().lowercase()
                     val photoKind = doc.getString("photoKind").orEmpty().lowercase()
-                    val resolvedType = if (mediaType.contains("video") || postType == "reel" || postType == "reels") "video" else "image"
-                    val originalPath = doc.getString("originalPath")
-                        ?: storagePath.takeIf { it.isNotBlank() }
-                        ?: firebaseStorageObjectPath(url)
-                    val thumbnail = doc.getString("thumbnailUrl").orEmpty().ifBlank { url }
-                    ProfileGalleryItem(doc.id, url.ifBlank { storagePath }, thumbnail,
-                        resolvedType,
-                        when (photoKind) { "profile" -> "Profile pictures"; "cover" -> "Cover photos"; else -> "Uploads" },
-                        doc.getString("text").orEmpty(), originalPath,
-                        doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
+                    // Profile/cover uploads are stored in users/{uid}/profilePhotos.
+                    // Their matching posts are feed shares only; including both sources
+                    // created duplicate gallery tiles, and storage-only post records
+                    // could render as blank tiles when no display URL was available.
+                    if (photoKind == "profile" || photoKind == "cover") {
+                        null
+                    } else {
+                        val resolvedType = if (mediaType.contains("video") || postType == "reel" || postType == "reels") "video" else "image"
+                        val originalPath = doc.getString("originalPath")
+                            ?: storagePath.takeIf { it.isNotBlank() }
+                            ?: firebaseStorageObjectPath(url)
+                        val thumbnail = doc.getString("thumbnailUrl").orEmpty().ifBlank { url }
+                        val displaySource = thumbnail.ifBlank { url }
+                        if (displaySource.startsWith("https://") || displaySource.startsWith("http://")) {
+                            ProfileGalleryItem(doc.id, url.ifBlank { displaySource }, displaySource,
+                                resolvedType, "Uploads", doc.getString("text").orEmpty(), originalPath,
+                                doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
+                        } else null
+                    }
                 }
             }.sortedByDescending { it.createdAt }
         }
