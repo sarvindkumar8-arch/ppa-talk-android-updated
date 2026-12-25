@@ -97,13 +97,20 @@ service firebase.storage {
         && request.resource.contentType.matches("^(image|video|audio)/.*$");
       allow delete: if owns(uid) && isGroupMember();
     }
-
     // Private creator withdrawal KYC evidence. Users may upload only into
     // their own folder; direct client reads are denied. KYC admins use a
     // short-lived signed URL minted by an authorized callable.
     match /creator-kyc/{uid}/{fileName} {
+      function canManageKycUpload() {
+        let casePath = /databases/(default)/documents/creatorKycCases/$(uid);
+        return owns(uid)
+          && (!firestore.exists(casePath)
+            || firestore.get(casePath).data.status in ['rejected', 'more_info']);
+      }
       allow read: if false;
-      allow create, update: if owns(uid)
+      // Submitted and approved evidence is immutable. Replacements are allowed
+      // only before submission or after a reviewer requests more information.
+      allow create, update: if canManageKycUpload()
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
         && fileName.matches('^[A-Za-z0-9_-]+[.](pdf|jpg|jpeg|png|webp)
@@ -114,9 +121,8 @@ service firebase.storage {
   }
 }
 );
-      allow delete: if owns(uid);
+      allow delete: if canManageKycUpload();
     }
-
     match /reels/{uid}/{fileName} {
       allow read: if false;
       allow create, update: if owns(uid) && validReelUpload(fileName);
