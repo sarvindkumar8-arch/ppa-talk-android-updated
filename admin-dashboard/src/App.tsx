@@ -46,7 +46,7 @@ function buildStats(summary: AdminSummary | null, role: AdminRole | null) {
   ];
   if (role === "finance") return [...base.slice(0, 2), { label: "Pending withdrawals", value: number(summary?.pendingWithdrawals), note: "Pending payout requests", icon: ArrowDownLeft, tone: "green" }];
   if (role === "kyc") return [{ label: "Pending KYC", value: number(summary?.pendingKyc), note: "Awaiting identity review", icon: BadgeCheck, tone: "amber" }];
-  return [...base, { label: "Pending KYC", value: number(summary?.pendingKyc), note: "KYC workflow not provisioned", icon: BadgeCheck, tone: "green" }];
+  return [...base, { label: "Pending KYC", value: number(summary?.pendingKyc), note: "Awaiting identity review", icon: BadgeCheck, tone: "green" }, { label: "Pending withdrawals", value: number(summary?.pendingWithdrawals), note: "Awaiting Finance review", icon: ArrowDownLeft, tone: "amber" }];
 }
 
 const roleModules: Record<AdminRole, string[]> = {
