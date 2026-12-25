@@ -9,3 +9,15 @@
 .access-icon{width:48px;height:48px;border-radius:13px;background:#edf4fb;color:#3e6b96;display:grid;place-items:center;margin-bottom:17px}
 .access-card h1{font:800 23px Manrope;color:#1a2d46;margin:0 0 8px}.access-card>p{font-size:11px;line-height:1.65;color:#8491a2;margin:0 0 20px}
 .access-form{display:flex;flex-direction:column;gap:8px}.access-form label{font-size:10px;font-weight:700;color:#53647a;margin-top:7px}.access-form input{height:42px;border:1px solid #dce4ee;border-radius:8px;padding:0 11px;font:inherit;font-size:12px;color:#26384f;outline:none}.access-form input:focus{border-color:#7095bd;box-shadow:0 0 0 3px #eaf2fa}.access-form button,.access-secondary{height:42px;border:0;border-radius:8px;background:#102b47;color:#fff;font-size:11px;font-weight:700;margin-top:12px}.access-form button:disabled{opacity:.6;cursor:wait}.access-secondary{padding:0 16px}.access-error{font-size:10px;line-height:1.5;color:#a83c35;background:#fff0ee;border:1px solid #f3d0cc;border-radius:7px;padding:9px}.access-foot{display:flex;align-items:center;gap:6px;color:#9aa5b2;font-size:9px;line-height:1.5;margin-top:18px}.env-help{font-size:10px;line-height:1.7;color:#7f8da0;background:#f5f7fa;border:1px solid #e8edf3;border-radius:8px;padding:12px;overflow-wrap:anywhere}.access-loading{color:#e5edf6;font-size:12px}.logout-button{border:1px solid #e5eaf0;border-radius:7px;background:#fff;color:#53647a;padding:7px 9px;font-size:9px;margin-left:6px}
+.admin-management{max-width:760px;padding:24px}
+.admin-management-warning{padding:12px 14px;border:1px solid #f0dfbd;background:#fff9ec;color:#80632e;border-radius:9px;font-size:10px;line-height:1.65;margin:18px 0}
+.admin-management-form{display:grid;gap:9px}
+.admin-management-form label{font-size:10px;font-weight:700;color:#53647a;margin-top:5px}
+.admin-management-form input,.admin-management-form select,.admin-management-form textarea{width:100%;border:1px solid #dce4ee;border-radius:8px;padding:11px;background:#fff;color:#26384f;font:inherit;font-size:11px;outline:none}
+.admin-management-form input:focus,.admin-management-form select:focus,.admin-management-form textarea:focus{border-color:#7095bd;box-shadow:0 0 0 3px #eaf2fa}
+.admin-management-form button{height:42px;border:0;border-radius:8px;background:#102b47;color:#fff;font-size:11px;font-weight:700;margin-top:7px}
+.admin-management-form button:disabled{opacity:.6;cursor:wait}
+.admin-feedback{font-size:10px;line-height:1.5;border-radius:7px;padding:10px;margin:2px 0}
+.admin-feedback.error{color:#a83c35;background:#fff0ee;border:1px solid #f3d0cc}
+.admin-feedback.success{color:#276347;background:#edf8f1;border:1px solid #cfe9d8}
+.admin-management-foot{display:flex;align-items:center;gap:7px;color:#8b98a8;font-size:9px;line-height:1.6;margin-top:18px}
