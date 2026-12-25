@@ -3249,6 +3249,72 @@ exports.adminListLiveArenaBattles = onCall({ region: REGION, maxInstances: 5 }, 
 });
 
 
+// Gifts & Diamonds finance console. Reads catalogue, gift transactions and
+// a bounded top-wallet snapshot; never returns media URLs or payout/KYC data.
+exports.adminListGiftsAndDiamonds = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "finance"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Finance can view Gifts & Diamonds.");
+  }
+  await consumeRateLimit("admin-gifts-diamonds-list", uid, 30, 60 * 60 * 1000);
+  const [giftSnap, txSnap, walletSnap, walletCount] = await Promise.all([
+    db.collection("liveArenaGifts").limit(100).get(),
+    db.collection("liveArenaGiftTransactions").orderBy("createdAt", "desc").limit(100).get(),
+    db.collection("liveArenaWallets").orderBy("diamondBalance", "desc").limit(50).get(),
+    db.collection("liveArenaWallets").count().get()
+  ]);
+  const walletUids = walletSnap.docs.map((doc) => doc.id);
+  const profiles = {};
+  await Promise.all(walletUids.map(async (walletUid) => {
+    try {
+      const profile = await db.collection("liveArenaUsers").doc(walletUid).get();
+      profiles[walletUid] = profile.exists ? String(profile.get("name") || "Live Creator").slice(0, 60) : "Live Creator";
+    } catch (_) { profiles[walletUid] = "Live Creator"; }
+  }));
+  const gifts = giftSnap.docs.map((doc) => {
+    const d = doc.data();
+    return { id: doc.id, name: String(d.name || "Gift").slice(0, 60),
+      coinPrice: Number.isSafeInteger(d.coinPrice) ? d.coinPrice : 0,
+      active: d.active === true };
+  }).sort((a, b) => a.coinPrice - b.coinPrice);
+  const transactions = txSnap.docs.map((doc) => {
+    const d = doc.data();
+    return { id: doc.id, giftName: String(d.giftName || "Virtual gift").slice(0, 60),
+      giftId: typeof d.giftId === "string" ? d.giftId : "",
+      quantity: Number.isSafeInteger(d.quantity) ? d.quantity : 1,
+      coins: Number.isSafeInteger(d.coins) ? d.coins : 0,
+      diamonds: Number.isSafeInteger(d.diamonds) ? d.diamonds : 0,
+      senderUid: typeof d.senderUid === "string" ? d.senderUid : "",
+      receiverUid: typeof d.receiverUid === "string" ? d.receiverUid : "",
+      roomId: typeof d.roomId === "string" ? d.roomId : "",
+      battleId: typeof d.battleId === "string" ? d.battleId : "",
+      createdAt: d.createdAt?.toMillis?.() || null };
+  });
+  const wallets = walletSnap.docs.map((doc) => {
+    const d = doc.data();
+    return { uid: doc.id, name: profiles[doc.id] || "Live Creator",
+      coins: Number.isSafeInteger(d.coinBalance) && d.coinBalance >= 0 ? d.coinBalance : 0,
+      diamonds: Number.isSafeInteger(d.diamondBalance) && d.diamondBalance >= 0 ? d.diamondBalance : 0 };
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "finance.gifts_diamonds.read",
+    target: "liveArenaGifts, liveArenaGiftTransactions, liveArenaWallets",
+    reason: "Administrator viewed gift catalogue and bounded wallet activity",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { gifts, transactions, wallets, walletCount: walletCount.data().count,
+    transactionCountReturned: transactions.length, transactionsMayBePartial: transactions.length === 100,
+    walletsMayBePartial: walletCount.data().count > wallets.length };
+});
+
+
 // Live Arena operations console: room metadata and safety reports only.
 // No private chat history, media URLs, wallet balances, or KYC evidence are returned.
 exports.adminListLiveArenaOperations = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
