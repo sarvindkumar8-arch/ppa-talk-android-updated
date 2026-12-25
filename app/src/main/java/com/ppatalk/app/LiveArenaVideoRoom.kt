@@ -2107,6 +2107,7 @@ internal fun LiveArenaVideoRoom(
                     }
                     }
                     }
+                    if (!isHost || !showControlPanel) {
                     if (chatVisible) {
                     var horizontalDrag by remember { mutableStateOf(0f) }
                     Column(
@@ -2200,6 +2201,7 @@ internal fun LiveArenaVideoRoom(
                             Text("Live chat hidden", color = Color.White, modifier = Modifier.weight(1f))
                             TextButton(onClick = { chatVisible = true }) { Text("Show chat") }
                         }
+                    }
                     }
                     }
                 }
