@@ -5108,8 +5108,11 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
         }
         onDispose { registrations.forEach { it.remove() } }
     }
+    // Profile photo URLs can contain revoked legacy download tokens. Resolve the
+    // current Storage download URL just like the My Profile screen does.
+    val resolvedPhotoUrl = rememberProfileDisplayUrl(photoUrl)
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-        if (photoUrl.isNotBlank()) AsyncImage(model = photoUrl, contentDescription = "User profile photo",
+        if (resolvedPhotoUrl.isNotBlank()) AsyncImage(model = resolvedPhotoUrl, contentDescription = "User profile photo",
             modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
         else Icon(Icons.Default.AccountCircle, contentDescription = "User profile", tint = RoyalBlue, modifier = Modifier.fillMaxSize())
     }
@@ -8659,7 +8662,11 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (coverPhotoUrl.isNotBlank()) {
                         AsyncImage(model = resolvedCoverPhotoUrl, contentDescription = "Profile cover photo",
-                            modifier = Modifier.fillMaxSize().clickable { showCoverPhotoOptions = true }, contentScale = ContentScale.Crop)
+                            modifier = Modifier.fillMaxSize().clickable {
+                                openGalleryItem(ProfileGalleryItem("current-cover-preview", resolvedCoverPhotoUrl,
+                                    resolvedCoverPhotoUrl, "image", "Cover photos", "Cover photo",
+                                    coverPhotoOriginalUrl.ifBlank { firebaseStorageObjectPath(coverPhotoUrl).orEmpty() }))
+                            }, contentScale = ContentScale.Crop)
                     } else {
                         Column(Modifier.fillMaxSize().clickable { showCoverPhotoOptions = true },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -8678,7 +8685,12 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.dp).size(116.dp)
             ) {
                 Surface(
-                    modifier = Modifier.fillMaxSize().clickable { showProfilePhotoOptions = true },
+                    modifier = Modifier.fillMaxSize().clickable {
+                        if (photoUrl.isNotBlank()) openGalleryItem(ProfileGalleryItem("current-profile-preview",
+                            resolvedProfilePhotoUrl, resolvedProfilePhotoUrl, "image", "Profile pictures",
+                            "Profile photo", photoOriginalUrl.ifBlank { firebaseStorageObjectPath(photoUrl).orEmpty() }))
+                        else showProfilePhotoOptions = true
+                    },
                     shape = CircleShape, color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(4.dp, MaterialTheme.colorScheme.surface)
                 ) {
