@@ -350,3 +350,24 @@ export async function reviewLiveArenaReport(input: {
   )(input);
   return response.data;
 }
+
+
+export type AdminSafetyReport = {
+  id: string; type: "user" | "post"; reporterUid: string; targetUid: string;
+  postId?: string; reason: string; details: string; status: string;
+  createdAt: number | null; reviewNote: string;
+};
+export type AdminSafetyReportsData = { reports: AdminSafetyReport[] };
+export async function loadSafetyReports(): Promise<AdminSafetyReportsData> {
+  const response = await adminCallable<void, AdminSafetyReportsData>("adminListSafetyReports")();
+  return response.data;
+}
+export async function reviewSafetyReport(input: {
+  type: "user" | "post"; reportId: string;
+  status: "resolved" | "dismissed"; reviewNote: string;
+}): Promise<{ success: boolean; reportId: string; type: string; status: string }> {
+  const response = await adminCallable<typeof input, { success: boolean; reportId: string; type: string; status: string }>(
+    "adminReviewSafetyReport"
+  )(input);
+  return response.data;
+}
