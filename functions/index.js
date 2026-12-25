@@ -3544,3 +3544,77 @@ exports.adminReviewSafetyReport = onCall({ region: REGION, maxInstances: 5 }, as
   });
   return { success: true, reportId, type, status };
 });
+
+
+// Payments console: read-only reconciliation view for Live Arena Coin purchases
+// and Marketplace checkouts. Refund execution remains with the payment provider.
+exports.adminListPayments = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "finance"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Finance can view Payments.");
+  }
+  await consumeRateLimit("admin-payments-list", uid, 30, 60 * 60 * 1000);
+  const [coinSnap, marketSnap, coinCount, marketCount] = await Promise.all([
+    db.collection("liveArenaCoinOrders").orderBy("createdAt", "desc").limit(100).get(),
+    db.collection("marketplaceOrders").orderBy("createdAt", "desc").limit(100).get(),
+    db.collection("liveArenaCoinOrders").count().get(),
+    db.collection("marketplaceOrders").count().get()
+  ]);
+  const coinOrders = coinSnap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id, uid: typeof d.uid === "string" ? d.uid : "",
+      coins: Number.isSafeInteger(d.coins) && d.coins >= 0 ? d.coins : 0,
+      amountRupees: Number.isSafeInteger(d.amountRupees) && d.amountRupees >= 0 ? d.amountRupees : 0,
+      currency: d.currency === "INR" ? "INR" : "INR",
+      provider: String(d.provider || "unknown").slice(0, 30),
+      providerMode: String(d.providerMode || "unknown").slice(0, 20),
+      paymentStatus: String(d.paymentStatus || "unknown").slice(0, 40),
+      providerOrderId: typeof d.providerOrderId === "string" ? d.providerOrderId : "",
+      providerPaymentId: typeof d.providerPaymentId === "string" ? d.providerPaymentId : "",
+      createdAt: d.createdAt?.toMillis?.() || null,
+      paidAt: d.paidAt?.toMillis?.() || null
+    };
+  });
+  const marketplaceOrders = marketSnap.docs.map((doc) => {
+    const d = doc.data();
+    return {
+      id: doc.id,
+      buyerId: typeof d.buyerId === "string" ? d.buyerId : "",
+      sellerId: typeof d.sellerId === "string" ? d.sellerId : "",
+      listingId: typeof d.listingId === "string" ? d.listingId : "",
+      listingTitle: String(d.listingTitle || "Marketplace item").slice(0, 120),
+      totalAmountPaise: Number.isSafeInteger(d.totalAmountPaise) && d.totalAmountPaise >= 0 ? d.totalAmountPaise : 0,
+      currency: d.currency === "INR" ? "INR" : "INR",
+      fulfillmentMethod: String(d.fulfillmentMethod || "").slice(0, 30),
+      provider: String(d.provider || "unknown").slice(0, 30),
+      providerMode: String(d.providerMode || "unknown").slice(0, 20),
+      paymentStatus: String(d.paymentStatus || "unknown").slice(0, 40),
+      orderStatus: String(d.status || "unknown").slice(0, 40),
+      providerOrderId: typeof d.providerOrderId === "string" ? d.providerOrderId : "",
+      providerPaymentId: typeof d.providerPaymentId === "string" ? d.providerPaymentId : "",
+      createdAt: d.createdAt?.toMillis?.() || null,
+      paidAt: d.paidAt?.toMillis?.() || null
+    };
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "finance.payments.read",
+    target: "liveArenaCoinOrders, marketplaceOrders",
+    reason: "Administrator viewed payment reconciliation records",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return {
+    coinOrders, marketplaceOrders,
+    coinOrderCount: coinCount.data().count,
+    marketplaceOrderCount: marketCount.data().count,
+    coinOrdersMayBePartial: coinCount.data().count > coinOrders.length,
+    marketplaceOrdersMayBePartial: marketCount.data().count > marketplaceOrders.length
+  };
+});
