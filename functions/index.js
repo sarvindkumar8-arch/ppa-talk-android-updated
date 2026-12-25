@@ -17,6 +17,7 @@ const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
 const { canChangeAdminRole } = require("./admin-access-policy");
+const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const {
   canManageFinancialAdjustments,
   validateFinancialAdjustment,
@@ -3617,4 +3618,144 @@ exports.adminListPayments = onCall({ region: REGION, maxInstances: 5 }, async (r
     coinOrdersMayBePartial: coinCount.data().count > coinOrders.length,
     marketplaceOrdersMayBePartial: marketCount.data().count > marketplaceOrders.length
   };
+});
+
+
+// Super Admin push announcements. The app currently renders admin_announcement
+// through Android's system notification UI when backgrounded; foreground/in-app
+// feed rendering requires a separate Android client update.
+exports.adminSendAnnouncement = onCall({
+  region: REGION,
+  maxInstances: 3,
+  timeoutSeconds: 120
+}, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (!isAnnouncementAdmin(claims)) {
+    throw new HttpsError("permission-denied", "Only Super Admin can send platform announcements.");
+  }
+  await consumeRateLimit("admin-announcement-send", uid, 5, 60 * 60 * 1000);
+  const validated = validateAdminAnnouncement(request.data || {});
+  if (!validated.ok) throw new HttpsError("invalid-argument", validated.error);
+  const { title, body, requestId } = validated.value;
+  const announcementRef = db.collection("adminAnnouncements").doc(requestId);
+  try {
+    await announcementRef.create({
+      title, body, audience: "all_registered_devices", status: "sending",
+      createdByUid: uid,
+      createdByEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+      createdAt: FieldValue.serverTimestamp(),
+      deliveryStartedAt: FieldValue.serverTimestamp()
+    });
+  } catch (error) {
+    if (error.code === 6 || error.code === "already-exists") {
+      throw new HttpsError("already-exists", "This announcement request has already been submitted.");
+    }
+    throw error;
+  }
+
+  try {
+    const tokenSnapshot = await db.collectionGroup("fcmTokens").limit(5001).get();
+    const truncated = tokenSnapshot.size > 5000;
+    const tokenDocs = tokenSnapshot.docs.slice(0, 5000);
+    const successTokens = new Set();
+    const staleRefs = [];
+    let successCount = 0;
+    let failureCount = 0;
+    for (let offset = 0; offset < tokenDocs.length; offset += 500) {
+      const batchDocs = tokenDocs.slice(offset, offset + 500);
+      const tokens = batchDocs.map(doc => doc.id).filter(Boolean);
+      if (!tokens.length) continue;
+      const result = await getMessaging().sendEachForMulticast({
+        tokens,
+        notification: { title, body },
+        data: {
+          type: "admin_announcement",
+          announcementId: requestId,
+          title,
+          body
+        },
+        android: { priority: "normal", ttl: 24 * 60 * 60 * 1000 }
+      });
+      successCount += result.successCount;
+      failureCount += result.failureCount;
+      result.responses.forEach((response, index) => {
+        if (response.success) successTokens.add(batchDocs[index].id);
+        else if ([
+          "messaging/registration-token-not-registered",
+          "messaging/invalid-registration-token"
+        ].includes(response.error?.code)) staleRefs.push(batchDocs[index].ref);
+      });
+    }
+    for (let i = 0; i < staleRefs.length; i += 450) {
+      const batch = db.batch();
+      staleRefs.slice(i, i + 450).forEach(ref => batch.delete(ref));
+      await batch.commit();
+    }
+    const status = successCount > 0 ? (truncated || failureCount > 0 ? "partially_sent" : "sent") : "failed";
+    await announcementRef.update({
+      status, registeredTokensFound: tokenSnapshot.size,
+      successCount, failureCount, staleTokensRemoved: staleRefs.length,
+      recipientLimitReached: truncated,
+      deliveryCompletedAt: FieldValue.serverTimestamp()
+    });
+    await db.collection("adminAuditLogs").add({
+      actorUid: uid,
+      actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+      actorRole: claims.adminRole,
+      action: "notifications.announcement.send",
+      target: requestId,
+      reason: "Sent platform push announcement to registered devices",
+      outcome: status,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return {
+      announcementId: requestId, status, registeredTokensFound: tokenSnapshot.size,
+      successCount, failureCount, recipientLimitReached: truncated
+    };
+  } catch (error) {
+    await announcementRef.update({
+      status: "delivery_error",
+      deliveryError: String(error?.message || "Push delivery failed").slice(0, 300),
+      deliveryCompletedAt: FieldValue.serverTimestamp()
+    }).catch(() => {});
+    throw new HttpsError("internal", "Announcement delivery could not be completed. Check announcement history before retrying.");
+  }
+});
+
+exports.adminListAnnouncements = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (!isAnnouncementAdmin(claims)) {
+    throw new HttpsError("permission-denied", "Only Super Admin can view platform announcements.");
+  }
+  await consumeRateLimit("admin-announcement-list", uid, 30, 60 * 60 * 1000);
+  const snapshot = await db.collection("adminAnnouncements").orderBy("createdAt", "desc").limit(50).get();
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: claims.adminRole,
+    action: "notifications.announcements.read",
+    target: "adminAnnouncements",
+    reason: "Viewed platform push announcement history",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { announcements: snapshot.docs.map(doc => {
+    const d = doc.data();
+    return {
+      id: doc.id, title: String(d.title || "").slice(0, 80),
+      body: String(d.body || "").slice(0, 500),
+      audience: String(d.audience || "all_registered_devices"),
+      status: String(d.status || "unknown"),
+      registeredTokensFound: Number.isSafeInteger(d.registeredTokensFound) ? d.registeredTokensFound : 0,
+      successCount: Number.isSafeInteger(d.successCount) ? d.successCount : 0,
+      failureCount: Number.isSafeInteger(d.failureCount) ? d.failureCount : 0,
+      recipientLimitReached: d.recipientLimitReached === true,
+      createdAt: d.createdAt?.toMillis?.() || null,
+      deliveryCompletedAt: d.deliveryCompletedAt?.toMillis?.() || null
+    };
+  }) };
 });
