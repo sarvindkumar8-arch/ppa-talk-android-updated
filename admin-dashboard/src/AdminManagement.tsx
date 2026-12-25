@@ -72,13 +72,6 @@ export default function AdminManagement() {
   };
 
 
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopyFeedback(label + " copied.");
-    } catch {
-      setCopyFeedback("Copy was blocked by this browser. Select and copy the link manually.");
-    }
-  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
