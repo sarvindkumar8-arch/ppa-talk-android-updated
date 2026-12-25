@@ -224,3 +224,31 @@ export async function sendAdminInvitationSetupEmail(email: string): Promise<void
   if (!auth) throw new Error("Firebase is not configured.");
   await sendPasswordResetEmail(auth, email.trim());
 }
+
+export type PlatformUser = {
+  uid: string;
+  displayName: string;
+  username: string;
+  photoUrl: string | null;
+  profileVisibility: "public" | "private";
+  status: "active" | "suspended" | "disabled" | "auth_missing" | string;
+  createdAt: number | null;
+  email?: string | null;
+  phoneNumber?: string | null;
+};
+
+export async function loadPlatformUsers(): Promise<PlatformUser[]> {
+  const response = await adminCallable<void, { users: PlatformUser[] }>("adminListPlatformUsers")();
+  return response.data.users;
+}
+
+export async function setPlatformUserStatus(input: {
+  targetUid: string;
+  operation: "suspend" | "reactivate";
+  reason: string;
+}): Promise<{ success: boolean; targetUid: string; status: string }> {
+  const response = await adminCallable<typeof input, { success: boolean; targetUid: string; status: string }>(
+    "adminSetPlatformUserStatus"
+  )(input);
+  return response.data;
+}
