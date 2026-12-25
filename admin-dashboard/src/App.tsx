@@ -94,7 +94,7 @@ export default function App() {
   if (session.state === "checking") return <main className="access-screen"><div className="access-loading">Checking administrator access…</div></main>;
   if (session.state === "unconfigured") return <AdminAccess mode="unconfigured" />;
   if (session.state === "signed_out") return <AdminAccess mode="login" onLogin={session.login} />;
-  if (session.state === "denied") return <AdminAccess mode="denied" onLogout={session.logout} />;
+  if (session.state === "denied") return <AdminAccess mode="denied" onLogout={session.logout} onActivate={session.activateInvitation} />;
 
   return (
     <div className="app-shell">
