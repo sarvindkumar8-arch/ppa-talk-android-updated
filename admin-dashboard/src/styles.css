@@ -215,3 +215,32 @@
 .gifts-adjustments-heading h3{font-size:14px;color:#2e4057;margin:4px 0}
 .gifts-adjustments-heading p{font-size:10px;color:#8995a4;margin:0}
 @media(max-width:760px){.gifts-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gift-catalogue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gift-wallet-row{grid-template-columns:1fr auto}.gift-wallet-row>strong{grid-column:2}.gifts-overview,.gifts-data-panel{padding:12px}}
+
+
+/* Payments reconciliation */
+.payments-management{display:grid;gap:16px}
+.payments-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.payments-kpis article{background:#fff;border:1px solid #e8edf3;border-radius:13px;padding:15px;display:grid;gap:7px}
+.payments-kpis article>span{display:flex;align-items:center;gap:7px;color:#75849a;font-size:11px}
+.payments-kpis article>strong{font-size:24px;color:#25364d}
+.payments-kpis article>small{font-size:10px;color:#9aa5b3}
+.payments-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.payments-controls .module-search{flex:1;min-width:230px}
+.payments-controls .filter-pills{display:flex;gap:6px;flex-wrap:wrap}
+.payments-controls .filter-pills button{border:1px solid #e3e9f0;background:#fff;color:#738198;border-radius:8px;padding:8px 11px;font-size:10px;cursor:pointer}
+.payments-controls .filter-pills button.active{background:#edf3ff;color:#315fba;border-color:#cddcff}
+.payments-panel{padding:16px;min-width:0}
+.payments-panel .panel-heading h3{display:flex;align-items:center;gap:7px}
+.payments-panel .table-scroll{overflow:auto}
+.payments-panel .admin-data-table{width:100%;border-collapse:collapse;min-width:850px}
+.payments-panel .admin-data-table th{text-align:left;background:#f7f9fc;color:#8491a2;font-size:9px;text-transform:uppercase;letter-spacing:.05em;padding:11px 10px}
+.payments-panel .admin-data-table td{padding:12px 10px;border-bottom:1px solid #edf1f5;color:#43546a;font-size:10px;vertical-align:top}
+.payments-panel .admin-data-table td b{display:block;color:#33445a;font-size:10px;max-width:200px;overflow-wrap:anywhere}
+.payments-panel .admin-data-table td small{display:block;color:#8996a6;font-size:9px;margin-top:4px;max-width:230px;overflow-wrap:anywhere}
+.payment-status{display:inline-flex;border-radius:20px;padding:4px 7px;font-size:9px;font-weight:700;white-space:nowrap}
+.payment-status.good{background:#e8f7ef;color:#258354}
+.payment-status.pending{background:#fff5df;color:#a87516}
+.payment-status.danger{background:#ffeded;color:#bb4d4d}
+.payments-panel .empty-cell{text-align:center;padding:24px;color:#9aa5b3}
+.payments-footnote,.partial-note{display:flex;align-items:center;gap:6px;color:#8794a5;font-size:10px;margin:0}
+@media(max-width:760px){.payments-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.payments-controls{align-items:stretch}.payments-controls .module-search{min-width:100%}.payments-panel{padding:10px}}
