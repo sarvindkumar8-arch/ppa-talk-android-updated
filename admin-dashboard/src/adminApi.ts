@@ -324,3 +324,29 @@ export async function loadFriendsAndGroups(): Promise<FriendsGroupsData> {
   const response = await adminCallable<void, FriendsGroupsData>("adminListFriendsAndGroups")();
   return response.data;
 }
+
+
+export type AdminLiveArenaRoom = {
+  roomId: string; hostUid: string; hostName: string; liveId: string; title: string;
+  visibility: string; entryCoins: number; viewerCount: number; acceptedGuests: number;
+  moderatedMembers: number; battleId: string; isBattleRoom: boolean; battleMode: string;
+  liveStartedAt: number | null; createdAt: number | null;
+};
+export type AdminLiveArenaReport = {
+  id: string; roomId: string; reporterUid: string; targetUid: string;
+  reason: string; details: string; messageText: string; status: string;
+  createdAt: number | null; reviewNote: string;
+};
+export type AdminLiveArenaData = { rooms: AdminLiveArenaRoom[]; reports: AdminLiveArenaReport[] };
+export async function loadLiveArenaOperations(): Promise<AdminLiveArenaData> {
+  const response = await adminCallable<void, AdminLiveArenaData>("adminListLiveArenaOperations")();
+  return response.data;
+}
+export async function reviewLiveArenaReport(input: {
+  reportId: string; status: "resolved" | "dismissed"; reviewNote: string;
+}): Promise<{ success: boolean; reportId: string; status: string }> {
+  const response = await adminCallable<typeof input, { success: boolean; reportId: string; status: string }>(
+    "adminReviewLiveArenaReport"
+  )(input);
+  return response.data;
+}
