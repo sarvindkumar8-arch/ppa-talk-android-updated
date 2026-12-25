@@ -50,3 +50,15 @@ Production deployment must wait until the server-side authorization, audit, dual
 - Approval applies the signed delta to `liveArenaWallets/{uid}` and creates a `liveArenaWalletLedger` entry in the same Firestore transaction. Negative balances and unsafe integer values are rejected.
 - Rejected requests never change a wallet. Requests, decisions and audit records are stored server-side; the browser does not write wallet documents or ledger entries.
 - The Coins & Wallet module displays the latest 100 requests and provides the request/review interface.
+
+
+## Creator withdrawal and KYC workflow
+- Creators submit a KYC case through the `submitCreatorKyc` callable with legal name, date of birth and private document storage paths. The Live display name is intentionally not compared with the legal name.
+- KYC documents upload to `creator-kyc/{uid}/...`; direct Storage reads are denied. KYC and Super Admin roles receive a five-minute signed document URL through an authorized callable. Finance cannot access identity documents.
+- KYC approval requires a reviewer to confirm the government identity evidence and the server to calculate age 18 or above from the submitted date of birth. Registration does not perform this age gate.
+- Creator withdrawals require approved KYC, age verification and sufficient Diamonds. The withdrawal request holds the Diamonds immediately and writes a wallet ledger entry in the same transaction.
+- Withdrawal slabs apply one rate to the entire request: 1–10,000 Diamonds = ₹30 per 100; 10,001–1,00,000 = ₹35 per 100; 1,00,001+ = ₹40 per 100. Minimum 1,000 Diamonds; no extra withdrawal fee.
+- Finance and Super Admin can approve or reject requests. Rejection refunds the held Diamonds and records a ledger entry atomically. Approval is not payment: Finance must perform the external bank/UPI transfer and record its transfer reference before marking the request paid.
+- Finance can view payout destination details but cannot access KYC documents. KYC can review identity documents but cannot view payout destination details. Super Admin can access both.
+- KYC and withdrawal collections are denied to direct Firestore clients; all review and payout operations are server-authorized and audited.
+- The user-facing Android KYC upload and withdrawal forms still need to call these new endpoints. No production Firebase deployment has been performed.
