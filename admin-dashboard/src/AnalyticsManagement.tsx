@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, BadgeCheck, BarChart3, CreditCard, Film, Gift, Radio, RefreshCw, ShieldCheck, Users, Wallet, FileText } from "lucide-react";
+import { Activity, AlertTriangle, BadgeCheck, BarChart3, CreditCard, Download, Film, Gift, Radio, RefreshCw, ShieldCheck, Users, Wallet, FileText } from "lucide-react";
 import { loadPlatformAnalytics, type AdminPlatformAnalytics } from "./adminApi";
 
 const number = (v:number|null) => v === null ? "Restricted" : v.toLocaleString("en-IN");
@@ -16,6 +16,33 @@ export default function AnalyticsManagement() {
     finally{setLoading(false);}
   }
   useEffect(()=>{void refresh();},[]);
+
+  const exportSnapshot = () => {
+    if (!data) return;
+    const rows: [string, string][] = [
+      ["Metric", "Value"],
+      ["Role", data.role],
+      ["Generated at", new Date(data.generatedAt).toISOString()],
+      ["Registered users", number(data.totalUsers)],
+      ["Feed posts", number(data.totalPosts)],
+      ["Stories", number(data.totalStories)],
+      ["Live rooms", number(data.liveRooms)],
+      ["Open safety reports", number(data.openReports)],
+      ["Gift transactions", number(data.giftTransactions)],
+      ["Coin orders", number(data.coinOrders)],
+      ["Marketplace orders", number(data.marketplaceOrders)],
+      ["Withdrawal requests", number(data.withdrawalRequests)],
+      ["Pending KYC", number(data.pendingKyc)]
+    ];
+    const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const csv = rows.map((row) => row.map(quote).join(",")).join("\\r\\n");
+    const url = URL.createObjectURL(new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ppa-connect-analytics-snapshot.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
   const groups=[
     {title:"Community & engagement",desc:"Existing platform collection totals and active moderation counts.",items:[
       {label:"Registered users",value:data?.totalUsers,icon:Users},
@@ -35,7 +62,7 @@ export default function AnalyticsManagement() {
     ]}
   ];
   return <div className="analytics-management">
-    <div className="module-toolbar"><div><span className="eyebrow">INSIGHTS · PLATFORM METRICS</span><h2>Analytics</h2><p>Role-scoped totals from existing PPA CONNECT records.</p></div><button className="secondary-button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
+    <div className="module-toolbar"><div><span className="eyebrow">INSIGHTS · PLATFORM METRICS</span><h2>Analytics</h2><p>Role-scoped totals from existing PPA CONNECT records.</p></div><div className="toolbar-actions">{data&&<button className="secondary-button" onClick={exportSnapshot}><Download size={15}/> Export CSV</button>}<button className="secondary-button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/> Refresh</button></div></div>
     {error&&<div className="module-error"><AlertTriangle size={15}/>{error}</div>}
     {data&&<div className="analytics-meta"><span><BadgeCheck size={14}/> {data.role.replace("_"," ")} access</span><span>Updated {time(data.generatedAt)}</span></div>}
     {loading&&!data?<div className="module-loading"><RefreshCw size={17}/> Loading platform metrics…</div>:groups.map(group=><section className="panel-card analytics-group" key={group.title}>
