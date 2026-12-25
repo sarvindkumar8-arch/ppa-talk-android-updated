@@ -3172,6 +3172,83 @@ exports.adminListFriendsAndGroups = onCall({ region: REGION, maxInstances: 5 }, 
 });
 
 
+// Battles & Debates console: bounded metadata only; no chat or wallet data.
+exports.adminListLiveArenaBattles = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can view Battles & Debates.");
+  }
+  await consumeRateLimit("admin-live-arena-battles-list", uid, 30, 60 * 60 * 1000);
+  const snap = await db.collection("liveArenaBattles").orderBy("createdAt", "desc").limit(100).get();
+  const ids = [...new Set(snap.docs.flatMap((doc) => {
+    const d = doc.data();
+    return [d.hostAUid, d.hostBUid].filter((v) => typeof v === "string" && v);
+  }))].slice(0, 200);
+  const profiles = {};
+  await Promise.all(ids.map(async (profileUid) => {
+    try {
+      const profile = await db.collection("liveArenaUsers").doc(profileUid).get();
+      profiles[profileUid] = profile.exists ? {
+        name: String(profile.get("name") || "Live Creator").slice(0, 60),
+        liveId: typeof profile.get("liveId") === "string" ? profile.get("liveId") : ""
+      } : { name: "Live Creator", liveId: "" };
+    } catch (_) {
+      profiles[profileUid] = { name: "Live Creator", liveId: "" };
+    }
+  }));
+  const battles = await Promise.all(snap.docs.map(async (doc) => {
+    const d = doc.data();
+    const roomId = typeof d.roomId === "string" ? d.roomId : "";
+    let roomStatus = "";
+    if (roomId) {
+      try {
+        const room = await db.collection("liveArenaRooms").doc(roomId).get();
+        roomStatus = room.exists ? String(room.get("status") || "") : "missing";
+      } catch (_) { roomStatus = "unavailable"; }
+    }
+    const hostAUid = typeof d.hostAUid === "string" ? d.hostAUid : "";
+    const hostBUid = typeof d.hostBUid === "string" ? d.hostBUid : "";
+    return {
+      id: doc.id,
+      mode: d.mode === "debate" ? "debate" : "battle",
+      topic: String(d.topic || "").slice(0, 160),
+      status: String(d.status || "unknown").slice(0, 30),
+      hostAUid,
+      hostBUid,
+      hostAName: profiles[hostAUid]?.name || "Live Creator",
+      hostBName: profiles[hostBUid]?.name || "Live Creator",
+      hostALiveId: profiles[hostAUid]?.liveId || "",
+      hostBLiveId: profiles[hostBUid]?.liveId || "",
+      scoreA: Number.isSafeInteger(d.scoreA) && d.scoreA >= 0 ? d.scoreA : 0,
+      scoreB: Number.isSafeInteger(d.scoreB) && d.scoreB >= 0 ? d.scoreB : 0,
+      currentTurnUid: typeof d.currentTurnUid === "string" ? d.currentTurnUid : "",
+      turnNumber: Number.isSafeInteger(d.turnNumber) && d.turnNumber >= 0 ? d.turnNumber : 0,
+      createdAt: d.createdAt?.toMillis?.() || null,
+      startedAt: d.startedAt?.toMillis?.() || null,
+      endedAt: d.endedAt?.toMillis?.() || null,
+      expiresAt: d.expiresAt?.toMillis?.() || null,
+      winnerUid: typeof d.winnerUid === "string" ? d.winnerUid : "",
+      roomId,
+      roomStatus
+    };
+  }));
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "live_arena.battles_debates.read",
+    target: "liveArenaBattles",
+    reason: "Administrator viewed Battles & Debates records",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { battles };
+});
+
+
 // Live Arena operations console: room metadata and safety reports only.
 // No private chat history, media URLs, wallet balances, or KYC evidence are returned.
 exports.adminListLiveArenaOperations = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
