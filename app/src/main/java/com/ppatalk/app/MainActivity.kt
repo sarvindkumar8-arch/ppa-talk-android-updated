@@ -4345,7 +4345,13 @@ Button(
                         val ext = when {
                             mimeType == "image/png" -> "png"
                             mimeType == "image/webp" -> "webp"
-                            mimeType.startsWith("video/") -> mimeType.substringAfter("/").substringBefore(";").ifBlank { "mp4" }
+                            mimeType.startsWith("video/") -> when (mimeType.substringAfter("/").substringBefore(";").lowercase()) {
+                                "3gpp" -> "3gp"
+                                "3gpp2" -> "3g2"
+                                "quicktime" -> "mov"
+                                "x-m4v" -> "m4v"
+                                else -> mimeType.substringAfter("/").substringBefore(";").ifBlank { "mp4" }
+                            }
                             else -> "jpg"
                         }
                         val storageRef = FirebaseStorage.getInstance().reference
