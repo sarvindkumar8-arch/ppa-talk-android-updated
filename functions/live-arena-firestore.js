@@ -1340,17 +1340,19 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
       const apiKey = LIVEKIT_API_KEY.value();
       const apiSecret = LIVEKIT_API_SECRET.value();
       const serverUrl = LIVEKIT_URL.value();
-      if (apiKey && apiSecret && serverUrl && serverUrl.startsWith("wss://")) {
-        try {
-          const serviceUrl = "https://" + serverUrl.slice("wss://".length);
-          const roomService = new RoomServiceClient(serviceUrl, apiKey, apiSecret);
-          await roomService.removeParticipant("live_arena_" + roomId, targetUid);
-          liveKitDisconnected = true;
-        } catch (error) {
-          console.warn("LiveKit participant disconnect did not complete", {
-            roomId, targetUid, code: error && error.code ? String(error.code) : "unknown"
-          });
-        }
+      if (!apiKey || !apiSecret || !serverUrl || !serverUrl.startsWith("wss://")) {
+        fail("failed-precondition", "LiveKit server configuration is incomplete; viewer status was not changed.");
+      }
+      try {
+        const serviceUrl = "https://" + serverUrl.slice("wss://".length);
+        const roomService = new RoomServiceClient(serviceUrl, apiKey, apiSecret);
+        await roomService.removeParticipant("live_arena_" + roomId, targetUid);
+        liveKitDisconnected = true;
+      } catch (error) {
+        console.warn("LiveKit participant disconnect did not complete", {
+          roomId, targetUid, code: error && error.code ? String(error.code) : "unknown"
+        });
+        fail("unavailable", "Could not disconnect viewer from LiveKit; moderation status was not changed. Please retry.");
       }
       const accessRef = db.collection("liveArenaRoomAccess").doc(requestId(targetUid, roomId));
       await db.runTransaction(async (tx) => {
@@ -1545,17 +1547,37 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         typeof targetUid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(targetUid)) {
       fail("invalid-argument", "Invalid viewer profile request.");
     }
-    const room = await roomRef(roomId).get();
+    const ref = roomRef(roomId);
+    const room = await ref.get();
     if (!room.exists || room.get("status") !== "live") fail("not-found", "Live room is not active.");
     const isHost = room.get("hostUid") === uid;
-    const moderator = isHost ? null : await roomRef(roomId).collection("moderators").doc(uid).get();
-    if (!isHost && !moderator?.exists) fail("permission-denied", "Only the creator or an assigned moderator can view viewer profiles.");
+    const moderator = isHost ? null : await ref.collection("moderators").doc(uid).get();
+    const permissions = moderator && moderator.exists ? (moderator.get("permissions") || {}) : {};
+    if (!isHost && !moderator?.exists) {
+      fail("permission-denied", "Only the creator or an assigned moderator can view viewer profiles.");
+    }
     if (targetUid === uid || targetUid === room.get("hostUid")) fail("invalid-argument", "Invalid viewer.");
-    const profile = await liveUserRef(targetUid).get();
-    if (!profile.exists || profile.get("status") !== "active") fail("not-found", "Viewer Live profile was not found.");
-    return { uid: targetUid, name: String(profile.get("name") || "Viewer").slice(0, 60),
-      liveId: String(profile.get("liveId") || ""),
-      profilePhotoUrl: typeof profile.get("profilePhotoUrl") === "string" ? profile.get("profilePhotoUrl") : "" };
+    const profile = await requireLiveUser(targetUid);
+    const [accessSnap, moderationSnap] = await Promise.all([
+      db.collection("liveArenaRoomAccess").doc(requestId(targetUid, roomId)).get(),
+      db.collection("liveArenaRoomModeration").doc(roomId).collection("members").doc(targetUid).get()
+    ]);
+    const access = accessSnap.exists ? accessSnap.data() : null;
+    const moderationStatus = moderationSnap.exists ? String(moderationSnap.get("status") || "active") : "active";
+    const profilePhotoUrl = typeof profile.profilePhotoUrl === "string" &&
+      /^https:\/\//i.test(profile.profilePhotoUrl) ? profile.profilePhotoUrl.slice(0, 4096) : "";
+    return {
+      uid: targetUid,
+      name: String(profile.name || "Viewer").slice(0, 60),
+      gender: ["male", "female", "other"].includes(profile.gender) ? profile.gender : "",
+      liveId: String(profile.liveId || ""),
+      profilePhotoUrl,
+      activeInRoom: !!accessSnap.exists && isLiveArenaViewerSessionActive(access),
+      moderationStatus,
+      isHost,
+      canManageViewers: isHost || permissions.manageViewers === true,
+      canModerateChat: isHost || permissions.chatModeration === true
+    };
   });
 
   const inviteLiveArenaGuest = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
