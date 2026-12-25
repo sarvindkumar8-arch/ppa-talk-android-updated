@@ -6,6 +6,7 @@ on:
     paths:
       - "admin-dashboard/**"
       - "functions/**"
+      - "firestore.rules.example"
       - ".github/workflows/admin-dashboard-build.yml"
   pull_request:
     paths:
