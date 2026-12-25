@@ -745,13 +745,44 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     if (!Number.isSafeInteger(entryCoins) || entryCoins < 0 || entryCoins > 100000) fail("invalid-argument", "Entry fee must be 0 to 100000 coins.");
     if (visibility === "public" && entryCoins !== 0) fail("invalid-argument", "Public Live rooms must be free.");
     if (visibility === "private" && entryCoins < 1) fail("invalid-argument", "Private Live rooms require a paid entry fee of at least 1 coin.");
-    const existing = await db.collection("liveArenaRooms").where("hostUid", "==", uid).where("status", "==", "live").limit(1).get();
-    if (!existing.empty) fail("already-exists", "You already have an active Live room.");
+    const existing = await db.collection("liveArenaRooms").where("hostUid", "==", uid).where("status", "in", ["offline", "live"]).limit(1).get();
+    if (!existing.empty) fail("already-exists", "You already have a room. Open or delete your existing room first.");
     const ref = db.collection("liveArenaRooms").doc();
     await ref.create({ hostUid: uid, hostName: profile.name, hostPhotoUrl: profile.profilePhotoUrl,
-      title, visibility, entryCoins, status: "live", viewerCount: 0,
+      title, visibility, entryCoins, status: "offline", viewerCount: 0,
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-    return { roomId: ref.id, status: "live", visibility, entryCoins };
+    return { roomId: ref.id, status: "offline", visibility, entryCoins };
+  });
+
+  const activateLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const ref = roomRef(roomId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || snap.get("hostUid") !== uid) fail("permission-denied", "Only the room creator can start this Live.");
+      if (snap.get("status") === "live") return;
+      if (snap.get("status") !== "offline") fail("failed-precondition", "This room is not available to start.");
+      const active = await db.collection("liveArenaRooms").where("hostUid", "==", uid).where("status", "==", "live").limit(1).get();
+      if (!active.empty) fail("already-exists", "You already have an active Live.");
+      tx.update(ref, { status: "live", viewerCount: 0, liveStartedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    });
+    return { roomId, status: "live" };
+  });
+
+  const deleteLiveArenaRoom = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10 }, async (request) => {
+    const uid = requireUid(request);
+    await requireLiveUser(uid);
+    const roomId = request.data && request.data.roomId;
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(roomId)) fail("invalid-argument", "Invalid Live room.");
+    const ref = roomRef(roomId);
+    const snap = await ref.get();
+    if (!snap.exists || snap.get("hostUid") !== uid) fail("permission-denied", "Only the creator can delete this room.");
+    if (snap.get("status") !== "offline") fail("failed-precondition", "End the Live before deleting this room.");
+    await ref.delete();
+    return { roomId, deleted: true };
   });
 
   const updateLiveArenaRoomSettings = onCall({ region: REGION, enforceAppCheck: true, maxInstances: 10, secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL] }, async (request) => {
@@ -884,11 +915,15 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
     const uid = requireUid(request);
     await consumeRateLimit("live-arena-room-discovery", uid, 600, 60 * 60 * 1000);
     await requireLiveUser(uid);
-    const snap = await db.collection("liveArenaRooms").where("status", "==", "live").limit(100).get();
-    return { rooms: snap.docs.map((doc) => {
+    const [liveSnap, ownSnap] = await Promise.all([
+      db.collection("liveArenaRooms").where("status", "==", "live").limit(100).get(),
+      db.collection("liveArenaRooms").where("hostUid", "==", uid).where("status", "==", "offline").limit(20).get()
+    ]);
+    const roomDocs = [...liveSnap.docs, ...ownSnap.docs.filter((doc) => !liveSnap.docs.some((live) => live.id === doc.id))];
+    return { rooms: roomDocs.map((doc) => {
       const d = doc.data();
       return { roomId: doc.id, hostUid: d.hostUid, hostName: d.hostName, hostPhotoUrl: d.hostPhotoUrl,
-        title: d.title, visibility: d.visibility, entryCoins: d.entryCoins || 0,
+        title: d.title, visibility: d.visibility, entryCoins: d.entryCoins || 0, status: d.status || "live",
         viewerCount: d.viewerCount || 0, locked: d.visibility === "private" && d.hostUid !== uid,
         battleId: typeof d.battleId === "string" ? d.battleId : "",
         isBattleRoom: d.isBattleRoom === true,
@@ -1031,7 +1066,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
         const taskId = archivedTask.taskId || db.collection("liveArenaTaskIds").doc().id;
         tx.set(ref.collection("taskHistory").doc(taskId), archivedTask, { merge: true });
       }
-      tx.update(ref, { status: "ended", viewerCount: 0, endedAt,
+      tx.update(ref, { status: "offline", viewerCount: 0, endedAt, activeTask: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp() });
       return { linkedBattleId: roomSnapshot.get("battleId") || null };
     });
@@ -1719,7 +1754,7 @@ module.exports = function createLiveArenaFunctions({ onCall, HttpsError, db, Fie
 
   return { registerLiveArenaUser, getLiveArenaUserProfile, getLiveArenaWallet, listLiveArenaWalletTransactions, listLiveArenaRoomGiftActivity, getLiveArenaGiftCatalog, getLiveArenaCreatorAnalytics, getLiveArenaLeaderboard, inviteLiveArenaGuest, listLiveArenaGuestInvitations, respondToLiveArenaGuestInvite, removeLiveArenaGuest, listLiveArenaGuests, setLiveArenaModerator,
     createLiveArenaBattle, listLiveArenaBattles, respondToLiveArenaBattle, startLiveArenaBattle, passLiveArenaDebateTurn, endLiveArenaBattle, sendLiveArenaGift,
-    startLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomStatus, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
+    startLiveArenaRoom, activateLiveArenaRoom, deleteLiveArenaRoom, updateLiveArenaRoomSettings, getLiveArenaRoomSettings, getLiveArenaRoomStatus, getLiveArenaRoomAudience, listLiveArenaRooms, joinLiveArenaRoom, leaveLiveArenaRoom, endLiveArenaRoom, sendLiveArenaChatMessage, listLiveArenaChatMessages, reportLiveArenaContent, listLiveArenaReports, reviewLiveArenaReport, moderateLiveArenaViewer, listLiveArenaModeration, listLiveArenaModerationAudit, updateLiveArenaTask, getLiveArenaTask, listLiveArenaTaskHistory, endLiveArenaTask, createLiveArenaPoll, listLiveArenaPolls, voteLiveArenaPoll, closeLiveArenaPoll, requestCreatorRedeem };
 };
 
 module.exports.isLiveArenaViewerSessionActive = isLiveArenaViewerSessionActive;
