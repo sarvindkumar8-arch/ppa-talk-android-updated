@@ -2018,6 +2018,108 @@ exports.adminGetDashboardSummary = onCall({ region: REGION, maxInstances: 10 }, 
 });
 
 
+// Super Admin access management for existing Firebase Auth accounts.
+// Account creation/invitation is intentionally separate until a verified email
+// delivery workflow is configured; this callable never accepts passwords.
+exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const actorUid = request.auth?.uid;
+  const actorClaims = request.auth?.token || {};
+  if (!actorUid) throw new HttpsError("unauthenticated", "Sign in as a Super Admin.");
+  if (actorClaims.admin !== true || actorClaims.adminRole !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only a Super Admin can manage administrator access.");
+  }
+
+  await consumeRateLimit("admin-access-management", actorUid, 30, 60 * 60 * 1000);
+  const data = request.data || {};
+  const targetUid = data.targetUid;
+  const operation = data.operation;
+  const reason = typeof data.reason === "string" ? data.reason.trim() : "";
+  const role = data.role;
+  const validRoles = ["super_admin", "finance", "kyc", "moderation"];
+  if (typeof targetUid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid) ||
+      !["set_role", "suspend", "reactivate"].includes(operation) ||
+      reason.length < 10 || reason.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a valid target, action and reason (10–500 characters).");
+  }
+  if (targetUid === actorUid) {
+    throw new HttpsError("failed-precondition", "You cannot change or suspend your own administrator access.");
+  }
+  if (operation === "set_role" && !validRoles.includes(role)) {
+    throw new HttpsError("invalid-argument", "Choose a valid administrator role.");
+  }
+
+  let target;
+  try {
+    target = await getAuth().getUser(targetUid);
+  } catch (error) {
+    if (error?.code === "auth/user-not-found") {
+      throw new HttpsError("not-found", "The target Firebase account does not exist.");
+    }
+    throw error;
+  }
+  const directoryRef = db.collection("adminDirectory").doc(targetUid);
+  const directorySnap = await directoryRef.get();
+  const directory = directorySnap.exists ? directorySnap.data() : {};
+  let nextClaims = { ...(target.customClaims || {}) };
+  let nextDisabled = target.disabled;
+  let nextRole = directory.role || target.customClaims?.adminRole || null;
+  let nextStatus = "active";
+
+  if (operation === "set_role") {
+    if (target.disabled) {
+      throw new HttpsError("failed-precondition", "Reactivate this account before changing its role.");
+    }
+    nextRole = role;
+    nextClaims = { ...nextClaims, admin: true, adminRole: role };
+  } else if (operation === "suspend") {
+    if (target.customClaims?.admin !== true || !validRoles.includes(target.customClaims?.adminRole)) {
+      throw new HttpsError("failed-precondition", "The target account is not an active administrator.");
+    }
+    if (target.customClaims.adminRole === "super_admin") {
+      throw new HttpsError("failed-precondition", "Super Admin accounts require a separate recovery procedure and cannot be suspended here.");
+    }
+    nextRole = target.customClaims.adminRole;
+    nextClaims = { ...nextClaims, admin: false, adminRole: "suspended" };
+    nextDisabled = true;
+    nextStatus = "suspended";
+  } else {
+    if (directory.status !== "suspended" || !validRoles.includes(directory.role)) {
+      throw new HttpsError("failed-precondition", "No suspended administrator record with a recoverable role was found.");
+    }
+    nextRole = directory.role;
+    nextClaims = { ...nextClaims, admin: true, adminRole: nextRole };
+    nextDisabled = false;
+  }
+
+  await getAuth().setCustomUserClaims(targetUid, nextClaims);
+  await getAuth().updateUser(targetUid, { disabled: nextDisabled });
+  await directoryRef.set({
+    uid: targetUid,
+    email: target.email || null,
+    role: nextRole,
+    status: nextStatus,
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: actorUid,
+    ...(directorySnap.exists ? {} : { createdAt: FieldValue.serverTimestamp() })
+  }, { merge: true });
+
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    actorEmail: typeof actorClaims.email === "string" ? actorClaims.email.slice(0, 254) : null,
+    actorRole: "super_admin",
+    action: "admin.access." + operation,
+    target: targetUid,
+    targetEmail: target.email || null,
+    targetRole: nextRole,
+    reason,
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  return { success: true, targetUid, role: nextRole, status: nextStatus };
+});
+
+
 // Live Arena wallet, gift and battle APIs use the existing Firebase Auth identity
 // and Firestore database. Purchases and creator payouts remain disabled until onboarding.
 Object.assign(exports, require("./live-arena-firestore")({
