@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, RefreshCw, UserRound, ShieldCheck, Ban, CheckCircle2 } from "lucide-react";
+import { Search, RefreshCw, UserRound, ShieldCheck, Ban, CheckCircle2, Download } from "lucide-react";
 import { loadPlatformUsers, setPlatformUserStatus, type PlatformUser } from "./adminApi";
 import { useAdminSession } from "./useAdminSession";
 
@@ -11,6 +11,8 @@ export default function UsersManagement() {
   const session = useAdminSession();
   const [users, setUsers] = useState<PlatformUser[]>([]);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [visibilityFilter, setVisibilityFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [busyUid, setBusyUid] = useState("");
   const [error, setError] = useState("");
@@ -27,9 +29,32 @@ export default function UsersManagement() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return users;
-    return users.filter((u) => [u.displayName, u.username, u.uid, u.email || "", u.phoneNumber || ""].some((v) => v.toLowerCase().includes(needle)));
-  }, [users, query]);
+    return users.filter((u) => {
+      const matchesQuery = !needle || [u.displayName, u.username, u.uid, u.email || "", u.phoneNumber || ""].some((v) => v.toLowerCase().includes(needle));
+      const matchesStatus = statusFilter === "all" || u.status === statusFilter;
+      const matchesVisibility = visibilityFilter === "all" || u.profileVisibility === visibilityFilter;
+      return matchesQuery && matchesStatus && matchesVisibility;
+    });
+  }, [users, query, statusFilter, visibilityFilter]);
+
+  function exportCsv() {
+    const headers = ["Display name", "Username", "UID", "Email", "Phone", "Visibility", "Status", "Joined"];
+    const escapeCsv = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const rows = filtered.map((user) => [
+      user.displayName, user.username, user.uid, user.email, user.phoneNumber,
+      user.profileVisibility, user.status,
+      user.createdAt ? new Date(user.createdAt).toISOString() : ""
+    ]);
+    const csv = "\uFEFF" + [headers, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ppa-connect-users-filtered.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   async function changeStatus(user: PlatformUser, operation: "suspend" | "reactivate") {
     const reason = window.prompt(operation === "suspend" ? "Reason for suspending this account (minimum 10 characters):" : "Reason for reactivating this account (minimum 10 characters):");
@@ -48,9 +73,16 @@ export default function UsersManagement() {
   return <section className="users-management panel-card">
     <div className="users-toolbar">
       <label className="users-search"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, username or user ID" /></label>
+      <select className="users-filter" aria-label="Filter by account status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        <option value="all">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="disabled">Disabled</option><option value="auth_missing">Auth missing</option>
+      </select>
+      <select className="users-filter" aria-label="Filter by profile visibility" value={visibilityFilter} onChange={(e) => setVisibilityFilter(e.target.value)}>
+        <option value="all">All profiles</option><option value="public">Public</option><option value="private">Private</option>
+      </select>
+      <button className="secondary-button users-export" onClick={exportCsv} disabled={filtered.length === 0}><Download size={15} /> Export CSV</button>
       <button className="secondary-button users-refresh" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15} /> Refresh</button>
     </div>
-    <div className="users-summary"><span><b>{filtered.length}</b> users shown</span><span>Latest 100 accounts · protected server data</span></div>
+    <div className="users-summary"><span><b>{filtered.length}</b> of <b>{users.length}</b> loaded users shown</span><span>Latest 100 accounts · protected server data</span></div>
     {error && <div className="users-alert error">{error}</div>}
     {notice && <div className="users-alert success">{notice}</div>}
     {loading ? <div className="users-empty">Loading secure user directory…</div> : filtered.length === 0 ? <div className="users-empty">No matching users found in the latest 100 accounts.</div> :
