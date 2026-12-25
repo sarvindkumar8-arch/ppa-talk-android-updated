@@ -252,3 +252,35 @@ export async function setPlatformUserStatus(input: {
   )(input);
   return response.data;
 }
+
+export type FeedModerationPost = {
+  id: string;
+  uid: string;
+  authorName: string;
+  username: string;
+  text: string;
+  postType: string;
+  mediaType: string;
+  audience: string;
+  moderationHidden: boolean;
+  moderationReason: string;
+  createdAt: number | null;
+  likes: number;
+  comments: number;
+};
+
+export async function loadFeedModerationPosts(): Promise<FeedModerationPost[]> {
+  const response = await adminCallable<void, { posts: FeedModerationPost[] }>("adminListFeedPosts")();
+  return response.data.posts;
+}
+
+export async function moderateFeedPost(input: {
+  postId: string;
+  operation: "hide" | "restore";
+  reason: string;
+}): Promise<{ success: boolean; postId: string; status: string }> {
+  const response = await adminCallable<typeof input, { success: boolean; postId: string; status: string }>(
+    "adminModerateFeedPost"
+  )(input);
+  return response.data;
+}
