@@ -371,3 +371,16 @@ export async function reviewSafetyReport(input: {
   )(input);
   return response.data;
 }
+
+export type AdminBattleRecord = {
+  id: string; mode: "battle" | "debate"; topic: string; status: string;
+  hostAUid: string; hostBUid: string; hostAName: string; hostBName: string;
+  hostALiveId: string; hostBLiveId: string; scoreA: number; scoreB: number;
+  currentTurnUid: string; turnNumber: number; createdAt: number | null;
+  startedAt: number | null; endedAt: number | null; expiresAt: number | null;
+  winnerUid: string; roomId: string; roomStatus: string;
+};
+export async function loadLiveArenaBattles(): Promise<AdminBattleRecord[]> {
+  const response = await adminCallable<void, { battles: AdminBattleRecord[] }>("adminListLiveArenaBattles")();
+  return response.data.battles;
+}
