@@ -400,3 +400,25 @@ export async function loadGiftsAndDiamonds(): Promise<GiftsAndDiamondsData> {
   const response = await adminCallable<void, GiftsAndDiamondsData>("adminListGiftsAndDiamonds")();
   return response.data;
 }
+
+
+export type AdminCoinPayment = {
+  id: string; uid: string; coins: number; amountRupees: number; currency: string;
+  provider: string; providerMode: string; paymentStatus: string;
+  providerOrderId: string; providerPaymentId: string; createdAt: number | null; paidAt: number | null;
+};
+export type AdminMarketplacePayment = {
+  id: string; buyerId: string; sellerId: string; listingId: string; listingTitle: string;
+  totalAmountPaise: number; currency: string; fulfillmentMethod: string; provider: string;
+  providerMode: string; paymentStatus: string; orderStatus: string;
+  providerOrderId: string; providerPaymentId: string; createdAt: number | null; paidAt: number | null;
+};
+export type AdminPaymentsData = {
+  coinOrders: AdminCoinPayment[]; marketplaceOrders: AdminMarketplacePayment[];
+  coinOrderCount: number; marketplaceOrderCount: number;
+  coinOrdersMayBePartial: boolean; marketplaceOrdersMayBePartial: boolean;
+};
+export async function loadAdminPayments(): Promise<AdminPaymentsData> {
+  const response = await adminCallable<void, AdminPaymentsData>("adminListPayments")();
+  return response.data;
+}
