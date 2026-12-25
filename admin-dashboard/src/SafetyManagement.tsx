@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, RefreshCw, ShieldCheck, Flag, UserRound, FileVideo, CheckCircle2, XCircle } from "lucide-react";
+import { Search, RefreshCw, ShieldCheck, Flag, UserRound, FileVideo, CheckCircle2, XCircle, Download } from "lucide-react";
 import { loadSafetyReports, reviewSafetyReport, type AdminSafetyReport } from "./adminApi";
 
 type StatusFilter = "all" | "open" | "resolved" | "dismissed";
 function stamp(value: number | null) {
   return value ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
-function shortUid(value: string) { return value ? value.length > 18 ? value.slice(0, 9) + "…" + value.slice(-5) : value : "—"; }
+function shortUid(value: string) { return value ? value.length > 18 ? value.slice(0, 9) + "…" + value.slice(-5) : value : "—"; }\nfunction csvCell(value: unknown) { return '"' + String(value ?? "").replace(/"/g, '""') + '"'; }
 
 export default function SafetyManagement() {
   const [reports, setReports] = useState<AdminSafetyReport[]>([]);
@@ -48,7 +48,7 @@ export default function SafetyManagement() {
   return <section className="safety-management panel-card">
     <div className="community-toolbar">
       <label className="feed-search"><Search size={16}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search report, user ID, post ID or reason"/></label>
-      <button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button>
+      <div className="feed-toolbar-actions"><button className="secondary-button" onClick={() => { const header = ["Report ID","Type","Reporter UID","Target UID","Post ID","Reason","Details","Status","Created At","Review Note"]; const rows = filtered.map(r => [r.id,r.type,r.reporterUid,r.targetUid,r.postId || "",r.reason,r.details,r.status,stamp(r.createdAt),r.reviewNote]); const csv = "\\uFEFF" + [header,...rows].map(row => row.map(csvCell).join(",")).join("\\r\\n"); const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" })); const link = document.createElement("a"); link.href = url; link.download = "ppa-connect-safety-reports.csv"; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); }} disabled={filtered.length===0}><Download size={14}/> Export CSV</button><button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button></div>
     </div>
     <div className="community-stats">
       <div><ShieldCheck size={17}/><b>{reports.length}</b><span>Total reports loaded</span></div>
