@@ -19,6 +19,7 @@ const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
 const { canChangeAdminRole } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
+const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
 const {
   canManageFinancialAdjustments,
   validateFinancialAdjustment,
@@ -3841,4 +3842,64 @@ exports.adminSetAdCampaignStatus = onCall({ region: REGION, maxInstances: 5 }, a
     reason, outcome: status, createdAt: FieldValue.serverTimestamp()
   });
   return { campaignId: id, status };
+});
+
+
+// Aggregate platform analytics from existing Firestore collections.
+// Role scopes prevent community, financial and KYC metrics from crossing boundaries.
+exports.adminGetPlatformAnalytics = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (!canViewAnalytics(claims)) throw new HttpsError("permission-denied", "Administrator access is required.");
+  await consumeRateLimit("admin-platform-analytics", uid, 30, 60 * 60 * 1000);
+  const scopes = analyticsScopes(claims.adminRole);
+  const result = {
+    role: claims.adminRole,
+    generatedAt: Date.now(),
+    totalUsers: null, totalPosts: null, totalStories: null, liveRooms: null, openReports: null,
+    giftTransactions: null, coinOrders: null, marketplaceOrders: null, withdrawalRequests: null, pendingKyc: null
+  };
+  const count = async (collection, query) => {
+    let ref = db.collection(collection);
+    if (query) ref = ref.where(query.field, query.op, query.value);
+    const snapshot = await ref.count().get();
+    return snapshot.data().count;
+  };
+  const tasks = [];
+  if (scopes.community) {
+    tasks.push(
+      count("users").then(v => result.totalUsers = v),
+      count("posts").then(v => result.totalPosts = v),
+      count("stories").then(v => result.totalStories = v),
+      count("liveArenaRooms", {field:"status",op:"==",value:"live"}).then(v => result.liveRooms = v),
+      Promise.all([
+        count("userReports", {field:"status",op:"==",value:"open"}),
+        count("liveArenaReports", {field:"status",op:"==",value:"open"})
+      ]).then(([a,b]) => result.openReports = a+b)
+    );
+  }
+  if (scopes.finance) {
+    tasks.push(
+      count("liveArenaGiftTransactions").then(v => result.giftTransactions = v),
+      count("liveArenaCoinOrders").then(v => result.coinOrders = v),
+      count("marketplaceOrders").then(v => result.marketplaceOrders = v),
+      count("creatorWithdrawalRequests").then(v => result.withdrawalRequests = v)
+    );
+  }
+  if (scopes.kyc) {
+    tasks.push(count("creatorKycCases", {field:"status",op:"==",value:"pending"}).then(v => result.pendingKyc = v));
+  }
+  await Promise.all(tasks);
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: claims.adminRole,
+    action: "analytics.platform.read",
+    target: "platform",
+    reason: "Viewed role-scoped platform analytics",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return result;
 });
