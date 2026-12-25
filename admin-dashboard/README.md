@@ -17,7 +17,7 @@ Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Ba
 - Sidebar navigation is filtered by role. This is only a UI convenience; it is not a security boundary.
 - The overview calls the server-authorized adminGetDashboardSummary callable. Community counts are role-scoped; KYC and withdrawal counts remain unavailable until those workflows are provisioned.
 - adminUpdateAdminAccess lets a Super Admin assign/change roles and suspend/reactivate existing Firebase Auth accounts. Every successful action writes an audit record. It blocks self-changes and Super Admin suspension. Active Super Admin accounts also cannot be demoted to Finance, KYC or Moderation through this ordinary workflow, preventing accidental loss of the platform recovery role.
-- New administrator account invitations are not implemented because a verified email-delivery workflow is not configured. Production hosting is not configured.
+- Super Admin can create a new administrator account with a random unknown password and a pending role record. The callable returns separate Firebase email-verification and password-setup links; the invitee must verify the email, set a password, sign in and explicitly activate the invitation before custom admin claims are issued. Link delivery is manual until a transactional email provider and production dashboard domain are configured. Production hosting is not configured.
 
 ## Firebase Web setup
 1. In Firebase Console → Project settings → Your apps, create/select the Web App for project `ppa-talk`.
