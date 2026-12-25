@@ -5182,85 +5182,65 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
     var friendPhotoUrl by remember(uid) { mutableStateOf("") }
     var ownPhotoUrl by remember(uid) { mutableStateOf("") }
     val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    // For the signed-in user's own avatar, the private owner document is
-    // authoritative. Public/directory copies can be stale after a photo change.
+
+    // Use the display image, not the protected original. Avatar images are small
+    // public display derivatives; the secure original resolver is reserved for
+    // opening full-resolution media and can legitimately reject a private profile.
     val photoUrl = if (uid == currentUid) {
         ownPhotoUrl.ifBlank { publicPhotoUrl.ifBlank { directoryPhotoUrl } }
     } else {
         publicPhotoUrl.ifBlank { friendPhotoUrl.ifBlank { directoryPhotoUrl } }
     }
+
     DisposableEffect(uid, currentUid) {
         if (uid.isBlank()) return@DisposableEffect onDispose { }
         val db = FirebaseFirestore.getInstance()
         val registrations = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
+
         fun resolveDisplayPhoto(displayUrl: String, target: (String) -> Unit) {
-            if (displayUrl.isBlank()) return
-            // Legacy Firebase download tokens may have been revoked. Extract the
-            // existing display object's Storage path and ask the SDK for a fresh URL.
-            val displayPath = firebaseStorageObjectPath(displayUrl).orEmpty()
-            if (displayPath.startsWith("profile_photos/$uid/") &&
-                !displayPath.substringAfterLast('/').startsWith("original_")) {
-                FirebaseStorage.getInstance().reference.child(displayPath).downloadUrl
+            if (displayUrl.isBlank()) {
+                target("")
+                return
+            }
+            val path = firebaseStorageObjectPath(displayUrl).orEmpty()
+            val isDisplayObject = path.startsWith("profile_photos/$uid/") &&
+                !path.substringAfterLast('/').startsWith("original_")
+            if (isDisplayObject) {
+                FirebaseStorage.getInstance().reference.child(path).downloadUrl
                     .addOnSuccessListener { target(it.toString()) }
                     .addOnFailureListener { error ->
                         android.util.Log.w("PpaProfileAvatar", "Display avatar URL refresh failed for $uid", error)
+                        // Retain the stored URL as a fallback for legacy records.
                         target(displayUrl)
                     }
             } else {
                 target(displayUrl)
             }
         }
+
         fun readPhoto(snapshot: com.google.firebase.firestore.DocumentSnapshot?, target: (String) -> Unit) {
-            val displayUrl = snapshot?.getString("photoUrl").orEmpty()
-            val originalPath = snapshot?.getString("photoOriginalPath").orEmpty()
-                .ifBlank { snapshot?.getString("photoOriginalUrl").orEmpty() }
-            val objectPath = firebaseStorageObjectPath(originalPath).orEmpty()
-            // Prefer the secure original for authorized viewers. Always refresh the
-            // public display object URL as fallback because legacy download tokens
-            // may have been revoked, leaving a stale photoUrl in Firestore.
-            if (objectPath.matches(Regex("^profile_photos/" + Regex.escape(uid) + "/original_[A-Za-z0-9_.-]+$"))) {
-                val authUser = FirebaseAuth.getInstance().currentUser
-                if (authUser != null) {
-                    authUser.getIdToken(true)
-                        .addOnSuccessListener {
-                            FirebaseFunctions.getInstance("asia-south1")
-                                .getHttpsCallable("getSecureProfileMediaUrl")
-                                .call(mapOf("profileUid" to uid, "objectPath" to objectPath))
-                                .addOnSuccessListener { result ->
-                                    val secureUrl = (result.data as? Map<*, *>)?.get("url") as? String
-                                    if (!secureUrl.isNullOrBlank()) target(secureUrl)
-                                    else resolveDisplayPhoto(displayUrl, target)
-                                }
-                                .addOnFailureListener { error ->
-                                    android.util.Log.w("PpaProfileAvatar", "Secure avatar lookup failed for $uid", error)
-                                    resolveDisplayPhoto(displayUrl, target)
-                                }
-                        }
-                        .addOnFailureListener { error ->
-                            android.util.Log.w("PpaProfileAvatar", "Avatar token refresh failed for $uid", error)
-                            resolveDisplayPhoto(displayUrl, target)
-                        }
-                    return
-                }
-            }
-            resolveDisplayPhoto(displayUrl, target)
+            resolveDisplayPhoto(snapshot?.getString("photoUrl").orEmpty(), target)
         }
-        registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ ->
-            readPhoto(snap) { publicPhotoUrl = it }
+
+        registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, error ->
+            if (error != null) android.util.Log.d("PpaProfileAvatar", "Public profile not readable for $uid: ${error.code}")
+            if (snap != null && snap.exists()) readPhoto(snap) { publicPhotoUrl = it }
         }
-        registrations += db.collection("profileDirectory").document(uid).addSnapshotListener { snap, _ ->
-            readPhoto(snap) { directoryPhotoUrl = it }
+        registrations += db.collection("profileDirectory").document(uid).addSnapshotListener { snap, error ->
+            if (error != null) android.util.Log.d("PpaProfileAvatar", "Directory profile not readable for $uid: ${error.code}")
+            if (snap != null && snap.exists()) readPhoto(snap) { directoryPhotoUrl = it }
         }
-        if (currentUid.isNotBlank()) {
+        if (currentUid.isNotBlank() && uid != currentUid) {
             registrations += db.collection("friends").document(currentUid)
-                .collection("list").document(uid).addSnapshotListener { snap, _ ->
-                    readPhoto(snap) { friendPhotoUrl = it }
+                .collection("list").document(uid).addSnapshotListener { snap, error ->
+                    if (error != null) android.util.Log.d("PpaProfileAvatar", "Friend avatar not readable for $uid: ${error.code}")
+                    if (snap != null && snap.exists()) readPhoto(snap) { friendPhotoUrl = it }
                 }
         }
-        // Read private profile data only for the signed-in account itself.
         if (uid == currentUid) {
-            registrations += db.collection("users").document(uid).addSnapshotListener { snap, _ ->
-                readPhoto(snap) { ownPhotoUrl = it }
+            registrations += db.collection("users").document(uid).addSnapshotListener { snap, error ->
+                if (error != null) android.util.Log.w("PpaProfileAvatar", "Own avatar not readable", error)
+                if (snap != null && snap.exists()) readPhoto(snap) { ownPhotoUrl = it }
             }
             FirebaseAuth.getInstance().currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }?.let {
                 ownPhotoUrl = it
@@ -5268,11 +5248,27 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
         }
         onDispose { registrations.forEach { it.remove() } }
     }
+
     val resolvedPhotoUrl = rememberProfileDisplayUrl(photoUrl)
-    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-        if (resolvedPhotoUrl.isNotBlank()) AsyncImage(model = resolvedPhotoUrl, contentDescription = "User profile photo",
-            modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-        else Icon(Icons.Default.AccountCircle, contentDescription = "User profile", tint = RoyalBlue, modifier = Modifier.fillMaxSize())
+    Box(
+        Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        // Keep a fallback icon underneath the image so failed/expired URLs never
+        // leave a blank avatar circle.
+        Icon(Icons.Default.AccountCircle, contentDescription = "User profile",
+            tint = RoyalBlue, modifier = Modifier.fillMaxSize())
+        if (resolvedPhotoUrl.isNotBlank()) {
+            AsyncImage(
+                model = resolvedPhotoUrl,
+                contentDescription = "User profile photo",
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = ContentScale.Crop,
+                onError = { state ->
+                    android.util.Log.w("PpaProfileAvatar", "Avatar image load failed for $uid", state.result.throwable)
+                }
+            )
+        }
     }
 }
 
