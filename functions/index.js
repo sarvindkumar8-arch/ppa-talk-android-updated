@@ -2238,6 +2238,108 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
 });
 
 
+// User directory and account enforcement for Super Admin and Moderation.
+// The browser never reads private user documents or changes Firebase Auth directly.
+exports.adminListPlatformUsers = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can view platform users.");
+  }
+  await consumeRateLimit("admin-platform-users-list", uid, 30, 60 * 60 * 1000);
+  const snap = await db.collection("users").orderBy("createdAt", "desc").limit(100).get();
+  const users = await Promise.all(snap.docs.map(async (doc) => {
+    const userUid = doc.id;
+    const profileSnap = await db.collection("publicProfiles").doc(userUid).get();
+    const profile = profileSnap.exists ? profileSnap.data() : {};
+    let authUser = null;
+    try { authUser = await getAuth().getUser(userUid); } catch (error) {
+      if (error?.code !== "auth/user-not-found") throw error;
+    }
+    const account = doc.data();
+    return {
+      uid: userUid,
+      displayName: typeof profile.displayName === "string" ? profile.displayName : (authUser?.displayName || "PPA CONNECT user"),
+      username: typeof profile.username === "string" ? profile.username : "",
+      photoUrl: typeof profile.photoUrl === "string" ? profile.photoUrl : null,
+      profileVisibility: profile.profileVisibility === "private" ? "private" : "public",
+      status: account.accountStatus === "suspended" ? "suspended" : (!authUser ? "auth_missing" : (authUser.disabled ? "disabled" : "active")),
+      createdAt: account.createdAt?.toMillis?.() || null,
+      ...(role === "super_admin" ? {
+        email: authUser?.email || null,
+        phoneNumber: authUser?.phoneNumber || null
+      } : {})
+    };
+  }));
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role, action: "users.directory.read", target: "users",
+    reason: "Administrator viewed platform user directory", outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { users };
+});
+
+exports.adminSetPlatformUserStatus = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const actorUid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!actorUid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can manage platform user access.");
+  }
+  await consumeRateLimit("admin-platform-user-status", actorUid, 20, 60 * 60 * 1000);
+  const data = request.data || {};
+  const targetUid = data.targetUid;
+  const operation = data.operation;
+  const reason = typeof data.reason === "string" ? data.reason.trim() : "";
+  if (typeof targetUid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid) ||
+      !["suspend", "reactivate"].includes(operation) || reason.length < 10 || reason.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a valid user, action and reason (10–500 characters).");
+  }
+  if (targetUid === actorUid) throw new HttpsError("failed-precondition", "You cannot suspend your own account.");
+  const userRef = db.collection("users").doc(targetUid);
+  const userSnap = await userRef.get();
+  if (!userSnap.exists) throw new HttpsError("not-found", "Platform user was not found.");
+  let target;
+  try { target = await getAuth().getUser(targetUid); } catch (error) {
+    if (error?.code === "auth/user-not-found") throw new HttpsError("not-found", "The user's authentication account was not found.");
+    throw error;
+  }
+  if (target.customClaims?.admin === true) {
+    throw new HttpsError("failed-precondition", "Administrator accounts must be managed in Admin Management.");
+  }
+  const currentStatus = userSnap.get("accountStatus") || "active";
+  if (operation === "suspend") {
+    if (target.disabled || currentStatus === "suspended") throw new HttpsError("failed-precondition", "This account is already suspended or disabled.");
+    await getAuth().updateUser(targetUid, { disabled: true });
+    await getAuth().revokeRefreshTokens(targetUid);
+    await userRef.set({
+      accountStatus: "suspended",
+      accountStatusUpdatedAt: FieldValue.serverTimestamp(),
+      accountStatusUpdatedBy: actorUid
+    }, { merge: true });
+  } else {
+    if (currentStatus !== "suspended") throw new HttpsError("failed-precondition", "Only accounts suspended from this dashboard can be reactivated.");
+    await getAuth().updateUser(targetUid, { disabled: false });
+    await userRef.set({
+      accountStatus: "active",
+      accountStatusUpdatedAt: FieldValue.serverTimestamp(),
+      accountStatusUpdatedBy: actorUid
+    }, { merge: true });
+  }
+  await db.collection("adminAuditLogs").add({
+    actorUid, actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role, action: "users.account." + operation, target: targetUid,
+    targetEmail: target.email || null, reason, outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, targetUid, status: operation === "suspend" ? "suspended" : "active" };
+});
+
+
 // Read-only audit history is restricted to Super Admin. The browser never
 // reads the audit collection directly.
 exports.adminListAuditLogs = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
