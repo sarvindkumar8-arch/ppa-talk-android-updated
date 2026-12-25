@@ -15,6 +15,12 @@ const {
 } = require("./password-hash");
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
+const {
+  canManageFinancialAdjustments,
+  validateFinancialAdjustment,
+  calculateAdjustedBalance,
+  canReviewFinancialAdjustment
+} = require("./admin-financial-adjustments");
 
 initializeApp();
 const db = getFirestore();
@@ -2187,6 +2193,214 @@ exports.adminListAdministrators = onCall({ region: REGION, maxInstances: 5 }, as
       };
     })
   };
+});
+
+
+// Financial balance corrections are request/review workflows. The request creator
+// can never approve or reject their own request; wallet and ledger changes happen
+// together in one Firestore transaction only after an independent approval.
+function requireFinancialAdmin(request) {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (!canManageFinancialAdjustments(claims)) {
+    throw new HttpsError("permission-denied", "Only Finance or Super Admin can manage wallet adjustment requests.");
+  }
+  return { uid, claims, role: claims.adminRole };
+}
+
+exports.adminCreateFinancialAdjustmentRequest = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const actor = requireFinancialAdmin(request);
+  await consumeRateLimit("admin-financial-adjustment-create", actor.uid, 20, 60 * 60 * 1000);
+  const data = request.data || {};
+  let input;
+  try {
+    input = validateFinancialAdjustment({
+      targetUid: data.targetUid,
+      currency: data.currency,
+      delta: data.delta,
+      reason: data.reason
+    });
+  } catch (error) {
+    throw new HttpsError("invalid-argument", error.message);
+  }
+
+  let target;
+  try {
+    target = await getAuth().getUser(input.targetUid);
+  } catch (error) {
+    if (error?.code === "auth/user-not-found") {
+      throw new HttpsError("not-found", "The target Firebase user does not exist.");
+    }
+    throw error;
+  }
+
+  const requestRef = db.collection("adminFinancialAdjustmentRequests").doc();
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const actorEmail = typeof actor.claims.email === "string" ? actor.claims.email.slice(0, 254) : null;
+  const targetEmail = target.email || null;
+  await db.runTransaction(async (tx) => {
+    tx.create(requestRef, {
+      targetUid: input.targetUid,
+      targetEmail,
+      currency: input.currency,
+      delta: input.delta,
+      reason: input.reason,
+      status: "pending",
+      requestedByUid: actor.uid,
+      requestedByEmail: actorEmail,
+      requestedByRole: actor.role,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      actorUid: actor.uid,
+      actorEmail,
+      actorRole: actor.role,
+      action: "finance.adjustment.requested",
+      target: input.targetUid,
+      targetEmail,
+      reason: input.reason,
+      outcome: "pending",
+      adjustmentRequestId: requestRef.id,
+      currency: input.currency,
+      delta: input.delta,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, requestId: requestRef.id, status: "pending" };
+});
+
+exports.adminListFinancialAdjustmentRequests = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const actor = requireFinancialAdmin(request);
+  await consumeRateLimit("admin-financial-adjustment-list", actor.uid, 60, 60 * 60 * 1000);
+  const snap = await db.collection("adminFinancialAdjustmentRequests")
+    .orderBy("createdAt", "desc")
+    .limit(100)
+    .get();
+  return {
+    requests: snap.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        targetUid: data.targetUid || "",
+        targetEmail: data.targetEmail || null,
+        currency: data.currency || "",
+        delta: Number.isSafeInteger(data.delta) ? data.delta : 0,
+        reason: data.reason || "",
+        status: data.status || "unknown",
+        requestedByUid: data.requestedByUid || "",
+        requestedByEmail: data.requestedByEmail || null,
+        requestedByRole: data.requestedByRole || "",
+        reviewerUid: data.reviewerUid || null,
+        reviewerEmail: data.reviewerEmail || null,
+        reviewReason: data.reviewReason || null,
+        balanceBefore: Number.isSafeInteger(data.balanceBefore) ? data.balanceBefore : null,
+        balanceAfter: Number.isSafeInteger(data.balanceAfter) ? data.balanceAfter : null,
+        createdAt: data.createdAt?.toMillis?.() || null,
+        reviewedAt: data.reviewedAt?.toMillis?.() || null
+      };
+    })
+  };
+});
+
+exports.adminReviewFinancialAdjustmentRequest = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const actor = requireFinancialAdmin(request);
+  await consumeRateLimit("admin-financial-adjustment-review", actor.uid, 30, 60 * 60 * 1000);
+  const data = request.data || {};
+  const requestId = data.requestId;
+  const decision = data.decision;
+  const reviewReason = typeof data.reviewReason === "string" ? data.reviewReason.trim() : "";
+  if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(requestId) ||
+      !["approve", "reject"].includes(decision) ||
+      reviewReason.length < 10 || reviewReason.length > 500) {
+    throw new HttpsError("invalid-argument", "Provide a valid request, decision and review reason (10–500 characters).");
+  }
+
+  const requestRef = db.collection("adminFinancialAdjustmentRequests").doc(requestId);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const ledgerRef = db.collection("liveArenaWalletLedger").doc();
+  const actorEmail = typeof actor.claims.email === "string" ? actor.claims.email.slice(0, 254) : null;
+  let result = { success: true, requestId, status: decision === "approve" ? "approved" : "rejected", balanceAfter: null };
+
+  await db.runTransaction(async (tx) => {
+    const requestSnap = await tx.get(requestRef);
+    if (!requestSnap.exists) throw new HttpsError("not-found", "Financial adjustment request was not found.");
+    const adjustment = requestSnap.data();
+    if (adjustment.status !== "pending") {
+      throw new HttpsError("failed-precondition", "This adjustment request has already been reviewed.");
+    }
+    if (!canReviewFinancialAdjustment(adjustment.requestedByUid, actor.uid)) {
+      throw new HttpsError("permission-denied", "The requester cannot approve or reject their own adjustment.");
+    }
+
+    const reviewedAt = FieldValue.serverTimestamp();
+    const commonReview = {
+      status: decision === "approve" ? "approved" : "rejected",
+      reviewerUid: actor.uid,
+      reviewerEmail: actorEmail,
+      reviewerRole: actor.role,
+      reviewReason,
+      reviewedAt
+    };
+
+    if (decision === "reject") {
+      tx.update(requestRef, commonReview);
+    } else {
+      const currency = adjustment.currency;
+      const balanceField = currency === "coin" ? "coinBalance" : currency === "diamond" ? "diamondBalance" : null;
+      if (!balanceField || !Number.isSafeInteger(adjustment.delta) || adjustment.delta === 0 ||
+          typeof adjustment.targetUid !== "string") {
+        throw new HttpsError("failed-precondition", "The stored adjustment request is invalid.");
+      }
+      const walletRef = db.collection("liveArenaWallets").doc(adjustment.targetUid);
+      const walletSnap = await tx.get(walletRef);
+      const wallet = walletSnap.exists ? walletSnap.data() : {};
+      let balanceAfter;
+      try {
+        balanceAfter = calculateAdjustedBalance(wallet[balanceField], adjustment.delta);
+      } catch (error) {
+        throw new HttpsError("failed-precondition", error.message);
+      }
+      const balanceBefore = wallet[balanceField] === undefined ? 0 : wallet[balanceField];
+      tx.set(walletRef, {
+        uid: adjustment.targetUid,
+        [balanceField]: balanceAfter,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      tx.create(ledgerRef, {
+        uid: adjustment.targetUid,
+        currency,
+        delta: adjustment.delta,
+        balanceAfter,
+        type: "admin_adjustment",
+        referenceId: requestId,
+        adjustmentRequestId: requestId,
+        reason: adjustment.reason,
+        requestedByUid: adjustment.requestedByUid,
+        reviewedByUid: actor.uid,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      tx.update(requestRef, { ...commonReview, balanceBefore, balanceAfter });
+      result.balanceAfter = balanceAfter;
+    }
+
+    tx.create(auditRef, {
+      actorUid: actor.uid,
+      actorEmail,
+      actorRole: actor.role,
+      action: "finance.adjustment." + (decision === "approve" ? "approved" : "rejected"),
+      target: adjustment.targetUid || "",
+      targetEmail: adjustment.targetEmail || null,
+      reason: reviewReason,
+      outcome: decision === "approve" ? "success" : "rejected",
+      adjustmentRequestId: requestId,
+      currency: adjustment.currency || null,
+      delta: Number.isSafeInteger(adjustment.delta) ? adjustment.delta : null,
+      requestedByUid: adjustment.requestedByUid || null,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return result;
 });
 
 
