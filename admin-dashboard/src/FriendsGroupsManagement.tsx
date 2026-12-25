@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, RefreshCw, Users, UserRound, UsersRound, Mail } from "lucide-react";
+import { Search, RefreshCw, Users, UserRound, UsersRound, Mail, Download } from "lucide-react";
 import { loadFriendsAndGroups, type FriendsGroupsData } from "./adminApi";
 
 type View = "friends" | "requests" | "groups" | "invitations";
@@ -7,11 +7,18 @@ function stamp(value: number | null) {
   return value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 }
 function shortUid(value: string) { return value ? value.length > 18 ? value.slice(0, 9) + "…" + value.slice(-5) : value : "—"; }
+function csvCell(value: unknown) { const text = value == null ? "" : String(value); return '"' + text.replace(/"/g, '""') + '"'; }
+function downloadCsv(filename: string, rows: unknown[][]) {
+  const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url);
+}
 
 export default function FriendsGroupsManagement() {
   const [data, setData] = useState<FriendsGroupsData>({ requests: [], groups: [], invitations: [], friendEdges: [] });
   const [view, setView] = useState<View>("friends");
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   async function refresh() {
@@ -26,8 +33,8 @@ export default function FriendsGroupsManagement() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (view === "friends") return data.friendEdges.filter((r) => !q || [r.ownerName, r.friendName, r.ownerUsername, r.friendUsername, r.ownerUid, r.friendUid].some((v) => v.toLowerCase().includes(q)));
-    if (view === "requests") return data.requests.filter((r) => !q || [r.id, r.fromUid, r.toUid, r.status].some((v) => v.toLowerCase().includes(q)));
-    if (view === "groups") return data.groups.filter((r) => !q || [r.name, r.description, r.id, r.ownerUid].some((v) => v.toLowerCase().includes(q)));
+    if (view === "requests") return data.requests.filter((r) => (statusFilter === "all" || r.status.toLowerCase() === statusFilter) && (!q || [r.id, r.fromUid, r.toUid, r.status].some((v) => v.toLowerCase().includes(q))));
+    if (view === "groups") return data.groups.filter((r) => (statusFilter === "all" || r.visibility.toLowerCase() === statusFilter) && (!q || [r.name, r.description, r.id, r.ownerUid].some((v) => v.toLowerCase().includes(q))));
     return data.invitations.filter((r) => !q || [r.groupName, r.groupId, r.inviterUid, r.invitedUid, r.status].some((v) => v.toLowerCase().includes(q)));
   }, [data, view, query]);
   const tabs: { id: View; label: string; count: number }[] = [
@@ -36,10 +43,10 @@ export default function FriendsGroupsManagement() {
     { id: "groups", label: "Groups", count: data.groups.length },
     { id: "invitations", label: "Group invitations", count: data.invitations.length }
   ];
-  return <section className="community-management panel-card">
+  const exportRows = () => {\n    const headers = view === "friends" ? ["Owner Name","Owner Username","Owner UID","Friend Name","Friend Username","Friend UID"] : view === "requests" ? ["Request ID","From UID","To UID","Status"] : view === "groups" ? ["Group ID","Name","Description","Owner UID","Members","Admins","Visibility","Created At"] : ["Invitation ID","Group ID","Group Name","Inviter UID","Invited UID","Status","Created At"];\n    const rows = (filtered as Array<Record<string, unknown>>).map((r) => view === "friends" ? [r.ownerName,r.ownerUsername,r.ownerUid,r.friendName,r.friendUsername,r.friendUid] : view === "requests" ? [r.id,r.fromUid,r.toUid,r.status] : view === "groups" ? [r.id,r.name,r.description,r.ownerUid,r.memberCount,r.adminCount,r.visibility,r.createdAt ? new Date(Number(r.createdAt)).toISOString() : ""] : [r.id,r.groupId,r.groupName,r.inviterUid,r.invitedUid,r.status,r.createdAt ? new Date(Number(r.createdAt)).toISOString() : ""]);\n    downloadCsv("ppa-connect-"+view+"-"+new Date().toISOString().slice(0,10)+".csv", [headers,...rows]);\n  };\n  const filterOptions = view === "groups" ? ["public","private"] : ["pending","accepted","rejected","declined"];\n  return <section className="community-management panel-card">
     <div className="community-toolbar">
       <label className="feed-search"><Search size={16}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search names, IDs, groups or status"/></label>
-      <button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button>
+      {view !== "friends" && <select className="community-filter" aria-label="Filter status or visibility" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All {view === "groups" ? "visibility" : "statuses"}</option>{filterOptions.map((value) => <option key={value} value={value}>{value[0].toUpperCase()+value.slice(1)}</option>)}</select>}\n      <button className="secondary-button" onClick={exportRows} disabled={loading || filtered.length === 0}><Download size={14}/> Export CSV</button>\n      <button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button>
     </div>
     <div className="community-stats">
       <div><Users size={17}/><b>{data.friendEdges.length}</b><span>Friend edges loaded</span></div>
@@ -64,6 +71,6 @@ export default function FriendsGroupsManagement() {
           {(filtered as FriendsGroupsData["invitations"]).map((r) => <tr key={r.id}><td><b>{r.groupName || "Group"}</b><small>{shortUid(r.groupId)}</small></td><td><code>{shortUid(r.invitedUid)}</code></td><td><code>{shortUid(r.inviterUid)}</code></td><td><span className={"community-status "+r.status}>{r.status}</span></td><td>{stamp(r.createdAt)}</td></tr>)}
         </tbody></table>}
       </div>}
-    <p className="users-footnote">Read-only administration view. Friend connections, requests, group membership and invitations are not modified here. Private group messages and private account data are never loaded. Lists are capped by the server (friend edges up to 250, requests up to 200, groups up to 100, invitations up to 150).</p>
+    <p className="users-footnote">Showing {filtered.length} filtered of {view === "friends" ? data.friendEdges.length : view === "requests" ? data.requests.length : view === "groups" ? data.groups.length : data.invitations.length} loaded records. Export includes only the currently filtered rows. Read-only administration view. Friend connections, requests, group membership and invitations are not modified here. Private group messages and private account data are never loaded. Lists are capped by the server (friend edges up to 250, requests up to 200, groups up to 100, invitations up to 150).</p>
   </section>;
 }
