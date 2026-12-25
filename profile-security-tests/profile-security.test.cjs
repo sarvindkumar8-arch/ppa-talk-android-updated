@@ -178,6 +178,22 @@ async function run() {
   await seedData();
 
   const tests = [
+    ["Owner can update private profile fields while legacy user fields remain untouched", async () => {
+      const uid = "legacy-profile-user";
+      const db = testEnv.authenticatedContext(uid).firestore();
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), "users/" + uid), {
+          uid, email: "legacy@example.test", displayName: "Legacy display name",
+          legacyMigrationMarker: true
+        });
+      });
+      await assertSucceeds(setDoc(doc(db, "users/" + uid), {
+        uid, email: "legacy@example.test", hometown: "Delhi", currentCity: "Delhi",
+        work: "", education: "", relationshipStatus: "", interests: "",
+        updatedAt: serverTimestamp()
+      }, { merge: true }));
+      await assertFails(updateDoc(doc(db, "users/" + uid), { legacyMigrationMarker: false }));
+    }],
     ["Owner can save a Reel draft with edit and music settings", async () => {
       const uid = "private-user";
       const db = testEnv.authenticatedContext(uid).firestore();
