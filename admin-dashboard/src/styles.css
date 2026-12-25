@@ -99,3 +99,12 @@
 .payout-destination{display:grid;gap:5px;padding:12px 0;color:#6e7d91;font-size:9px;overflow-wrap:anywhere}
 .payout-destination>b{font-size:10px;color:#3e526b}
 @media(max-width:760px){.operations-panel{padding:14px}.kyc-case-card,.withdrawal-card{padding:12px}.finance-review-actions{flex-wrap:wrap}.finance-review-actions button{flex:1;justify-content:center}}
+
+.admin-invitation-section{border-top:1px solid #edf0f4;margin-top:22px;padding-top:20px}
+.admin-invitation-result{display:grid;gap:10px;margin-top:14px;padding:14px;border:1px solid #dcebe2;background:#f5faf6;border-radius:9px}
+.admin-invitation-result>b{font-size:11px;color:#315c43}
+.admin-invitation-result>p{font-size:10px;line-height:1.55;color:#63766a;margin:0}
+.admin-invitation-result>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.admin-invitation-result>div span{font-size:10px;color:#53647a;font-weight:700}
+.admin-invitation-result button{border:1px solid #d4e2d8;border-radius:7px;background:#fff;color:#35664a;padding:7px 10px;font-size:9px;font-weight:700}
+.admin-invitation-result small{font-size:9px;color:#6b7f71;overflow-wrap:anywhere}
