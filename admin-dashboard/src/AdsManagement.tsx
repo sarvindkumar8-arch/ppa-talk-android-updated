@@ -58,7 +58,7 @@ export default function AdsManagement() {
     const cell=(value:unknown)=>"\"" + String(value ?? "").replace(/"/g,'""') + "\"";
     const rows=[["Campaign ID","Campaign Name","Advertiser","Placement","Status","Budget INR","Start Date","End Date","Destination URL","Created At"],
       ...filteredItems.map(item=>[item.id,item.name,item.advertiser,item.placement,item.status,item.budgetRupees,item.startDate,item.endDate,item.destinationUrl,dateTime(item.createdAt)])];
-    const csv="\\uFEFF"+rows.map(row=>row.map(cell).join(",")).join("\\r\\n");
+    const csv="\uFEFF"+rows.map(row=>row.map(cell).join(",")).join("\r\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
     const anchor=document.createElement("a");anchor.href=url;anchor.download="ppa-connect-ad-campaigns.csv";anchor.click();URL.revokeObjectURL(url);
   };
