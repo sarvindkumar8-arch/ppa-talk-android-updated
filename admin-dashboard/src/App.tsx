@@ -6,6 +6,7 @@ import FinancialAdjustments from "./FinancialAdjustments";
 import KycReview from "./KycReview";
 import UsersManagement from "./UsersManagement";
 import FeedPostsManagement from "./FeedPostsManagement";
+import StoriesManagement from "./StoriesManagement";
 import Withdrawals from "./Withdrawals";
 import { useAdminSession, type AdminRole } from "./useAdminSession";
 import { loadAdminSummary, type AdminSummary } from "./adminApi";
@@ -187,7 +188,7 @@ export default function App() {
                 </div>
               </article>
             </section>
-          </> : active === "Admin Management" ? <><AdminManagement /><AdminAuditLogs /></> : active === "Coins & Wallet" ? <FinancialAdjustments /> : active === "Withdrawals" ? <Withdrawals /> : active === "KYC Review" ? <KycReview /> : active === "Users" ? <UsersManagement /> : active === "Feed & Posts" ? <FeedPostsManagement /> : <section className="module-placeholder panel-card">
+          </> : active === "Admin Management" ? <><AdminManagement /><AdminAuditLogs /></> : active === "Coins & Wallet" ? <FinancialAdjustments /> : active === "Withdrawals" ? <Withdrawals /> : active === "KYC Review" ? <KycReview /> : active === "Users" ? <UsersManagement /> : active === "Feed & Posts" ? <FeedPostsManagement /> : active === "Stories & Reels" ? <StoriesManagement /> : <section className="module-placeholder panel-card">
             <div className="placeholder-icon"><current.icon size={25} /></div>
             <span className="eyebrow">{current.group.toUpperCase()}</span>
             <h2>{active}</h2>
