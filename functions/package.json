@@ -8,7 +8,7 @@
   "scripts": {
     "serve": "firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions",
-    "test": "node --check index.js && node --check live-arena-firestore.js && node --check admin-payout-workflows.js && node --check admin-access-policy.js && node --test password-hash.test.js marketplace-payments.test.js live-arena-firestore.test.js admin-financial-adjustments.test.js admin-payout-workflows.test.js admin-access-policy.test.js",
+    "test": "node --check index.js && node --check live-arena-firestore.js && node --check admin-payout-workflows.js && node --check admin-access-policy.js && node --test password-hash.test.js marketplace-payments.test.js live-arena-firestore.test.js admin-financial-adjustments.test.js admin-payout-workflows.test.js admin-access-policy.test.js admin-notifications.test.js",
     "test:emulator": "node --test password-hash.emulator.test.js",
     "test:marketplace": "node --test marketplace-payments.test.js"
   },
