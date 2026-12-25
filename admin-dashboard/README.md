@@ -3,12 +3,12 @@
 Separate responsive web control center for the complete PPA CONNECT platform. It is developed on the `admin-dashboard` branch so Android Phase 1 work remains isolated.
 
 ## Modules
-Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Battles & Debates, Coins & Wallet, Gifts & Diamonds, Withdrawals & KYC, Payments, Ads & Campaigns, Notifications, Reports & Safety, Analytics, System Health, Admin Management and Settings.
+Overview, Users, Feed & Posts, Friends & Groups, Stories & Reels, Live Arena, Battles & Debates, Coins & Wallet, Gifts & Diamonds, Withdrawals, KYC Review, Payments, Ads & Campaigns, Notifications, Reports & Safety, Analytics, System Health, Admin Management and Settings.
 
 ## Admin roles
 - **Super Admin:** all modules; create/manage admins, assign permissions, suspend/reactivate admins and review audit history.
-- **Finance:** coins, payments, refunds, commissions, earnings and withdrawals.
-- **KYC:** identity, bank and UPI document review.
+- **Finance:** coins, payments, refunds, commissions, earnings and withdrawal payouts; no KYC document access.
+- **KYC:** legal identity, age, bank and UPI document review; no coin or payout adjustment access.
 - **Moderation:** reports, complaints, content actions, suspensions and bans.
 
 ## Current integration status
