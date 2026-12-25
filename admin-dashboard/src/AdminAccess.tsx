@@ -6,6 +6,7 @@ type Props = {
   mode: "login" | "denied" | "unconfigured";
   onLogin?: (email: string, password: string) => Promise<void>;
   onLogout?: () => Promise<void>;
+  onActivate?: () => Promise<void>;
   role?: AdminRole | null;
 };
 
@@ -14,6 +15,7 @@ export default function AdminAccess({ mode, onLogin, onLogout, role }: Props) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [activationBusy, setActivationBusy] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -47,7 +49,9 @@ export default function AdminAccess({ mode, onLogin, onLogout, role }: Props) {
         <small className="access-foot"><LockKeyhole size={13} /> Admin access is controlled by server-issued Firebase claims.</small>
       </> : mode === "denied" ? <>
         <h1>Access not authorized</h1>
-        <p>This account does not have an approved PPA CONNECT admin role. Ask a Super Admin to provision access.</p>
+        <p>If a Super Admin invited this email, verify your email address, set your password using the two invitation links, sign in again, then activate access here.</p>
+        {onActivate && <button onClick={async () => { setActivationBusy(true); setError(""); try { await onActivate(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Invitation activation failed."); } finally { setActivationBusy(false); } }}>{activationBusy ? "Activating access…" : "Activate invited admin access"}</button>}
+        {error && <div className="access-error" role="alert">{error}</div>}
         <button className="access-secondary" onClick={() => void onLogout?.()}>Sign out</button>
       </> : <>
         <h1>Firebase setup required</h1>
