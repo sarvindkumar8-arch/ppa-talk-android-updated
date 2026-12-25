@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import AdminAccess from "./AdminAccess";
 import { useAdminSession, type AdminRole } from "./useAdminSession";
+import { loadAdminSummary, type AdminSummary } from "./adminApi";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BadgeCheck, Bell, Blocks, ChartNoAxesCombined,
   ChevronDown, CircleDollarSign, CreditCard, Film, Flag, Gift, Handshake,
@@ -31,12 +32,17 @@ const modules: Module[] = [
   { name: "Settings", group: "System", icon: Settings, description: "Platform configuration and administrative policies." }
 ];
 
-const stats = [
-  { label: "Total users", value: "—", note: "Awaiting secure API", icon: Users, tone: "blue" },
-  { label: "Live rooms", value: "—", note: "Awaiting secure API", icon: Radio, tone: "purple" },
-  { label: "Pending KYC", value: "—", note: "Awaiting secure API", icon: BadgeCheck, tone: "amber" },
-  { label: "Withdrawal queue", value: "—", note: "Awaiting secure API", icon: ArrowDownLeft, tone: "green" }
-];
+function buildStats(summary: AdminSummary | null, role: AdminRole | null) {
+  const number = (value: number | null | undefined) => typeof value === "number" ? value.toLocaleString("en-IN") : "—";
+  const base = [
+    { label: "Total users", value: number(summary?.totalUsers), note: summary?.totalUsers == null ? "Not available for this role" : "Live server count", icon: Users, tone: "blue" },
+    { label: "Live rooms", value: number(summary?.liveRooms), note: summary?.liveRooms == null ? "Not available for this role" : "Live server count", icon: Radio, tone: "purple" },
+    { label: "Open reports", value: number(summary?.openReports), note: summary?.openReports == null ? "Not available for this role" : "Awaiting moderation", icon: Flag, tone: "amber" }
+  ];
+  if (role === "finance") return [...base.slice(0, 2), { label: "Pending withdrawals", value: number(summary?.pendingWithdrawals), note: "Withdrawal workflow not provisioned", icon: ArrowDownLeft, tone: "green" }];
+  if (role === "kyc") return [{ label: "Pending KYC", value: number(summary?.pendingKyc), note: "KYC workflow not provisioned", icon: BadgeCheck, tone: "amber" }];
+  return [...base, { label: "Pending KYC", value: number(summary?.pendingKyc), note: "KYC workflow not provisioned", icon: BadgeCheck, tone: "green" }];
+}
 
 const roleModules: Record<AdminRole, string[]> = {
   super_admin: modules.map((item) => item.name),
@@ -49,6 +55,8 @@ export default function App() {
   const session = useAdminSession();
   const [active, setActive] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [summary, setSummary] = useState<AdminSummary | null>(null);
+  const [summaryError, setSummaryError] = useState("");
   const allowedNames = session.role ? roleModules[session.role] : [];
   const visibleModules = modules.filter((item) => allowedNames.includes(item.name));
   const current = modules.find((item) => item.name === active) ?? modules[0];
@@ -56,6 +64,22 @@ export default function App() {
   useEffect(() => {
     if (session.state === "allowed" && !allowedNames.includes(active)) setActive("Overview");
   }, [session.state, session.role, active]);
+  useEffect(() => {
+    if (session.state !== "allowed" || active !== "Overview") return;
+    let cancelled = false;
+    setSummaryError("");
+    loadAdminSummary().then((data) => {
+      if (!cancelled) setSummary(data);
+    }).catch((error: unknown) => {
+      if (!cancelled) {
+        setSummary(null);
+        setSummaryError(error instanceof Error ? error.message : "Unable to load secure dashboard data.");
+      }
+    });
+    return () => { cancelled = true; };
+  }, [session.state, session.role, active]);
+
+  const stats = buildStats(summary, session.role);
 
   const choose = (name: string) => {
     setActive(name);
@@ -112,7 +136,7 @@ export default function App() {
               <h1>{active === "Overview" ? "Platform overview" : active}</h1>
               <p>{active === "Overview" ? "A unified view of your community, creators and platform operations." : current.description}</p>
             </div>
-            <div className="date-pill"><Activity size={15} /> Live data connection pending</div>
+            <div className="date-pill"><Activity size={15} /> {summary ? "Secure data connected" : "Loading secure data"}</div>
           </section>
 
           {active === "Overview" ? <>
@@ -132,7 +156,7 @@ export default function App() {
               </div>
             </section>
 
-            <div className="section-heading"><div><h3>Platform snapshot</h3><p>Numbers will appear after secure Firebase APIs are connected.</p></div><span className="muted-tag">NO MOCK DATA</span></div>
+            <div className="section-heading"><div><h3>Platform snapshot</h3><p>{summaryError || (summary ? "Counts retrieved from protected Firebase callable." : "Loading role-authorized platform counts…")}</p></div><span className="muted-tag">{summary ? "LIVE DATA" : "NO MOCK DATA"}</span></div>
             <section className="stats-grid">
               {stats.map((item) => { const Icon = item.icon; return <article className="stat-card" key={item.label}>
                 <div className={`stat-icon ${item.tone}`}><Icon size={19} /></div>
