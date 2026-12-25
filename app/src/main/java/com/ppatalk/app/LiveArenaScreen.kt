@@ -731,43 +731,6 @@ fun LiveArenaScreen(
                         }
                     }
 
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Insights, null, tint = LiveOrange)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Creator Analytics", fontWeight = FontWeight.SemiBold)
-                                    Text("Live time, viewers and gift performance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Default.ChevronRight, null)
-                            }
-                        }
-                    }
-                    item {
-                        Card(onClick = { section = "Leaderboard"; refreshLeaderboard() }, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.EmojiEvents, null, tint = LiveOrange)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Leaderboard", fontWeight = FontWeight.SemiBold)
-                                    Text("Creator rankings and Diamonds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Default.ChevronRight, null)
-                            }
-                        }
-                    }
-                    item {
-                        Card(onClick = { section = "KYC & Withdrawal" }, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.VerifiedUser, null, tint = LiveOrange)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("KYC & Withdrawal", fontWeight = FontWeight.SemiBold)
-                                    Text("KYC status, Diamond payout and withdrawal rules", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Default.ChevronRight, null)
-                            }
-                        }
-                    }
             if (ownLiveId.isNotBlank()) item {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
