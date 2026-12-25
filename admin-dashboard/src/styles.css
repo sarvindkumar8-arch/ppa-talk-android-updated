@@ -365,3 +365,8 @@
 .users-export{display:flex;align-items:center;gap:7px;white-space:nowrap}
 @media(max-width:900px){.users-toolbar{flex-wrap:wrap}.users-search{flex-basis:100%}.users-filter{flex:1;min-width:0}}
 @media(max-width:560px){.users-toolbar>*{flex:1}.users-refresh,.users-export{justify-content:center}.users-summary{gap:6px;flex-wrap:wrap}}
+
+/* Feed moderation advanced filters and export */
+.feed-filter-select{height:31px;max-width:160px;padding:0 9px;border:1px solid #e4e9f0;border-radius:7px;background:#fff;color:#536176;font:inherit;font-size:9px}
+.feed-export{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+@media(max-width:700px){.feed-toolbar{flex-wrap:wrap}.feed-search{flex-basis:100%}.feed-filters{flex-wrap:wrap}.feed-filter-select{flex:1;min-width:110px}.feed-export{justify-content:center}}
