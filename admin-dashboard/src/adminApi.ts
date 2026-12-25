@@ -443,3 +443,27 @@ export async function sendAdminAnnouncement(input: { title: string; body: string
   }>("adminSendAnnouncement")(input);
   return response.data;
 }
+
+
+export type AdminAdCampaign = {
+  id: string; name: string; advertiser: string; placement: string; destinationUrl: string;
+  budgetRupees: number; startDate: string; endDate: string; status: string;
+  createdAt: number | null; updatedAt: number | null; createdByUid: string;
+};
+export async function loadAdminAdCampaigns(): Promise<AdminAdCampaign[]> {
+  const response = await adminCallable<void, { campaigns: AdminAdCampaign[] }>("adminListAdCampaigns")();
+  return response.data.campaigns;
+}
+export async function createAdminAdCampaign(input: {
+  name: string; advertiser: string; placement: "feed" | "reels" | "live";
+  destinationUrl: string; budgetRupees: number; startDate: string; endDate: string;
+}): Promise<{ campaignId: string; status: string }> {
+  const response = await adminCallable<typeof input, { campaignId: string; status: string }>("adminCreateAdCampaign")(input);
+  return response.data;
+}
+export async function setAdminAdCampaignStatus(input: {
+  campaignId: string; status: "approved" | "paused"; reason: string;
+}): Promise<{ campaignId: string; status: string }> {
+  const response = await adminCallable<typeof input, { campaignId: string; status: string }>("adminSetAdCampaignStatus")(input);
+  return response.data;
+}
