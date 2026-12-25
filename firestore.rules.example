@@ -97,8 +97,7 @@ service cloud.firestore {
           'work', 'education', 'relationshipStatus', 'interests',
           'photoUrl', 'coverPhotoUrl', 'photoOriginalUrl',
           'coverPhotoOriginalUrl', 'photoOriginalPath', 'coverPhotoOriginalPath'
-        ])
-        && request.resource.data.keys().hasOnly(allowedUserFields());
+        ]);
       allow delete: if owns(userId);
 
       // Historical profile-photo uploads are private to the account owner.
