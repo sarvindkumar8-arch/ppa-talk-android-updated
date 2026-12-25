@@ -1227,6 +1227,12 @@ internal fun LiveArenaVideoRoom(
                                 IconButton(onClick = { activeLivePanel = "polls"; showControlPanel = true; refreshLivePolls() }) {
                                     Icon(Icons.Default.Poll, contentDescription = "Live polls", tint = Color.White)
                                 }
+                                IconButton(onClick = {
+                                    activeLivePanel = "moderation"
+                                    showControlPanel = true
+                                }) {
+                                    Icon(Icons.Default.Gavel, contentDescription = "Live moderation", tint = Color.White)
+                                }
                                 IconButton(onClick = { activeLivePanel = "settings"; showControlPanel = true }) {
                                     Icon(Icons.Default.Settings, contentDescription = "Live settings", tint = Color.White)
                                 }
@@ -1429,6 +1435,7 @@ internal fun LiveArenaVideoRoom(
                                         "guests" -> "LIVE GUESTS"
                                         "settings" -> "LIVE SETTINGS"
                                         "polls" -> "LIVE POLLS"
+                                        "moderation" -> "LIVE MODERATION"
                                         "tasks" -> "LIVE TASKS"
                                         else -> "LIVE CONTROLS"
                                     }, color = Color.White, fontWeight = FontWeight.Bold,
@@ -1522,6 +1529,79 @@ internal fun LiveArenaVideoRoom(
                                 Text(if (guestInviteBusy) "Sending invitation…" else "Invite guest")
                             }
                             if (guestInviteMessage.isNotBlank()) Text(guestInviteMessage, color = Color(0xFFFFC46B))
+                    }
+                    if (activeLivePanel == "moderation") {
+                        Text("Viewer moderation", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Manage viewers muted or blocked in this Live room.", color = Color.LightGray,
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            enabled = !moderationRefreshLoading,
+                            onClick = {
+                                moderationRefreshLoading = true
+                                functions.getHttpsCallable("listLiveArenaModeration")
+                                    .call(hashMapOf("roomId" to roomId))
+                                    .addOnSuccessListener { result ->
+                                        val data = result.data as? Map<*, *>
+                                        val members = data?.get("members") as? List<*>
+                                        val muted = mutableSetOf<String>()
+                                        val blocked = mutableSetOf<String>()
+                                        members.orEmpty().forEach { item ->
+                                            val member = item as? Map<*, *> ?: return@forEach
+                                            val uid = member["uid"] as? String ?: return@forEach
+                                            when (member["status"] as? String) {
+                                                "muted" -> muted.add(uid)
+                                                "blocked" -> blocked.add(uid)
+                                            }
+                                        }
+                                        mutedViewerIds = muted
+                                        blockedViewerIds = blocked
+                                        moderationRefreshLoading = false
+                                    }
+                                    .addOnFailureListener { error ->
+                                        chatError = error.localizedMessage ?: "Moderation list could not be refreshed."
+                                        moderationRefreshLoading = false
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (moderationRefreshLoading) "Refreshing…" else "Refresh moderation list") }
+                        if (mutedViewerIds.isEmpty() && blockedViewerIds.isEmpty()) {
+                            Text("No viewers are currently muted or blocked.", color = Color.LightGray,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        mutedViewerIds.sorted().forEach { targetUid ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Muted viewer", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(targetUid, color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(onClick = {
+                                    functions.getHttpsCallable("moderateLiveArenaViewer")
+                                        .call(hashMapOf("roomId" to roomId, "targetUid" to targetUid, "action" to "unmute"))
+                                        .addOnSuccessListener { mutedViewerIds = mutedViewerIds - targetUid }
+                                        .addOnFailureListener { error ->
+                                            chatError = error.localizedMessage ?: "Could not unmute viewer."
+                                        }
+                                }) { Text("Unmute") }
+                            }
+                        }
+                        blockedViewerIds.sorted().forEach { targetUid ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Blocked viewer", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(targetUid, color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(onClick = {
+                                    functions.getHttpsCallable("moderateLiveArenaViewer")
+                                        .call(hashMapOf("roomId" to roomId, "targetUid" to targetUid, "action" to "unblock"))
+                                        .addOnSuccessListener { blockedViewerIds = blockedViewerIds - targetUid }
+                                        .addOnFailureListener { error ->
+                                            chatError = error.localizedMessage ?: "Could not unblock viewer."
+                                        }
+                                }) { Text("Unblock") }
+                            }
+                        }
+                        if (chatError.isNotBlank()) Text(chatError, color = Color(0xFFFF8A80),
+                            style = MaterialTheme.typography.bodySmall)
                     }
                     if (activeLivePanel == "settings") {
                             Text("Live room name", color = Color.White, fontWeight = FontWeight.Bold)
