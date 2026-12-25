@@ -3066,3 +3066,107 @@ exports.adminReviewFinancialAdjustmentRequest = onCall({ region: REGION, maxInst
 Object.assign(exports, require("./live-arena-firestore")({
   onCall, HttpsError, db, FieldValue, consumeRateLimit, REGION
 }));
+
+
+// Friends & Groups administration. This is a read-only directory view: it never
+// changes friendships, group membership, invitations, or private group messages.
+exports.adminListFriendsAndGroups = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  const role = claims.adminRole;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || !["super_admin", "moderation"].includes(role)) {
+    throw new HttpsError("permission-denied", "Only Super Admin or Moderation can view Friends & Groups.");
+  }
+  await consumeRateLimit("admin-friends-groups-list", uid, 30, 60 * 60 * 1000);
+
+  const [requestSnap, groupSnap, invitationSnap, edgeSnap] = await Promise.all([
+    db.collection("friendRequests").limit(200).get(),
+    db.collection("groups").orderBy("createdAt", "desc").limit(100).get(),
+    db.collection("groupInvitations").limit(150).get(),
+    db.collectionGroup("list").limit(500).get()
+  ]);
+
+  const requests = requestSnap.docs.map((doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      fromUid: typeof data.fromUid === "string" ? data.fromUid : "",
+      toUid: typeof data.toUid === "string" ? data.toUid : "",
+      status: typeof data.status === "string" ? data.status : "unknown"
+    };
+  }).filter((item) => item.fromUid && item.toUid);
+
+  const groups = groupSnap.docs.map((doc) => {
+    const data = doc.data();
+    const members = Array.isArray(data.memberIds) ? data.memberIds.filter((v) => typeof v === "string") : [];
+    const admins = Array.isArray(data.adminIds) ? data.adminIds.filter((v) => typeof v === "string") : [];
+    return {
+      id: doc.id,
+      name: typeof data.name === "string" ? data.name : "Unnamed group",
+      description: typeof data.description === "string" ? data.description.slice(0, 300) : "",
+      ownerUid: typeof data.ownerUid === "string" ? data.ownerUid : "",
+      memberCount: members.length,
+      adminCount: admins.length,
+      visibility: data.visibility === "private" ? "private" : "public",
+      createdAt: data.createdAt?.toMillis?.() || (typeof data.createdAt === "number" ? data.createdAt : null)
+    };
+  });
+
+  const invitations = invitationSnap.docs.map((doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      groupId: typeof data.groupId === "string" ? data.groupId : "",
+      groupName: typeof data.groupName === "string" ? data.groupName : "",
+      inviterUid: typeof data.inviterUid === "string" ? data.inviterUid : "",
+      invitedUid: typeof data.invitedUid === "string" ? data.invitedUid : "",
+      status: typeof data.status === "string" ? data.status : "unknown",
+      createdAt: data.createdAt?.toMillis?.() || (typeof data.createdAt === "number" ? data.createdAt : null)
+    };
+  });
+
+  const edgeDocs = edgeSnap.docs.filter((doc) => /^friends\/[^/]+\/list\/[^/]+$/.test(doc.ref.path)).slice(0, 250);
+  const edges = edgeDocs.map((doc) => {
+    const parts = doc.ref.path.split("/");
+    return { ownerUid: parts[1], friendUid: parts[3] };
+  });
+  const profileUids = [...new Set([
+    ...requests.flatMap((item) => [item.fromUid, item.toUid]),
+    ...groups.map((item) => item.ownerUid),
+    ...edges.flatMap((item) => [item.ownerUid, item.friendUid]),
+    ...invitations.flatMap((item) => [item.inviterUid, item.invitedUid])
+  ].filter(Boolean))].slice(0, 300);
+  const profilePairs = await Promise.all(profileUids.map(async (profileUid) => {
+    try {
+      const snap = await db.collection("publicProfiles").doc(profileUid).get();
+      const data = snap.exists ? snap.data() : {};
+      return [profileUid, {
+        displayName: typeof data.displayName === "string" ? data.displayName : "PPA CONNECT member",
+        username: typeof data.username === "string" ? data.username : ""
+      }];
+    } catch (_) {
+      return [profileUid, { displayName: "PPA CONNECT member", username: "" }];
+    }
+  }));
+  const profiles = Object.fromEntries(profilePairs);
+  const friendEdges = edges.map((edge) => ({
+    ...edge,
+    ownerName: profiles[edge.ownerUid]?.displayName || "PPA CONNECT member",
+    friendName: profiles[edge.friendUid]?.displayName || "PPA CONNECT member",
+    ownerUsername: profiles[edge.ownerUid]?.username || "",
+    friendUsername: profiles[edge.friendUid]?.username || ""
+  }));
+
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: role,
+    action: "community.friends_groups.read",
+    target: "friendRequests, friends, groups, groupInvitations",
+    reason: "Administrator viewed Friends & Groups directory",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { requests, groups, invitations, friendEdges };
+});
