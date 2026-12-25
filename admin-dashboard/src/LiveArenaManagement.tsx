@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, RefreshCw, Radio, Users, ShieldAlert, Swords, MessageSquareWarning, CheckCircle2, XCircle } from "lucide-react";
+import { Search, RefreshCw, Radio, Users, ShieldAlert, Swords, MessageSquareWarning, CheckCircle2, XCircle, Download } from "lucide-react";
 import { loadLiveArenaOperations, reviewLiveArenaReport, type AdminLiveArenaData, type AdminLiveArenaReport } from "./adminApi";
 
 type View = "rooms" | "reports";
@@ -7,11 +7,14 @@ function stamp(value: number | null) {
   return value ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
 function shortUid(value: string) { return value ? value.length > 18 ? value.slice(0, 9) + "…" + value.slice(-5) : value : "—"; }
+function csvCell(value: unknown) { const text = value == null ? "" : String(value); return '"' + text.replace(/"/g, '""') + '"'; }
+function downloadCsv(filename: string, rows: unknown[][]) { const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n"); const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url); }
 
 export default function LiveArenaManagement() {
   const [data, setData] = useState<AdminLiveArenaData>({ rooms: [], reports: [] });
   const [view, setView] = useState<View>("rooms");
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -26,12 +29,12 @@ export default function LiveArenaManagement() {
   const openReports = data.reports.filter((r) => r.status === "open");
   const filteredRooms = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return data.rooms.filter((r) => !q || [r.hostName, r.liveId, r.hostUid, r.roomId, r.title, r.battleId].some((v) => v.toLowerCase().includes(q)));
-  }, [data.rooms, query]);
+    return data.rooms.filter((r) => (filter === "all" || (filter === "battle" ? r.isBattleRoom : r.visibility.toLowerCase() === filter)) && (!q || [r.hostName, r.liveId, r.hostUid, r.roomId, r.title, r.battleId].some((v) => v.toLowerCase().includes(q))));
+  }, [data.rooms, query, filter]);
   const filteredReports = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return data.reports.filter((r) => !q || [r.id, r.roomId, r.reporterUid, r.targetUid, r.reason, r.details, r.status].some((v) => v.toLowerCase().includes(q)));
-  }, [data.reports, query]);
+    return data.reports.filter((r) => (filter === "all" || r.status.toLowerCase() === filter) && (!q || [r.id, r.roomId, r.reporterUid, r.targetUid, r.reason, r.details, r.status].some((v) => v.toLowerCase().includes(q))));
+  }, [data.reports, query, filter]);
   async function review(report: AdminLiveArenaReport, status: "resolved" | "dismissed") {
     const note = window.prompt(status === "resolved" ? "Resolution note (minimum 10 characters):" : "Reason for dismissing this report (minimum 10 characters):");
     if (note === null) return;
@@ -44,9 +47,17 @@ export default function LiveArenaManagement() {
     } catch (e) { setError(e instanceof Error ? e.message : "Report review failed."); }
     finally { setBusy(""); }
   }
+  const filtered = view === "rooms" ? filteredRooms : filteredReports;
+  const exportRows = () => {
+    const headers = view === "rooms" ? ["Room ID","Title","Host","Live ID","Host UID","Visibility","Entry Coins","Viewers","Accepted Guests","Moderated Members","Battle Room","Battle Mode","Battle ID","Started At"] : ["Report ID","Room ID","Reporter UID","Target UID","Reason","Details","Reported Chat","Status","Created At","Review Note"];
+    const rows = view === "rooms" ? filteredRooms.map((r) => [r.roomId,r.title,r.hostName,r.liveId,r.hostUid,r.visibility,r.entryCoins,r.viewerCount,r.acceptedGuests,r.moderatedMembers,r.isBattleRoom,r.battleMode,r.battleId,r.liveStartedAt ? new Date(r.liveStartedAt).toISOString() : ""]) : filteredReports.map((r) => [r.id,r.roomId,r.reporterUid,r.targetUid,r.reason,r.details,r.messageText,r.status,r.createdAt ? new Date(r.createdAt).toISOString() : "",r.reviewNote]);
+    downloadCsv("ppa-connect-live-"+view+"-"+new Date().toISOString().slice(0,10)+".csv", [headers,...rows]);
+  };
   return <section className="live-arena-management panel-card">
     <div className="community-toolbar">
       <label className="feed-search"><Search size={16}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search Live ID, creator, room or report"/></label>
+      <select className="community-filter" aria-label={view === "rooms" ? "Filter Live rooms" : "Filter report status"} value={filter} onChange={(e) => setFilter(e.target.value)}>{(view === "rooms" ? [["all","All rooms"],["public","Public"],["private","Private"],["battle","Battle rooms"]] : [["all","All reports"],["open","Open"],["resolved","Resolved"],["dismissed","Dismissed"]]).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <button className="secondary-button" onClick={exportRows} disabled={loading || filtered.length === 0}><Download size={14}/> Export CSV</button>
       <button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button>
     </div>
     <div className="community-stats">
@@ -56,8 +67,8 @@ export default function LiveArenaManagement() {
       <div><Swords size={17}/><b>{data.rooms.filter((r) => r.isBattleRoom).length}</b><span>Battle / debate rooms</span></div>
     </div>
     <div className="community-tabs">
-      <button className={view === "rooms" ? "selected" : ""} onClick={() => setView("rooms")}>Live rooms <span>{data.rooms.length}</span></button>
-      <button className={view === "reports" ? "selected" : ""} onClick={() => setView("reports")}>Safety reports <span>{data.reports.length}</span></button>
+      <button className={view === "rooms" ? "selected" : ""} onClick={() => { setView("rooms"); setFilter("all"); }}>Live rooms <span>{data.rooms.length}</span></button>
+      <button className={view === "reports" ? "selected" : ""} onClick={() => { setView("reports"); setFilter("all"); }}>Safety reports <span>{data.reports.length}</span></button>
     </div>
     {error && <div className="users-alert error">{error}</div>}
     {notice && <div className="users-alert success">{notice}</div>}
@@ -80,6 +91,6 @@ export default function LiveArenaManagement() {
           </div>
           {report.status === "open" && <div className="live-report-actions"><button className="user-action positive" disabled={busy===report.id} onClick={() => void review(report,"resolved")}><CheckCircle2 size={14}/> Resolve</button><button className="user-action danger" disabled={busy===report.id} onClick={() => void review(report,"dismissed")}><XCircle size={14}/> Dismiss</button></div>}
         </article>)}</div>}
-    <p className="users-footnote">This module shows active room metadata and Live Arena safety reports. Reviewing a report records the administrator, decision and note. It does not end a Live, block a viewer, or expose private chat history or media.</p>
+    <p className="users-footnote">Showing {filtered.length} filtered records. Export includes only the currently filtered {view === "rooms" ? "rooms" : "reports"}. This module shows active room metadata and Live Arena safety reports. Reviewing a report records the administrator, decision and note. It does not end a Live, block a viewer, or expose private chat history or media.</p>
   </section>;
 }
