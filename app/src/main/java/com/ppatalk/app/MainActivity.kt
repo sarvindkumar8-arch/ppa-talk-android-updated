@@ -658,6 +658,60 @@ private fun GoogleFirstProfileSetupScreen(
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
+    var usernameStatus by remember { mutableStateOf("Enter a username to check availability.") }
+    var usernameAvailable by remember { mutableStateOf(false) }
+    var checkingUsername by remember { mutableStateOf(false) }
+
+    LaunchedEffect(username) {
+        val cleanUsername = username.trim().lowercase()
+        usernameAvailable = false
+        if (!cleanUsername.matches(Regex("^[a-z0-9_.]{4,20}$"))) {
+            checkingUsername = false
+            usernameStatus = if (cleanUsername.isBlank()) "Enter a username to check availability."
+                else "Use 4–20 characters: a-z, 0-9, underscore or dot."
+            return@LaunchedEffect
+        }
+        checkingUsername = true
+        usernameStatus = "Checking username..."
+        kotlinx.coroutines.delay(450)
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        if (currentUser == null) {
+            checkingUsername = false
+            usernameStatus = "Sign-in session expired. Please sign in again."
+            return@LaunchedEffect
+        }
+        // Refresh the Google user's Firebase ID token before the Firestore read.
+        currentUser.getIdToken(true)
+            .addOnSuccessListener {
+                FirebaseFirestore.getInstance().collection("usernameClaims")
+                    .document(cleanUsername).get()
+                    .addOnSuccessListener { claim ->
+                        if (username.trim().lowercase() != cleanUsername) return@addOnSuccessListener
+                        val ownerUid = claim.getString("uid")
+                        usernameAvailable = !claim.exists() || ownerUid == currentUser.uid
+                        usernameStatus = if (usernameAvailable) "Username available."
+                            else "This username is already taken. Please choose another."
+                        checkingUsername = false
+                    }
+                    .addOnFailureListener { error ->
+                        if (username.trim().lowercase() == cleanUsername) {
+                            usernameAvailable = false
+                            usernameStatus = if (error is com.google.firebase.firestore.FirebaseFirestoreException &&
+                                error.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                                "Username check permission denied. Please try again or contact support."
+                            } else "Could not check username. Check your connection and try again."
+                            checkingUsername = false
+                        }
+                    }
+            }
+            .addOnFailureListener {
+                if (username.trim().lowercase() == cleanUsername) {
+                    usernameAvailable = false
+                    checkingUsername = false
+                    usernameStatus = "Google sign-in session could not be verified. Please sign in again."
+                }
+            }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(Color.White)
@@ -666,8 +720,16 @@ private fun GoogleFirstProfileSetupScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("PPA CONNECT", color = Color(0xFF123B86),
-            style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text("PPA", color = Color(0xFF123B86), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.width(10.dp))
+            Text("CONNECT", color = Color(0xFFEF6C00), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+        }
+        Text("Create. Connect. Share.", color = Color.Black,
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(24.dp))
         Text("Complete your profile", color = Color(0xFF101828),
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Choose the name and username people will see on PPA CONNECT.",
@@ -681,9 +743,21 @@ private fun GoogleFirstProfileSetupScreen(
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = username,
-            onValueChange = { value -> username = value.lowercase().filter { it.isLetterOrDigit() || it == '_' || it == '.' } },
+            onValueChange = { value ->
+                username = value.lowercase().filter { it.isLetterOrDigit() || it == '_' || it == '.' }
+                message = ""
+            },
             label = { Text("Username") }, placeholder = { Text("Choose a unique username") },
-            prefix = { Text("@") }, supportingText = { Text("4–20 characters: a-z, 0-9, underscore or dot") },
+            prefix = { Text("@") },
+            supportingText = {
+                Text(usernameStatus, color = when {
+                    checkingUsername -> Color(0xFF667085)
+                    usernameAvailable -> Color(0xFF16803C)
+                    usernameStatus.contains("taken", ignoreCase = true) ||
+                        usernameStatus.contains("denied", ignoreCase = true) -> MaterialTheme.colorScheme.error
+                    else -> Color(0xFF667085)
+                })
+            },
             modifier = Modifier.fillMaxWidth(), singleLine = true
         )
         Spacer(Modifier.height(16.dp))
@@ -697,7 +771,10 @@ private fun GoogleFirstProfileSetupScreen(
                     message = "Enter your full name (1–60 characters)."
                 } else if (!cleanUsername.matches(Regex("^[a-z0-9_.]{4,20}$"))) {
                     isError = true
-                    message = "Username 4–20 characters ka hona chahiye: a-z, 0-9, _ ya ."
+                    message = "Username must be 4–20 characters: a-z, 0-9, _ or ."
+                } else if (!usernameAvailable || checkingUsername) {
+                    isError = true
+                    message = "Please wait for the username availability check to finish."
                 } else if (currentUser == null) {
                     isError = true
                     message = "Session expired. Please sign in again."
@@ -705,57 +782,70 @@ private fun GoogleFirstProfileSetupScreen(
                     saving = true
                     message = ""
                     isError = false
-                    val db = FirebaseFirestore.getInstance()
-                    val profileRef = db.collection("publicProfiles").document(currentUser.uid)
-                    val usernameRef = db.collection("usernameClaims").document(cleanUsername)
-                    val directoryRef = db.collection("profileDirectory").document(currentUser.uid)
-                    val usersRef = db.collection("users").document(currentUser.uid)
-                    val timestamp = com.google.firebase.firestore.FieldValue.serverTimestamp()
-                    db.runTransaction { transaction ->
-                        val claim = transaction.get(usernameRef)
-                        val existingProfile = transaction.get(profileRef)
-                        if (claim.exists() && claim.getString("uid") != currentUser.uid) {
-                            throw com.google.firebase.firestore.FirebaseFirestoreException(
-                                "Username already taken. Please choose another.",
-                                com.google.firebase.firestore.FirebaseFirestoreException.Code.ABORTED
-                            )
+                    currentUser.getIdToken(true)
+                        .addOnSuccessListener {
+                            val db = FirebaseFirestore.getInstance()
+                            val profileRef = db.collection("publicProfiles").document(currentUser.uid)
+                            val usernameRef = db.collection("usernameClaims").document(cleanUsername)
+                            val directoryRef = db.collection("profileDirectory").document(currentUser.uid)
+                            val usersRef = db.collection("users").document(currentUser.uid)
+                            val timestamp = com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            db.runTransaction { transaction ->
+                                val claim = transaction.get(usernameRef)
+                                val existingProfile = transaction.get(profileRef)
+                                if (claim.exists() && claim.getString("uid") != currentUser.uid) {
+                                    throw com.google.firebase.firestore.FirebaseFirestoreException(
+                                        "Username already taken. Please choose another.",
+                                        com.google.firebase.firestore.FirebaseFirestoreException.Code.ABORTED
+                                    )
+                                }
+                                val visibility = existingProfile.getString("profileVisibility") ?: "public"
+                                transaction.set(usernameRef, mapOf(
+                                    "uid" to currentUser.uid, "username" to cleanUsername, "createdAt" to timestamp
+                                ))
+                                transaction.set(profileRef, mapOf(
+                                    "uid" to currentUser.uid, "displayName" to cleanName, "username" to cleanUsername,
+                                    "profileVisibility" to visibility, "updatedAt" to timestamp
+                                ), com.google.firebase.firestore.SetOptions.merge())
+                                transaction.set(directoryRef, mapOf(
+                                    "uid" to currentUser.uid, "displayName" to cleanName, "username" to cleanUsername,
+                                    "profileVisibility" to visibility, "updatedAt" to timestamp
+                                ), com.google.firebase.firestore.SetOptions.merge())
+                                // users/{uid} rules intentionally exclude displayName; keep public name in profile docs.
+                                transaction.set(usersRef, mapOf(
+                                    "uid" to currentUser.uid, "email" to currentUser.email.orEmpty(),
+                                    "updatedAt" to timestamp
+                                ), com.google.firebase.firestore.SetOptions.merge())
+                                null
+                            }.addOnSuccessListener {
+                                currentUser.updateProfile(
+                                    com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                                        .setDisplayName(cleanName).build()
+                                ).addOnCompleteListener {
+                                    saving = false
+                                    onProfileSaved()
+                                }
+                            }.addOnFailureListener { exception ->
+                                saving = false
+                                isError = true
+                                val detail = exception.localizedMessage ?: "Could not save profile."
+                                message = if (detail.contains("already taken", ignoreCase = true)) {
+                                    usernameAvailable = false
+                                    usernameStatus = "This username is already taken. Please choose another."
+                                    "This username is already taken. Please choose another."
+                                } else if (detail.contains("PERMISSION_DENIED", ignoreCase = true)) {
+                                    "Profile save permission denied. Please contact support."
+                                } else detail
+                            }
                         }
-                        val visibility = existingProfile.getString("profileVisibility") ?: "public"
-                        transaction.set(usernameRef, mapOf(
-                            "uid" to currentUser.uid, "username" to cleanUsername, "createdAt" to timestamp
-                        ))
-                        transaction.set(profileRef, mapOf(
-                            "uid" to currentUser.uid, "displayName" to cleanName, "username" to cleanUsername,
-                            "profileVisibility" to visibility, "updatedAt" to timestamp
-                        ), com.google.firebase.firestore.SetOptions.merge())
-                        transaction.set(directoryRef, mapOf(
-                            "uid" to currentUser.uid, "displayName" to cleanName, "username" to cleanUsername,
-                            "profileVisibility" to visibility, "updatedAt" to timestamp
-                        ), com.google.firebase.firestore.SetOptions.merge())
-                        transaction.set(usersRef, mapOf(
-                            "uid" to currentUser.uid, "email" to currentUser.email.orEmpty(),
-                            "displayName" to cleanName, "updatedAt" to timestamp
-                        ), com.google.firebase.firestore.SetOptions.merge())
-                        null
-                    }.addOnSuccessListener {
-                        currentUser.updateProfile(
-                            com.google.firebase.auth.UserProfileChangeRequest.Builder()
-                                .setDisplayName(cleanName).build()
-                        ).addOnCompleteListener {
+                        .addOnFailureListener { exception ->
                             saving = false
-                            onProfileSaved()
+                            isError = true
+                            message = exception.localizedMessage ?: "Could not verify Google sign-in session."
                         }
-                    }.addOnFailureListener { exception ->
-                        saving = false
-                        isError = true
-                        val detail = exception.localizedMessage ?: "Could not save profile."
-                        message = if (detail.contains("already taken", ignoreCase = true)) {
-                            "This username is already taken. Please choose another."
-                        } else detail
-                    }
                 }
             },
-            enabled = !saving,
+            enabled = !saving && usernameAvailable && !checkingUsername,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (saving) CircularProgressIndicator(
