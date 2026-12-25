@@ -10,6 +10,7 @@ import StoriesManagement from "./StoriesManagement";
 import FriendsGroupsManagement from "./FriendsGroupsManagement";
 import LiveArenaManagement from "./LiveArenaManagement";
 import BattlesDebatesManagement from "./BattlesDebatesManagement";
+import GiftsDiamondsManagement from "./GiftsDiamondsManagement";
 import SafetyManagement from "./SafetyManagement";
 import Withdrawals from "./Withdrawals";
 import { useAdminSession, type AdminRole } from "./useAdminSession";
@@ -192,7 +193,7 @@ export default function App() {
                 </div>
               </article>
             </section>
-          </> : active === "Admin Management" ? <><AdminManagement /><AdminAuditLogs /></> : active === "Coins & Wallet" ? <FinancialAdjustments /> : active === "Withdrawals" ? <Withdrawals /> : active === "KYC Review" ? <KycReview /> : active === "Users" ? <UsersManagement /> : active === "Feed & Posts" ? <FeedPostsManagement /> : active === "Stories & Reels" ? <StoriesManagement /> : active === "Friends & Groups" ? <FriendsGroupsManagement /> : active === "Live Arena" ? <LiveArenaManagement /> : active === "Battles & Debates" ? <BattlesDebatesManagement /> : active === "Reports & Safety" ? <SafetyManagement /> : <section className="module-placeholder panel-card">
+          </> : active === "Admin Management" ? <><AdminManagement /><AdminAuditLogs /></> : active === "Coins & Wallet" ? <FinancialAdjustments /> : active === "Gifts & Diamonds" ? <GiftsDiamondsManagement /> : active === "Withdrawals" ? <Withdrawals /> : active === "KYC Review" ? <KycReview /> : active === "Users" ? <UsersManagement /> : active === "Feed & Posts" ? <FeedPostsManagement /> : active === "Stories & Reels" ? <StoriesManagement /> : active === "Friends & Groups" ? <FriendsGroupsManagement /> : active === "Live Arena" ? <LiveArenaManagement /> : active === "Battles & Debates" ? <BattlesDebatesManagement /> : active === "Reports & Safety" ? <SafetyManagement /> : <section className="module-placeholder panel-card">
             <div className="placeholder-icon"><current.icon size={25} /></div>
             <span className="eyebrow">{current.group.toUpperCase()}</span>
             <h2>{active}</h2>
