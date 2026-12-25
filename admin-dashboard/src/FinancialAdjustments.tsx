@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, Clock3, RefreshCw, ShieldCheck, Wallet, X } from "lucide-react";
+import { Check, Clock3, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { auth } from "./firebase";
 import {
   createFinancialAdjustmentRequest,
