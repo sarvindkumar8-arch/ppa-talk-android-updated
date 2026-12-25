@@ -5089,33 +5089,49 @@ private fun UserProfileAvatar(uid: String, size: Dp = 36.dp) {
         if (uid.isBlank()) return@DisposableEffect onDispose { }
         val db = FirebaseFirestore.getInstance()
         val registrations = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
-        fun readPhoto(snapshot: com.google.firebase.firestore.DocumentSnapshot?): String =
-            snapshot?.getString("photoUrl")?.takeIf { it.isNotBlank() }.orEmpty()
-
-        // Canonical public profile wins; directory/friend copies are fallbacks
-        // because they may lag behind a recent profile-photo update.
+        fun readPhoto(snapshot: com.google.firebase.firestore.DocumentSnapshot?, target: (String) -> Unit) {
+            val displayUrl = snapshot?.getString("photoUrl").orEmpty()
+            if (displayUrl.isNotBlank()) {
+                target(displayUrl)
+                return
+            }
+            // Some older profile records retain only the original Storage object path.
+            // Resolve that path to a current download URL so avatars remain visible
+            // even when the legacy display URL was never copied to directory/friend docs.
+            val originalPath = snapshot?.getString("photoOriginalPath").orEmpty()
+                .ifBlank { snapshot?.getString("photoOriginalUrl").orEmpty() }
+            val objectPath = firebaseStorageObjectPath(originalPath).orEmpty()
+            if (objectPath.startsWith("profile_photos/")) {
+                FirebaseStorage.getInstance().reference.child(objectPath).downloadUrl
+                    .addOnSuccessListener { target(it.toString()) }
+                    .addOnFailureListener { error ->
+                        android.util.Log.w("PpaProfileAvatar", "Could not resolve avatar Storage path for $uid", error)
+                    }
+            }
+        }
         registrations += db.collection("publicProfiles").document(uid).addSnapshotListener { snap, _ ->
-            publicPhotoUrl = readPhoto(snap)
+            readPhoto(snap) { publicPhotoUrl = it }
         }
         registrations += db.collection("profileDirectory").document(uid).addSnapshotListener { snap, _ ->
-            directoryPhotoUrl = readPhoto(snap)
+            readPhoto(snap) { directoryPhotoUrl = it }
         }
         if (currentUid.isNotBlank()) {
             registrations += db.collection("friends").document(currentUid)
                 .collection("list").document(uid).addSnapshotListener { snap, _ ->
-                    friendPhotoUrl = readPhoto(snap)
+                    readPhoto(snap) { friendPhotoUrl = it }
                 }
         }
-        // Read the private users document only for the signed-in account itself.
+        // Read private profile data only for the signed-in account itself.
         if (uid == currentUid) {
             registrations += db.collection("users").document(uid).addSnapshotListener { snap, _ ->
-                ownPhotoUrl = readPhoto(snap)
+                readPhoto(snap) { ownPhotoUrl = it }
+            }
+            FirebaseAuth.getInstance().currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }?.let {
+                ownPhotoUrl = it
             }
         }
         onDispose { registrations.forEach { it.remove() } }
     }
-    // Profile photo URLs can contain revoked legacy download tokens. Resolve the
-    // current Storage download URL just like the My Profile screen does.
     val resolvedPhotoUrl = rememberProfileDisplayUrl(photoUrl)
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         if (resolvedPhotoUrl.isNotBlank()) AsyncImage(model = resolvedPhotoUrl, contentDescription = "User profile photo",
