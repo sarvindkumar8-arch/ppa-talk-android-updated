@@ -37,7 +37,15 @@ const stats = [
   { label: "Withdrawal queue", value: "—", note: "Awaiting secure API", icon: ArrowDownLeft, tone: "green" }
 ];
 
+const roleModules: Record<AdminRole, string[]> = {
+  super_admin: modules.map((item) => item.name),
+  finance: ["Overview", "Coins & Wallet", "Gifts & Diamonds", "Withdrawals & KYC", "Payments", "Analytics"],
+  kyc: ["Overview", "Withdrawals & KYC"],
+  moderation: ["Overview", "Users", "Feed & Posts", "Friends & Groups", "Stories & Reels", "Live Arena", "Battles & Debates", "Reports & Safety"]
+};
+
 export default function App() {
+  const session = useAdminSession();
   const [active, setActive] = useState("Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const allowedNames = session.role ? roleModules[session.role] : [];
@@ -52,6 +60,11 @@ export default function App() {
     setActive(name);
     setMobileOpen(false);
   };
+
+  if (session.state === "checking") return <main className="access-screen"><div className="access-loading">Checking administrator access…</div></main>;
+  if (session.state === "unconfigured") return <AdminAccess mode="unconfigured" />;
+  if (session.state === "signed_out") return <AdminAccess mode="login" onLogin={session.login} />;
+  if (session.state === "denied") return <AdminAccess mode="denied" onLogout={session.logout} />;
 
   return (
     <div className="app-shell">
@@ -73,7 +86,7 @@ export default function App() {
           })}
         </nav>
         <div className="sidebar-bottom">
-          <div className="security-note"><ShieldCheck size={17} /><div><b>Protected workspace</b><span>Role-based access planned</span></div></div>
+          <div className="security-note"><ShieldCheck size={17} /><div><b>Protected workspace</b><span>Role-scoped navigation</span></div></div>
           <div className="sidebar-foot">PPA CONNECT · ADMIN PREVIEW</div>
         </div>
       </aside>
@@ -85,7 +98,7 @@ export default function App() {
             <div className="crumb">Workspace <span>/</span> <b>{active}</b></div>
           </div>
           <div className="topbar-right">
-            <div className="environment"><span className="status-dot" /> UI preview</div>
+            <div className="environment"><span className="status-dot" /> Admin session active</div>
             <button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /><i /></button>
             <div className="profile-chip"><div className="avatar">PA</div><div><b>{session.user?.email || "Admin"}</b><span>{session.role?.replace("_", " ")}</span></div><button className="logout-button" onClick={() => void session.logout()}>Sign out</button></div>
           </div>
@@ -107,7 +120,7 @@ export default function App() {
                 <span className="hero-label"><Blocks size={14} /> PLATFORM COMMAND CENTER</span>
                 <h2>Everything happening across<br /><em>PPA CONNECT.</em></h2>
                 <p>One secure workspace for community, creators, finance and platform safety.</p>
-                <button className="hero-button" onClick={() => choose("Users")}>Explore user management <ArrowUpRight size={16} /></button>
+                <button className="hero-button" onClick={() => choose(visibleModules[1]?.name ?? "Overview")}>Open management <ArrowUpRight size={16} /></button>
               </div>
               <div className="hero-art" aria-hidden="true">
                 <div className="orbit orbit-one" /><div className="orbit orbit-two" />
@@ -128,7 +141,7 @@ export default function App() {
 
             <section className="lower-grid">
               <article className="panel-card modules-panel">
-                <div className="panel-heading"><div><h3>Management modules</h3><p>Choose an area to manage.</p></div><span className="count-pill">18 modules</span></div>
+                <div className="panel-heading"><div><h3>Management modules</h3><p>Choose an area to manage.</p></div><span className="count-pill">{visibleModules.length} modules</span></div>
                 <div className="quick-grid">
                   {visibleModules.filter((item) => item.name !== "Overview").slice(0, 6).map((item) => { const Icon = item.icon; return <button className="quick-module" key={item.name} onClick={() => choose(item.name)}><span><Icon size={18} /></span><b>{item.name}</b><ArrowUpRight size={14} /></button>; })}
                 </div>
