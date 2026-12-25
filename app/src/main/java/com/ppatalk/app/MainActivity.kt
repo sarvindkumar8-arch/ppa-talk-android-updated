@@ -8641,6 +8641,20 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                 } else {
                                                     photoUrl = displayDownload.toString()
                                                     photoOriginalUrl = originalRef.path
+                                                    // Keep the signed-in owner's private user document in sync.
+                                                    // Private profiles intentionally omit photoUrl from profileDirectory;
+                                                    // avatar widgets must still have an owner-authorized source.
+                                                    firestore.collection("users").document(uid).set(
+                                                        mapOf(
+                                                            "uid" to uid,
+                                                            "photoUrl" to displayDownload.toString(),
+                                                            "photoOriginalPath" to originalRef.path,
+                                                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                        ),
+                                                        com.google.firebase.firestore.SetOptions.merge()
+                                                    ).addOnFailureListener { userPhotoException ->
+                                                        android.util.Log.w("PpaProfileMedia", "Owner avatar sync failed", userPhotoException)
+                                                    }
                                                 }
                                                 // Directory sync is separate and non-blocking: it must not
                                                 // reject/rollback the primary profile media save.
