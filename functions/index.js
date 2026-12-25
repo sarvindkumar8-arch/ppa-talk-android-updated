@@ -2120,6 +2120,50 @@ exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, asy
 });
 
 
+// Read-only audit history is restricted to Super Admin. The browser never
+// reads the audit collection directly.
+exports.adminListAuditLogs = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in as a Super Admin.");
+  if (claims.admin !== true || claims.adminRole !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only a Super Admin can view administrator audit history.");
+  }
+  await consumeRateLimit("admin-audit-list", uid, 30, 60 * 60 * 1000);
+  const snap = await db.collection("adminAuditLogs")
+    .orderBy("createdAt", "desc")
+    .limit(50)
+    .get();
+  const entries = snap.docs.map((doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      actorUid: data.actorUid || "",
+      actorEmail: data.actorEmail || null,
+      actorRole: data.actorRole || "",
+      action: data.action || "",
+      target: data.target || "",
+      targetEmail: data.targetEmail || null,
+      targetRole: data.targetRole || null,
+      reason: data.reason || "",
+      outcome: data.outcome || "",
+      createdAt: data.createdAt?.toMillis?.() || null
+    };
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: "super_admin",
+    action: "admin.audit.read",
+    target: "adminAuditLogs",
+    reason: "Super Admin viewed audit history",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { entries };
+});
+
+
 // Live Arena wallet, gift and battle APIs use the existing Firebase Auth identity
 // and Firestore database. Purchases and creator payouts remain disabled until onboarding.
 Object.assign(exports, require("./live-arena-firestore")({
