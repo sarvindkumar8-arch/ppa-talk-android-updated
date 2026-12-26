@@ -4685,11 +4685,12 @@ private fun FeedPostPhotoItem(
     postId: String,
     storagePath: String,
     index: Int,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    contentScale: ContentScale = ContentScale.Fit
 ) {
     val secureUrl = rememberSecureMediaUrl("post", postId, storagePath, "")
     Box(
-        modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.04f)),
+        modifier.background(Color.Black.copy(alpha = 0.04f)),
         contentAlignment = Alignment.Center
     ) {
         when {
@@ -4698,14 +4699,14 @@ private fun FeedPostPhotoItem(
                 modifier = Modifier.padding(12.dp),
                 color = MaterialTheme.colorScheme.error
             )
-            secureUrl.isBlank() -> Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+            secureUrl.isBlank() -> Box(Modifier.fillMaxSize().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
             else -> AsyncImage(
                 model = secureUrl,
                 contentDescription = "Post photo ${index + 1}",
-                modifier = Modifier.fillMaxWidth().wrapContentHeight(),
-                contentScale = ContentScale.Fit
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale
             )
         }
     }
@@ -4944,21 +4945,46 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                     }
                 } else {
                     val uniquePhotoPaths = postPhotoPaths.distinct()
-                    Box(
-                        Modifier.fillMaxWidth().clickable { showMultiPhotoViewer = true }
+                    val previewPaths = uniquePhotoPaths.take(4)
+                    Column(
+                        Modifier.fillMaxWidth().clickable { showMultiPhotoViewer = true },
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        FeedPostPhotoItem(post.id, uniquePhotoPaths.first(), 0)
-                        Surface(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                            color = Color.Black.copy(alpha = 0.72f),
-                            shape = RoundedCornerShape(18.dp)
-                        ) {
-                            Text(
-                                "${uniquePhotoPaths.size} photos · View all",
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                        previewPaths.chunked(2).forEachIndexed { rowIndex, rowPaths ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                rowPaths.forEachIndexed { columnIndex, path ->
+                                    val photoIndex = rowIndex * 2 + columnIndex
+                                    Box(
+                                        Modifier.weight(1f).aspectRatio(1f)
+                                            .clip(RoundedCornerShape(2.dp))
+                                    ) {
+                                        FeedPostPhotoItem(
+                                            post.id,
+                                            path,
+                                            photoIndex,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        if (photoIndex == 3 && uniquePhotoPaths.size > 4) {
+                                            Box(
+                                                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    "+${uniquePhotoPaths.size - 4}",
+                                                    color = Color.White,
+                                                    style = MaterialTheme.typography.headlineMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (rowPaths.size == 1) Spacer(Modifier.weight(1f).aspectRatio(1f))
+                            }
                         }
                     }
                 }
@@ -5148,42 +5174,108 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
     }
     if (showLikesDialog) PostLikesDialog(post, onDismiss = { showLikesDialog = false })
     if (showMultiPhotoViewer) {
+        val viewerContext = LocalContext.current
         Dialog(
             onDismissRequest = { showMultiPhotoViewer = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { showMultiPhotoViewer = false }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Close multi-photo post")
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { showMultiPhotoViewer = false }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Close multi-photo post")
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("${post.authorName}'s post", fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Text("${postPhotoPaths.size} photos",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("${post.authorName}'s post", fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                            Text("${postPhotoPaths.distinct().size} photos",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (post.text.isNotBlank()) {
+                            Text(
+                                post.text,
+                                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
                         }
+                        HorizontalDivider()
                     }
-                    androidx.compose.foundation.lazy.LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(postPhotoPaths.size) { photoIndex ->
-                            val path = postPhotoPaths[photoIndex]
-                            key(post.id + ":fullscreen:" + path) {
-                                FeedPostPhotoItem(
-                                    post.id,
-                                    path,
-                                    photoIndex,
-                                    modifier = Modifier.fillMaxWidth().background(Color.Black)
+                    items(postPhotoPaths.size) { photoIndex ->
+                        val path = postPhotoPaths[photoIndex]
+                        Column(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface),
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            FeedPostPhotoItem(
+                                post.id,
+                                path,
+                                photoIndex,
+                                modifier = Modifier.fillMaxWidth().background(Color.Black),
+                                contentScale = ContentScale.Fit
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(enabled = !actionBusy, onClick = {
+                                    actionBusy = true
+                                    val likeRef = db.collection("posts").document(post.id)
+                                        .collection("likes").document(currentUid)
+                                    if (liked) {
+                                        likeRef.delete().addOnCompleteListener { actionBusy = false }
+                                    } else {
+                                        likeRef.set(
+                                            mapOf(
+                                                "uid" to currentUid,
+                                                "reaction" to "👍",
+                                                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                            )
+                                        ).addOnCompleteListener { actionBusy = false }
+                                    }
+                                }) {
+                                    if (liked) Text(selectedReaction.ifBlank { "👍" }, style = MaterialTheme.typography.titleLarge)
+                                    else Icon(Icons.Outlined.ThumbUp, contentDescription = "Like", tint = Color.Black)
+                                }
+                                Text(likeCount.toString(), style = MaterialTheme.typography.labelMedium)
+                                Spacer(Modifier.width(14.dp))
+                                IconButton(onClick = onCommentsClick) {
+                                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comments", tint = Color.Black)
+                                }
+                                Text(commentCount.toString(), style = MaterialTheme.typography.labelMedium)
+                                Spacer(Modifier.width(18.dp))
+                                IconButton(onClick = {
+                                    val shareText = buildString {
+                                        if (post.text.isNotBlank()) append(post.text).append("\n")
+                                        append("PPA CONNECT · ${postPhotoPaths.size} photos")
+                                    }
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    viewerContext.startActivity(Intent.createChooser(shareIntent, "Share PPA CONNECT post"))
+                                }) {
+                                    Icon(Icons.Outlined.Reply, contentDescription = "Share", tint = Color.Black,
+                                        modifier = Modifier.graphicsLayer(scaleX = -1f))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "${photoIndex + 1}/${postPhotoPaths.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            HorizontalDivider()
                         }
                     }
                 }
