@@ -8811,21 +8811,42 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 if (error != null) {
                     android.util.Log.w("PpaProfileMedia", "Saved profile photo album load failed", error)
                 } else if (snap != null) {
-                    savedProfilePhotoItems = snap.documents.mapNotNull { doc ->
+                    val albumItems = snap.documents.mapNotNull { doc ->
                         val url = doc.getString("photoUrl").orEmpty()
                         val originalPath = doc.getString("photoOriginalPath").orEmpty()
                         val photoKind = doc.getString("photoKind").orEmpty().lowercase()
-                        // Older/partially-written cover album records can have the original
-                        // Storage path but no display URL. Keep the record and resolve its
-                        // display object instead of dropping it and rendering an empty tile.
-                        val displaySource = url.ifBlank { originalPath }
-                        if (displaySource.isBlank() || photoKind !in listOf("profile", "cover")) null else ProfileGalleryItem(
-                            doc.id, displaySource, displaySource, "image",
-                            if (photoKind == "cover") "Cover photos" else "Profile pictures",
-                            if (photoKind == "cover") "Cover photo" else "Profile photo",
-                            originalPath.ifBlank { firebaseStorageObjectPath(url).orEmpty() },
-                            doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
-                    }.sortedByDescending { it.createdAt }
+                        if (photoKind !in listOf("profile", "cover")) return@mapNotNull null
+                        val storagePath = originalPath.ifBlank { firebaseStorageObjectPath(url).orEmpty() }
+                        val createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                        if (url.startsWith("https://") || url.startsWith("http://")) {
+                            ProfileGalleryItem(
+                                doc.id, url, url, "image",
+                                if (photoKind == "cover") "Cover photos" else "Profile pictures",
+                                if (photoKind == "cover") "Cover photo" else "Profile photo",
+                                storagePath, createdAt
+                            )
+                        } else if (storagePath.isNotBlank()) {
+                            // Never render a raw gs/storage object path as an image URL.
+                            // Resolve it first; only add a gallery tile after Storage returns
+                            // a real HTTP(S) download URL.
+                            FirebaseStorage.getInstance().reference.child(storagePath).downloadUrl
+                                .addOnSuccessListener { downloadUri ->
+                                    val resolved = ProfileGalleryItem(
+                                        doc.id, downloadUri.toString(), downloadUri.toString(), "image",
+                                        if (photoKind == "cover") "Cover photos" else "Profile pictures",
+                                        if (photoKind == "cover") "Cover photo" else "Profile photo",
+                                        storagePath, createdAt
+                                    )
+                                    savedProfilePhotoItems = (savedProfilePhotoItems.filterNot { it.id == doc.id } + resolved)
+                                        .sortedByDescending { it.createdAt }
+                                }
+                                .addOnFailureListener { error ->
+                                    android.util.Log.e("PpaProfileMedia", "Album image URL resolve failed id=${doc.id} path=$storagePath", error)
+                                }
+                            null
+                        } else null
+                    }
+                    savedProfilePhotoItems = albumItems.sortedByDescending { it.createdAt }
                 }
             }
         onDispose { postsRegistration.remove(); friendsRegistration.remove(); professionalRegistration.remove(); followersRegistration.remove(); followingRegistration.remove(); galleryRegistration.remove(); savedProfilePhotosRegistration.remove(); highlightRegistration.remove() }
