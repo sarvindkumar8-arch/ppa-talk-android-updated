@@ -8750,32 +8750,44 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                     .sortedBy { it["albumName"] as? String ?: "" }
             }
         val galleryRegistration = db.collection("posts").whereEqualTo("uid", uid).addSnapshotListener { snap, _ ->
-            if (snap != null) galleryItems = snap.documents.mapNotNull { doc ->
+            if (snap != null) galleryItems = snap.documents.flatMap { doc ->
                 val url = doc.getString("mediaUrl").orEmpty()
                 val storagePath = doc.getString("storagePath").orEmpty()
-                // Reel uploads intentionally store an empty mediaUrl and a protected
-                // Storage path. Keep those records in the profile gallery as well.
-                if (url.isBlank() && storagePath.isBlank()) null else {
+                val mediaPaths = (doc.get("mediaPaths") as? List<*>)
+                    ?.filterIsInstance<String>()?.filter { it.isNotBlank() }?.distinct().orEmpty()
+                val paths = mediaPaths.ifEmpty { listOfNotNull(storagePath.takeIf { it.isNotBlank() }
+                    ?: firebaseStorageObjectPath(url)) }
+                if (paths.isEmpty() && url.isBlank()) emptyList() else {
                     val mediaType = doc.getString("mediaType").orEmpty().lowercase()
                     val postType = doc.getString("postType").orEmpty().lowercase()
                     val photoKind = doc.getString("photoKind").orEmpty().lowercase()
                     val resolvedType = if (mediaType.contains("video") || postType == "reel" || postType == "reels") "video" else "image"
-                    val originalPath = doc.getString("originalPath")
-                        ?: storagePath.takeIf { it.isNotBlank() }
-                        ?: firebaseStorageObjectPath(url)
-                    val thumbnail = doc.getString("thumbnailUrl").orEmpty().ifBlank { url }
-                    val displaySource = thumbnail.ifBlank { url }
-                    if (displaySource.startsWith("https://") || displaySource.startsWith("http://")) {
-                        val category = when (photoKind) {
-                            "profile" -> "Profile pictures"
-                            "cover" -> "Cover photos"
-                            else -> "Uploads"
+                    val category = when (photoKind) {
+                        "profile" -> "Profile pictures"
+                        "cover" -> "Cover photos"
+                        else -> "Uploads"
+                    }
+                    val createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    if (paths.isNotEmpty()) {
+                        paths.map { path ->
+                            // Each photo in a multi-photo post is its own gallery tile.
+                            // Keep the real post document ID so secure URL requests remain authorized.
+                            ProfileGalleryItem(
+                                doc.id, "", "", resolvedType, category,
+                                doc.getString("text").orEmpty(), path, createdAt,
+                                isPostRecord = true,
+                                audience = doc.getString("audience").orEmpty().ifBlank { "public" }
+                            )
                         }
-                        ProfileGalleryItem(doc.id, url.ifBlank { displaySource }, displaySource,
-                            resolvedType, category, doc.getString("text").orEmpty(), originalPath,
-                            doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
-                            isPostRecord = true, audience = doc.getString("audience").orEmpty().ifBlank { "public" })
-                    } else null
+                    } else if (url.startsWith("https://") || url.startsWith("http://")) {
+                        listOf(ProfileGalleryItem(
+                            doc.id, url, doc.getString("thumbnailUrl").orEmpty().ifBlank { url },
+                            resolvedType, category, doc.getString("text").orEmpty(),
+                            firebaseStorageObjectPath(url), createdAt,
+                            isPostRecord = true,
+                            audience = doc.getString("audience").orEmpty().ifBlank { "public" }
+                        ))
+                    } else emptyList()
                 }
             }.sortedByDescending { it.createdAt }
         }
