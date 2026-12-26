@@ -10524,8 +10524,8 @@ fun PublicProfileScreen(
             }
             Spacer(Modifier.height(45.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                UserProfileAvatar(uid, 42.dp)
-                Spacer(Modifier.width(12.dp))
+                // The main profile photo is already shown overlapping the cover above.
+                // Do not render a second fallback avatar beside the profile name.
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                     if (username.isNotBlank()) Text("@$username", color = RoyalBlue)
@@ -10606,8 +10606,8 @@ fun PublicProfileScreen(
             }
             Spacer(Modifier.height(45.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                UserProfileAvatar(uid, 42.dp)
-                Spacer(Modifier.width(12.dp))
+                // The main profile photo is already shown overlapping the cover above.
+                // Do not render a second fallback avatar beside the profile name.
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                     if (username.isNotBlank()) Text("@$username", color = RoyalBlue)
