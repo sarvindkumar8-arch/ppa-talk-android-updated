@@ -10395,6 +10395,8 @@ fun PublicProfileScreen(
     var actionMessage by remember(uid) { mutableStateOf("") }
     var selectedTab by remember(uid) { mutableStateOf("All") }
     var profilePosts by remember(uid) { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var profilePostCategories by remember(uid) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var profileGalleryFilter by remember(uid) { mutableStateOf("All photos") }
     var profilePostsLoading by remember(uid) { mutableStateOf(true) }
     var selectedProfileCommentPost by remember(uid) { mutableStateOf<FeedPost?>(null) }
     var selectedProfileImage by remember(uid) { mutableStateOf<String?>(null) }
@@ -10499,6 +10501,15 @@ fun PublicProfileScreen(
                         error = exception.localizedMessage ?: "Profile photos and Reels could not be loaded."
                     }
                 } else if (snapshot != null) {
+                    profilePostCategories = snapshot.documents.associate { doc ->
+                        val kind = doc.getString("photoKind").orEmpty().lowercase()
+                        doc.id to when {
+                            kind == "cover" -> "Cover photos"
+                            kind == "profile" -> "Profile pictures"
+                            (doc.get("taggedUsers") as? List<*>)?.filterIsInstance<String>()?.contains(uid) == true -> "Tagged photos"
+                            else -> "Uploads"
+                        }
+                    }
                     profilePosts = snapshot.documents.map { doc ->
                         FeedPost(
                             doc.id,
@@ -10867,36 +10878,96 @@ fun PublicProfileScreen(
                 ), Icons.Default.Info)
 
             } else {
-                val visibleProfilePosts = when (selectedTab) {
-                    "Reels" -> profilePosts.filter {
+                val isProfileReelsTab = selectedTab == "Reels"
+                val profileMediaPosts = if (isProfileReelsTab) {
+                    profilePosts.filter {
                         it.postType.equals("reel", true) || it.postType.equals("reels", true) ||
                             it.mediaType.contains("video", true)
                     }
-                    else -> profilePosts.filter {
+                } else {
+                    profilePosts.filter {
                         it.mediaType.equals("image", true) || it.mediaType.equals("gif", true)
+                    }.filter { post ->
+                        when (profileGalleryFilter) {
+                            "Cover photos" -> profilePostCategories[post.id] == "Cover photos"
+                            "Profile pictures" -> profilePostCategories[post.id] == "Profile pictures"
+                            "Tagged photos" -> profilePostCategories[post.id] == "Tagged photos"
+                            else -> true
+                        }
                     }
                 }
+                if (!isProfileReelsTab) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("Tagged photos", "Cover photos", "Profile pictures", "All photos").forEach { filter ->
+                            FilterChip(
+                                selected = profileGalleryFilter == filter,
+                                onClick = { profileGalleryFilter = filter },
+                                label = { Text(filter) }
+                            )
+                        }
+                    }
+                } else {
+                    Text("All reels", modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    if (isProfileReelsTab) "Reels" else "Photos",
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
+                )
                 if (profilePostsLoading) {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                } else if (visibleProfilePosts.isEmpty()) {
+                } else if (profileMediaPosts.isEmpty()) {
                     Text(
-                        if (selectedTab == "Reels") "No Reels to show yet." else "No photos to show yet.",
+                        if (isProfileReelsTab) "No Reels to show yet." else "No photos to show yet.",
                         modifier = Modifier.padding(20.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        visibleProfilePosts.forEach { post ->
-                            FeedPostCard(
-                                post = post,
-                                currentUid = currentUid,
-                                onOpenAuthorProfile = {},
-                                onOpenReel = {},
-                                onHidePost = {},
-                                onCommentsClick = { selectedProfileCommentPost = post }
-                            )
+                    profileMediaPosts.chunked(3).forEach { rowPosts ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            rowPosts.forEach { post ->
+                                val isVideo = isProfileReelsTab
+                                val mediaUrl = if (isVideo) {
+                                    rememberSecureMediaUrl("reel", post.id, post.storagePath, post.mediaUrl)
+                                } else {
+                                    rememberSecureMediaUrl("image", post.id, post.storagePath, post.mediaUrl)
+                                }
+                                val thumbnail = post.thumbnailUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                                    ?: mediaUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
+                                Box(
+                                    Modifier.weight(1f).aspectRatio(if (isVideo) 0.5625f else 1f)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable {
+                                            if (!isVideo && thumbnail.isNotBlank()) selectedProfileImage = thumbnail
+                                            else selectedProfileCommentPost = post
+                                        }
+                                ) {
+                                    if (thumbnail.isNotBlank()) {
+                                        AsyncImage(
+                                            model = thumbnail,
+                                            contentDescription = if (isVideo) "Friend reel thumbnail" else "Friend photo",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                    if (isVideo) {
+                                        Icon(Icons.Default.PlayCircleFilled, contentDescription = "Reel",
+                                            tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
+                                        Text("REEL", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(5.dp))
+                                    }
+                                }
+                            }
+                            repeat(3 - rowPosts.size) {
+                                Spacer(Modifier.weight(1f).aspectRatio(if (isProfileReelsTab) 0.5625f else 1f))
+                            }
                         }
                     }
                 }
