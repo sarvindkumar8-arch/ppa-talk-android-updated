@@ -3398,7 +3398,9 @@ fun HomeFeed(
                 if (exception != null) {
                     error = exception.localizedMessage ?: "Could not load your posts."
                 } else if (snapshot != null) {
-                    val ownPosts = snapshot.documents.map { doc ->
+                    val ownPosts = snapshot.documents.mapNotNull { doc ->
+                        if (doc.getString("status") == "scheduled" &&
+                            (doc.getTimestamp("scheduledAt")?.toDate()?.time ?: Long.MAX_VALUE) > System.currentTimeMillis()) return@mapNotNull null
                         FeedPost(doc.id, doc.getString("uid") ?: currentUid,
                             doc.getString("authorName") ?: "PPA Talk user",
                             doc.getString("text") ?: "", doc.getTimestamp("createdAt")?.toDate(),
@@ -3438,7 +3440,9 @@ fun HomeFeed(
                             if (exception != null) {
                                 error = exception.localizedMessage ?: "Could not load posts. Check Firestore rules."
                             } else if (snapshot != null) {
-                                val updated = snapshot.documents.map { doc ->
+                                val updated = snapshot.documents.mapNotNull { doc ->
+                                    if (doc.getString("status") == "scheduled" &&
+                                        (doc.getTimestamp("scheduledAt")?.toDate()?.time ?: Long.MAX_VALUE) > System.currentTimeMillis()) return@mapNotNull null
                                     FeedPost(doc.id, doc.getString("uid") ?: "",
                                         doc.getString("authorName") ?: "PPA Talk user",
                                         doc.getString("text") ?: "",
