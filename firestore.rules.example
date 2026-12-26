@@ -1085,12 +1085,6 @@ service cloud.firestore {
     match /liveArenaGiftRequests/{requestId} {
       allow read, write: if false;
     }
-  }
-}
-)
-            && !request.resource.data.photoUrl.matches('^.*/original_[^/]+
-      allow delete: if owns(userId);
-    }
 
     // Presence is isolated from the signed-in-readable profile directory.
     // Only the owner and accepted friends can read a user's presence document.
