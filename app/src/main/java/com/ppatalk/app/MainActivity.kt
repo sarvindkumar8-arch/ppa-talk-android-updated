@@ -1596,9 +1596,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                     "username" to profile.getString("username").orEmpty(),
                     // A small display derivative is intentionally visible beside every user's name,
                     // even on private profiles. Store only its Storage object path, never a bearer URL.
-                    "photoUrl" to firebaseStorageObjectPath(profile.getString("photoUrl").orEmpty())
+                    "photoUrl" to (firebaseStorageObjectPath(profile.getString("photoUrl").orEmpty())
                         ?.takeIf { it.startsWith("profile_photos/$uid/") && !it.substringAfterLast('/').startsWith("original_") }
-                        ?: com.google.firebase.firestore.FieldValue.delete(),
+                        ?: com.google.firebase.firestore.FieldValue.delete()),
                     "coverPhotoUrl" to if (isPublicProfile) profile.getString("coverPhotoUrl").orEmpty()
                         else com.google.firebase.firestore.FieldValue.delete(),
                     "profileVisibility" to (profile.getString("profileVisibility") ?: "public"),
