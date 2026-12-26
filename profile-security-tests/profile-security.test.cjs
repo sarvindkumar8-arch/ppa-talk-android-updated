@@ -706,13 +706,13 @@ async function run() {
     ["Owner can add a display-only avatar object path to a private profile directory", async () => {
       const db = testEnv.authenticatedContext("private-user").firestore();
       await assertSucceeds(updateDoc(doc(db, "profileDirectory/private-user"), {
-        photoUrl: "profile_photos/private-user/display_avatar.webp"
+        photoUrl: "profile_photos/private-user/profile_avatar.webp"
       }));
     }],
     ["Owner cannot add a bearer URL to a private profile directory", async () => {
       const db = testEnv.authenticatedContext("private-user").firestore();
       await assertFails(updateDoc(doc(db, "profileDirectory/private-user"), {
-        photoUrl: "https://firebasestorage.googleapis.com/v0/b/example/o/profile_photos%2Fprivate-user%2Fdisplay_avatar.webp?token=secret"
+        photoUrl: "https://firebasestorage.googleapis.com/v0/b/example/o/profile_photos%2Fprivate-user%2Fprofile_avatar.webp?token=secret"
       }));
     }],
     ["Owner cannot add an original image path to a private profile directory", async () => {
@@ -724,7 +724,7 @@ async function run() {
     ["Signed-in non-friend can read the private user's inline avatar path", async () => {
       const db = testEnv.authenticatedContext("stranger-user").firestore();
       const snapshot = await assertSucceeds(getDoc(doc(db, "profileDirectory/private-user")));
-      if (snapshot.get("photoUrl") !== "profile_photos/private-user/display_avatar.webp") {
+      if (snapshot.get("photoUrl") !== "profile_photos/private-user/profile_avatar.webp") {
         throw new Error("Private avatar display path should be discoverable");
       }
     }],
