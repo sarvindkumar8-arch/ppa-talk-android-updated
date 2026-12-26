@@ -9878,8 +9878,8 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                 }
                             }
                             GalleryAction(Icons.Default.Edit, "Edit caption") {
-                                if (!item.isPostRecord || item.category != "Uploads" || FirebaseAuth.getInstance().currentUser?.uid != uid) {
-                                    message = "Only your uploaded photo posts can be edited here."
+                                if (!item.isPostRecord || FirebaseAuth.getInstance().currentUser?.uid != uid) {
+                                    message = "Only your own uploaded photo posts can be edited here."
                                     isError = true
                                 } else {
                                     photoCaptionDraft = item.caption
@@ -9913,8 +9913,8 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     .onFailure { message = "Could not open sharing options."; isError = true }
                             }
                             GalleryAction(Icons.Default.Lock, "Edit privacy") {
-                                if (!item.isPostRecord || item.category != "Uploads" || FirebaseAuth.getInstance().currentUser?.uid != uid) {
-                                    message = "Privacy can be changed only for your uploaded photo posts."
+                                if (!item.isPostRecord || FirebaseAuth.getInstance().currentUser?.uid != uid) {
+                                    message = "Privacy can be changed only for your own uploaded photo posts."
                                     isError = true
                                 } else {
                                     photoPrivacyDraft = item.audience.lowercase().ifBlank { "public" }
@@ -10034,7 +10034,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
             title = { Text("Photo privacy") },
             text = {
                 Column {
-                    listOf("public" to "Public", "friends" to "Only Friends", "friend_to_friend" to "Friend to Friend").forEach { (value, label) ->
+                    listOf("public" to "Public", "friends" to "Only Friends", "private" to "Only Me").forEach { (value, label) ->
                         Row(Modifier.fillMaxWidth().clickable(enabled = !photoActionBusy) { photoPrivacyDraft = value }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = photoPrivacyDraft == value, onClick = { photoPrivacyDraft = value }, enabled = !photoActionBusy)
                             Spacer(Modifier.width(8.dp))
