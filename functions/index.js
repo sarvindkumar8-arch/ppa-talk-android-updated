@@ -1204,6 +1204,112 @@ exports.recordAdCampaignEvent = onCall({ region: REGION, enforceAppCheck: true, 
   }
 });
 
+// Create a Story record only after verifying the caller owns an uploaded Storage object.
+// Server time is authoritative for both timestamps; the Android device clock is never trusted.
+exports.createStoryRecord = onCall({
+  region: REGION,
+  enforceAppCheck: false,
+  maxInstances: 30
+}, async (request) => {
+  const diagnosticId = createHash("sha256")
+    .update(String(request.auth?.uid || "anonymous") + ":" + Date.now() + ":" + Math.random())
+    .digest("hex").slice(0, 16);
+  const stage = "validate-request";
+  try {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      console.error("Story create denied", { diagnosticId, stage, reason: "unauthenticated" });
+      throw new HttpsError("unauthenticated", "Please sign in again.", { diagnosticId, stage, reason: "unauthenticated" });
+    }
+
+    const authorName = typeof request.data?.authorName === "string"
+      ? request.data.authorName.trim().slice(0, 80) : "";
+    const mediaType = request.data?.mediaType;
+    const storagePath = typeof request.data?.storagePath === "string"
+      ? request.data.storagePath.trim().replace(/^\\/+/, "") : "";
+    const mediaUrl = typeof request.data?.mediaUrl === "string" ? request.data.mediaUrl.trim() : "";
+
+    if (!authorName) {
+      throw new HttpsError("invalid-argument", "Story author name is missing.", { diagnosticId, stage, reason: "missing-author-name" });
+    }
+    if (!["image", "video"].includes(mediaType)) {
+      throw new HttpsError("invalid-argument", "Story media type must be image or video.", { diagnosticId, stage, reason: "invalid-media-type" });
+    }
+    if (mediaUrl.length > 4096) {
+      throw new HttpsError("invalid-argument", "Story media URL is too long.", { diagnosticId, stage, reason: "media-url-too-long" });
+    }
+
+    let verifiedStoragePath = "";
+    if (storagePath) {
+      const parts = storagePath.split("/");
+      if (parts.length !== 3 || parts[0] !== "stories" || parts[1] !== uid ||
+          !parts[2] || parts[2] === "." || parts[2] === "..") {
+        console.error("Story create denied", { diagnosticId, stage, reason: "storage-path-owner-mismatch", uid, folder: parts[0] || "", segmentCount: parts.length });
+        throw new HttpsError("permission-denied", "Uploaded Story file does not belong to this account.", { diagnosticId, stage, reason: "storage-path-owner-mismatch" });
+      }
+      verifiedStoragePath = storagePath;
+    } else if (!/^https:\/\//i.test(mediaUrl)) {
+      throw new HttpsError("invalid-argument", "Story media is missing. Please upload the media again.", { diagnosticId, stage, reason: "missing-media" });
+    }
+
+    let storageMetadata = null;
+    if (verifiedStoragePath) {
+      const file = getStorage().bucket().file(verifiedStoragePath);
+      const [exists] = await file.exists();
+      if (!exists) {
+        console.error("Story create failed", { diagnosticId, stage: "verify-storage-object", uid, path: verifiedStoragePath, reason: "object-not-found" });
+        throw new HttpsError("not-found", "Uploaded Story file was not found in Firebase Storage.", { diagnosticId, stage: "verify-storage-object", reason: "object-not-found" });
+      }
+      [storageMetadata] = await file.getMetadata();
+      const contentType = String(storageMetadata.contentType || "").toLowerCase();
+      if (mediaType === "image" && !contentType.startsWith("image/")) {
+        throw new HttpsError("failed-precondition", "Uploaded file is not an image.", { diagnosticId, stage: "verify-storage-metadata", reason: "media-type-mismatch", contentType });
+      }
+      if (mediaType === "video" && !contentType.startsWith("video/")) {
+        throw new HttpsError("failed-precondition", "Uploaded file is not a video.", { diagnosticId, stage: "verify-storage-metadata", reason: "media-type-mismatch", contentType });
+      }
+    }
+
+    const createdAt = FieldValue.serverTimestamp();
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const storyRef = db.collection("stories").doc();
+    await storyRef.create({
+      uid,
+      authorName,
+      mediaUrl: verifiedStoragePath ? "" : mediaUrl,
+      storagePath: verifiedStoragePath,
+      mediaType,
+      createdAt,
+      expiresAt
+    });
+
+    console.info("Story record created", {
+      diagnosticId, stage: "complete", storyId: storyRef.id, uid,
+      mediaType, hasStoragePath: Boolean(verifiedStoragePath),
+      contentType: storageMetadata?.contentType || "external-url",
+      expiresAt: expiresAt.toISOString()
+    });
+    return {
+      success: true,
+      storyId: storyRef.id,
+      diagnosticId,
+      createdAt: Date.now(),
+      expiresAt: expiresAt.getTime()
+    };
+  } catch (error) {
+    const code = error instanceof HttpsError ? error.code : (error?.code || "internal");
+    console.error("Story record creation failed", {
+      diagnosticId, stage: error?.details?.stage || stage,
+      code, message: error?.message || String(error),
+      reason: error?.details?.reason || "unclassified"
+    });
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError("internal", "Story record could not be saved. Share the diagnostic ID with support.", {
+      diagnosticId, stage, reason: "server-write-failed", firebaseCode: String(code)
+    });
+  }
+});
+
 // Authorize and mint a short-lived URL for media attached to a Firestore post or story.
 // This endpoint intentionally accepts a Firestore document ID and verifies the stored
 // object path; clients cannot request arbitrary objects from another user's folder.
