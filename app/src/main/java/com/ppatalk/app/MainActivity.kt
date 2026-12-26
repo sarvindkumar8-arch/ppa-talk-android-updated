@@ -6167,7 +6167,7 @@ private fun LocationPickerSection(
                                 } catch (_: SecurityException) { locationLoading = false }
                             } else locationLoading = false
                         } else {
-                            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            onRequestLocationPermission()
                         }
                     }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh location", tint = Color.Black)
@@ -6195,7 +6195,7 @@ private fun LocationPickerSection(
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.Gray,
                                 modifier = Modifier.padding(top = 8.dp))
                             Button(onClick = {
-                                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                onRequestLocationPermission()
                             }, modifier = Modifier.padding(top = 18.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))) { Text("Turn on") }
                         }
