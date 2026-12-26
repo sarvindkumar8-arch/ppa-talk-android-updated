@@ -1226,15 +1226,23 @@ exports.getSecureMediaUrl = onCall({
     (mediaType === "post" || mediaType === "reel") ? "posts" : "";
   const documentId = typeof request.data?.documentId === "string" ? request.data.documentId.trim() : "";
   const rawObjectPath = typeof request.data?.objectPath === "string" ? request.data.objectPath.trim() : "";
-  // Normalize Firebase Storage references without decoding literal path separators.
-  let objectPath = rawObjectPath.replace(/^\/+/, "");
-  const gsMatch = /^gs:\/\/[^/]+\/(.+)$/.exec(objectPath);
-  if (gsMatch) objectPath = gsMatch[1];
-  const urlMatch = /^https?:\/\/[^/]+\/v0\/b\/[^/]+\/o\/([^?]+)/.exec(objectPath);
-  if (urlMatch) {
-    try { objectPath = decodeURIComponent(urlMatch[1]); } catch (_) { objectPath = urlMatch[1]; }
-  }
-  if (objectPath.startsWith("o/")) objectPath = objectPath.substring(2);
+  // Normalize every supported Firebase Storage reference to the same bucket-relative
+  // object name before comparing the request with the Firestore attachment fields.
+  // This keeps the attachment check strict while handling gs://, download URLs,
+  // URL-encoded object names and plain Storage paths consistently.
+  const normalizeStorageObjectPath = (value) => {
+    if (typeof value !== "string") return "";
+    let path = value.trim().replace(/^\/+/, "");
+    const gsMatch = /^gs:\/\/[^/]+\/(.+)$/.exec(path);
+    if (gsMatch) path = gsMatch[1];
+    const urlMatch = /^https?:\/\/[^/]+\/v0\/b\/[^/]+\/o\/([^?]+)/.exec(path);
+    if (urlMatch) {
+      try { path = decodeURIComponent(urlMatch[1]); } catch (_) { path = urlMatch[1]; }
+    }
+    if (path.startsWith("o/")) path = path.substring(2);
+    return path.replace(/^\/+/, "");
+  };
+  const objectPath = normalizeStorageObjectPath(rawObjectPath);
   if (!collection) { console.error("Secure media rejected request", { stage: "media-type", requestedMediaType }); throw new HttpsError("invalid-argument", "Unsupported media type."); }
   if (!/^[A-Za-z0-9_-]{1,150}$/.test(documentId)) {
     console.error("Secure media invalid document ID", {mediaType, documentIdLength: documentId.length});
@@ -1246,12 +1254,14 @@ exports.getSecureMediaUrl = onCall({
   const ownerUid = record.uid;
   // Treat Firestore's storagePath as canonical rather than rejecting client formatting.
   // The request path is only required to identify the same stored object.
-  const canonicalStoragePath = typeof record.storagePath === "string" ? record.storagePath.trim() : "";
+  const canonicalStoragePath = normalizeStorageObjectPath(record.storagePath);
   const savedPostPaths = Array.isArray(record.mediaPaths)
-    ? record.mediaPaths.filter((path) => typeof path === "string" && path.trim()).map((path) => path.trim())
+    ? [...new Set(record.mediaPaths.map(normalizeStorageObjectPath).filter(Boolean))]
     : [];
-  // A multi-photo feed item must resolve to the exact requested object. Never
-  // fall back to the first photo when a different requested path is not saved.
+  // A multi-photo feed item must resolve to the exact requested object. Compare
+  // normalized Storage object names so equivalent gs://, HTTPS and encoded
+  // references do not produce a false "not attached" error. Never select a
+  // different photo or accept an object absent from the post record.
   const requestedPathIsSaved = mediaType === "post" && objectPath &&
     (savedPostPaths.includes(objectPath) || canonicalStoragePath === objectPath);
   if (mediaType === "post" && objectPath && !requestedPathIsSaved) {
