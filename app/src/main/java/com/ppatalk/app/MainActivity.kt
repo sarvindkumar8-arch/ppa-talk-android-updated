@@ -7031,10 +7031,20 @@ fun CreatePostScreen(
                                 Icon(Icons.Default.PlayCircleFilled, contentDescription = null, tint = Color.White,
                                     modifier = Modifier.size(36.dp))
                             }
-                            OutlinedTextField(value = postText, onValueChange = { postText = it },
-                                modifier = Modifier.weight(1f).heightIn(min = 130.dp),
-                                placeholder = { Text("Describe your reel. You can also add hashtags here.") },
-                                minLines = 4, maxLines = 7)
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = postText, onValueChange = { postText = it },
+                                modifier = Modifier.weight(1f).heightIn(min = 130.dp)
+                                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                                    .padding(14.dp),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (postText.isBlank()) Text("Describe your reel. You can also add hashtags here.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                                        inner()
+                                    }
+                                }
+                            )
                         }
                         HorizontalDivider()
                         @Composable
@@ -7079,12 +7089,10 @@ fun CreatePostScreen(
                         SettingRow("▤", "Add to playlist", reelPlaylist.ifBlank { "Choose a playlist" }) { reelSettingsNotice = "playlist" }
                         SettingRow("▣", "Share to your story", if (reelShareToStory) "On · Story privacy is set to Public" else "Off · Story privacy is set to Public",
                             if (reelShareToStory) "✓" else "›") { reelShareToStory = !reelShareToStory }
-                        SettingRow("◎", "Instagram", "Sharing as " + displayName + " · Audience is " + reelAudience + ".") { reelSettingsNotice = "instagram" }
                         SettingRow("文", "Translate your voice with AI", "Reach viewers in more languages.") { reelSettingsNotice = "translate" }
                         SettingRow("♟", "Tag people", "This also includes Pages · " + reelTags.ifBlank { "Add people" }) { reelSettingsNotice = "tags" }
                         SettingRow("🛍", "Add affiliate link", reelAffiliateLink.ifBlank { "Add a product link to earn commissions" }) { reelSettingsNotice = "affiliate" }
                         SettingRow("①", "Add a link + more features", "Some features may require eligibility", "🔒") { reelSettingsNotice = "link" }
-                        SettingRow("⚗", "A/B tests", "Compare different Reel versions") { reelSettingsNotice = "ab" }
                         SettingRow("▤", "Monetization", "Your profile can earn") { reelSettingsNotice = "monetization" }
                         HorizontalDivider()
                         SettingRow("🌐", "Who can see this?", reelAudience) {
