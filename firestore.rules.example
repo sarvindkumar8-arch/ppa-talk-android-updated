@@ -272,7 +272,7 @@ service cloud.firestore {
       function validAvatarPath() {
         return !request.resource.data.keys().hasAny(['photoUrl'])
           || request.resource.data.photoUrl == ''
-          || (request.resource.data.photoUrl.matches('^profile_photos/' + userId + '/display_[A-Za-z0-9_.-]+')
+          || (request.resource.data.photoUrl.matches('^profile_photos/' + userId + '/profile_[A-Za-z0-9_.-]+')
             && request.resource.data.photoUrl.split('/').size() == 3);
       }
       function validCoverVisibility() {
