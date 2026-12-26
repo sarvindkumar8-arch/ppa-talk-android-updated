@@ -1385,7 +1385,15 @@ exports.getSecureMediaUrl = onCall({
     console.error("Secure media signed URL generation failed", { stage: "signed-url", mediaType, documentId, code: error?.code || "unknown", name: error?.name || "Error" });
     throw error;
   }
-  return { url: signedUrl, expiresInSeconds: 300 };
+  // Return the exact Storage object selected by the resolver for client-side
+  // diagnostics. The signed URL remains the only media URL exposed to clients.
+  console.info("Secure media URL resolved", {
+    mediaType,
+    documentId,
+    requestedObjectPath: rawObjectPath,
+    resolvedObjectPath: objectPath
+  });
+  return { url: signedUrl, objectPath, expiresInSeconds: 300 };
 });
 
 exports.getSecureProfileMediaUrl = onCall({
