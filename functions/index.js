@@ -1225,8 +1225,8 @@ exports.createStoryRecord = onCall({
     const authorName = typeof request.data?.authorName === "string"
       ? request.data.authorName.trim().slice(0, 80) : "";
     const mediaType = request.data?.mediaType;
-    const storagePath = typeof request.data?.storagePath === "string"
-      ? request.data.storagePath.trim().replace(/^\\/+/, "") : "";
+    let storagePath = typeof request.data?.storagePath === "string" ? request.data.storagePath.trim() : "";
+    while (storagePath.startsWith("/")) storagePath = storagePath.substring(1);
     const mediaUrl = typeof request.data?.mediaUrl === "string" ? request.data.mediaUrl.trim() : "";
 
     if (!authorName) {
