@@ -100,9 +100,12 @@ service cloud.firestore {
         ]);
       allow delete: if owns(userId);
 
-      // Historical profile-photo uploads are private to the account owner.
+      // Profile gallery album photos are visible only to the owner, signed-in viewers of a public profile,
+      // and accepted friends of a private profile. The album is never readable by strangers on private profiles.
       match /profilePhotos/{photoId} {
-        allow read: if owns(userId);
+        allow read: if owns(userId)
+          || (signedIn() && profileIsPublic(userId))
+          || isAcceptedFriend(userId);
         allow create: if owns(userId)
           && request.resource.data.uid == userId
           && request.resource.data.photoUrl is string
