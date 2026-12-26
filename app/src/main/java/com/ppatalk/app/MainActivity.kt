@@ -1594,10 +1594,11 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                     "uid" to uid,
                     "displayName" to (profile.getString("displayName") ?: effectiveDisplayName.ifBlank { "PPA Talk user" }),
                     "username" to profile.getString("username").orEmpty(),
-                    // Private profile media URLs are bearer links. Keep them out of
-                    // the directory, which is readable by every signed-in account.
-                    "photoUrl" to if (isPublicProfile) profile.getString("photoUrl").orEmpty()
-                        else com.google.firebase.firestore.FieldValue.delete(),
+                    // A small display derivative is intentionally visible beside every user's name,
+                    // even on private profiles. Store only its Storage object path, never a bearer URL.
+                    "photoUrl" to firebaseStorageObjectPath(profile.getString("photoUrl").orEmpty())
+                        ?.takeIf { it.startsWith("profile_photos/$uid/") && !it.substringAfterLast('/').startsWith("original_") }
+                        ?: com.google.firebase.firestore.FieldValue.delete(),
                     "coverPhotoUrl" to if (isPublicProfile) profile.getString("coverPhotoUrl").orEmpty()
                         else com.google.firebase.firestore.FieldValue.delete(),
                     "profileVisibility" to (profile.getString("profileVisibility") ?: "public"),
@@ -8099,21 +8100,7 @@ fun CreatePostScreen(
                             }.padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (person.photoUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = person.photoUrl,
-                                    contentDescription = person.name,
-                                    modifier = Modifier.size(48.dp).clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.AccountCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                    tint = Color(0xFF9AA0A6)
-                                )
-                            }
+                            UserProfileAvatar(person.uid, 48.dp)
                             Column(Modifier.weight(1f).padding(start = 18.dp)) {
                                 Text(person.name, color = Color(0xFF101828), fontWeight = FontWeight.SemiBold,
                                     style = MaterialTheme.typography.titleMedium)
@@ -9165,9 +9152,11 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                     "uid" to uid,
                                                     "displayName" to displayName.ifBlank { "PPA Talk user" },
                                                     "username" to username,
-                                                    "photoUrl" to if (profileVisibility == "public")
-                                                        (if (isCover) photoUrl else displayDownload.toString())
-                                                        else com.google.firebase.firestore.FieldValue.delete(),
+                                                    "photoUrl" to (firebaseStorageObjectPath(
+                                                        if (isCover) photoUrl else displayDownload.toString()
+                                                    )?.takeIf { it.startsWith("profile_photos/$uid/") &&
+                                                        !it.substringAfterLast('/').startsWith("original_") }
+                                                        ?: com.google.firebase.firestore.FieldValue.delete()),
                                                     "coverPhotoUrl" to if (profileVisibility == "public")
                                                         (if (isCover) displayDownload.toString() else coverPhotoUrl)
                                                         else com.google.firebase.firestore.FieldValue.delete(),
@@ -9717,8 +9706,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                             transaction.set(profileRef, publicUpdates, com.google.firebase.firestore.SetOptions.merge())
                             transaction.set(directoryRef, mapOf(
                                 "uid" to uid, "displayName" to cleanName, "username" to cleanUsername,
-                                "photoUrl" to if (profileVisibility == "public") photoUrl
-                                    else com.google.firebase.firestore.FieldValue.delete(),
+                                "photoUrl" to (firebaseStorageObjectPath(photoUrl)
+                                    ?.takeIf { it.startsWith("profile_photos/$uid/") &&
+                                        !it.substringAfterLast('/').startsWith("original_") }
+                                    ?: com.google.firebase.firestore.FieldValue.delete()),
                                 "coverPhotoUrl" to if (profileVisibility == "public") coverPhotoUrl
                                     else com.google.firebase.firestore.FieldValue.delete(),
                                 "profileVisibility" to profileVisibility, "updatedAt" to timestamp
@@ -10771,7 +10762,7 @@ fun PublicProfileScreen(
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.dp).offset(y = 48.dp)) {
                     if (photoUrl.isNotBlank()) AsyncImage(model = photoUrl, contentDescription = "Profile photo",
-                        modifier = Modifier.size(118.dp).padding(4.dp).clip(CircleShape).clickable { if (!isPrivate || friendStatus == "Friends") selectedProfileImage = photoUrl }, contentScale = ContentScale.Crop)
+                        modifier = Modifier.size(118.dp).padding(4.dp).clip(CircleShape).clickable { if (!isPrivate) selectedProfileImage = photoUrl }, contentScale = ContentScale.Crop)
                     else Icon(Icons.Default.AccountCircle, null, tint = RoyalBlue, modifier = Modifier.size(118.dp).padding(4.dp))
                 }
             }
