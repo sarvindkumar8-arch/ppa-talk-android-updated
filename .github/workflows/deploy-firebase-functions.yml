@@ -43,4 +43,4 @@ jobs:
       - name: Deploy Firebase Functions to PPA Talk
         env:
           SKIP_RAZORPAY_DEPLOY: '1'
-        run: firebase deploy --only functions:getLiveArenaViewerProfile,functions:moderateLiveArenaViewer,functions:loginWithPhonePassword,functions:getSecureMediaUrl --project ppa-talk --non-interactive
+        run: firebase deploy --only functions:getLiveArenaViewerProfile,functions:moderateLiveArenaViewer,functions:loginWithPhonePassword,functions:getSecureMediaUrl,functions:createStoryRecord,functions:deleteStoryRecord --project ppa-talk --non-interactive
