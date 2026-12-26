@@ -6458,6 +6458,7 @@ fun CreatePostScreen(
                         "textShadowColor" to postFontShadowColor,
                         "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
                         "storagePath" to storagePath,
+                        "mediaPaths" to mediaPaths.ifEmpty { listOfNotNull(storagePath.takeIf { it.isNotBlank() }) },
                         "mediaType" to mediaType,
                         "postType" to if (mediaType == "video") "reel" else "post",
                         "audience" to (if (mediaType == "video") reelAudience else postAudience).lowercase(),
