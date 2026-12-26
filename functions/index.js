@@ -1246,9 +1246,13 @@ exports.getSecureMediaUrl = onCall({
   const ownerUid = record.uid;
   // Treat Firestore's storagePath as canonical rather than rejecting client formatting.
   // The request path is only required to identify the same stored object.
-  const storedReference = typeof record.storagePath === "string" ? record.storagePath.trim() :
-    (typeof record.mediaUrl === "string" ? record.mediaUrl.trim() :
-      (typeof record.imageUrl === "string" ? record.imageUrl.trim() : ""));
+  const requestedPathIsInPostGallery = mediaType === "post" &&
+    Array.isArray(record.mediaPaths) &&
+    record.mediaPaths.some((path) => typeof path === "string" && path.trim() === objectPath);
+  const storedReference = requestedPathIsInPostGallery ? objectPath :
+    (typeof record.storagePath === "string" ? record.storagePath.trim() :
+      (typeof record.mediaUrl === "string" ? record.mediaUrl.trim() :
+        (typeof record.imageUrl === "string" ? record.imageUrl.trim() : "")));
   // Normalize legacy Firebase URLs and gs:// references using prefix parsing.
   let canonicalPath = storedReference;
   while (canonicalPath.startsWith("/")) canonicalPath = canonicalPath.substring(1);
