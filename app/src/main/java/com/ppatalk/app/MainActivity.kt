@@ -7315,8 +7315,59 @@ fun CreatePostScreen(
                                     }
                                     Spacer(Modifier.height(20.dp))
                                     when (reelSettingsNotice) {
-                                        "location" -> OutlinedTextField(value = reelLocation, onValueChange = { reelLocation = it },
-                                            modifier = Modifier.fillMaxWidth(), label = { Text("Location") }, singleLine = true)
+                                        "location" -> {
+                                            LaunchedEffect(reelSettingsNotice, locationDraft) {
+                                                if (reelSettingsNotice == "location") {
+                                                    val query = locationDraft.trim()
+                                                    if (query.isBlank()) locationResults = emptyList()
+                                                    else {
+                                                        kotlinx.coroutines.delay(350)
+                                                        locationSearching = true
+                                                        val found = withContext(Dispatchers.IO) {
+                                                            runCatching {
+                                                                val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
+                                                                @Suppress("DEPRECATION")
+                                                                geocoder.getFromLocationName(query, 8).orEmpty().map { address ->
+                                                                    val title = address.featureName?.takeIf { it.isNotBlank() }
+                                                                        ?: address.locality?.takeIf { it.isNotBlank() } ?: query
+                                                                    val subtitle = (0..address.maxAddressLineIndex).mapNotNull { index ->
+                                                                        address.getAddressLine(index)?.takeIf { it.isNotBlank() }
+                                                                    }.firstOrNull() ?: listOfNotNull(address.locality, address.adminArea, address.countryName).joinToString(", ")
+                                                                    LocationSuggestion(title, subtitle, address.latitude, address.longitude)
+                                                                }
+                                                            }.getOrDefault(emptyList())
+                                                        }
+                                                        if (reelSettingsNotice == "location" && locationDraft.trim() == query) locationResults = found
+                                                        locationSearching = false
+                                                    }
+                                                }
+                                            }
+                                            OutlinedTextField(value = locationDraft, onValueChange = { locationDraft = it },
+                                                modifier = Modifier.fillMaxWidth(), label = { Text("Search location") },
+                                                placeholder = { Text("Type city, area or place") }, singleLine = true)
+                                            Spacer(Modifier.height(10.dp))
+                                            if (locationSearching) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                            LazyColumn(Modifier.weight(1f, fill = false)) {
+                                                items(locationResults) { suggestion ->
+                                                    Column(Modifier.fillMaxWidth().clickable {
+                                                        reelLocation = suggestion.title + if (suggestion.subtitle.isBlank()) "" else ", " + suggestion.subtitle
+                                                        locationDraft = reelLocation
+                                                        locationResults = emptyList()
+                                                    }.padding(vertical = 12.dp)) {
+                                                        Text(suggestion.title, fontWeight = FontWeight.SemiBold)
+                                                        if (suggestion.subtitle.isNotBlank()) Text(suggestion.subtitle,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                    HorizontalDivider()
+                                                }
+                                                if (locationDraft.isNotBlank() && locationResults.isEmpty() && !locationSearching) {
+                                                    item { Text("No matching places found. Check your spelling or try a nearby landmark.",
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.padding(vertical = 12.dp)) }
+                                                }
+                                            }
+                                        }
                                         "playlist" -> OutlinedTextField(value = reelPlaylist, onValueChange = { reelPlaylist = it },
                                             modifier = Modifier.fillMaxWidth(), label = { Text("Playlist name") }, singleLine = true)
                                         "tags" -> {
