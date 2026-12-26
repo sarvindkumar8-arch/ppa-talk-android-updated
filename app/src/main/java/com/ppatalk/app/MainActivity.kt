@@ -7187,12 +7187,34 @@ fun CreatePostScreen(
                                             "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                                             "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
                                         )
-                                        db.collection("stories").add(story)
-                                            .addOnSuccessListener { finishPublishing(true) }
-                                            .addOnFailureListener { ex ->
-                                                finishPublishing(false)
-                                                reelSettingsNotice = ex.localizedMessage ?: "Reel is on Feed, but Story upload failed."
-                                            }
+                                        val signedInUser = FirebaseAuth.getInstance().currentUser
+                                        if (signedInUser == null || signedInUser.uid != uid) {
+                                            finishPublishing(false)
+                                            reelSettingsNotice = "error: Login session expired before Story publishing."
+                                        } else {
+                                            signedInUser.getIdToken(true)
+                                                .addOnSuccessListener {
+                                                    FirebaseFunctions.getInstance("asia-south1")
+                                                        .getHttpsCallable("createStoryRecord")
+                                                        .call(mapOf(
+                                                            "authorName" to displayName,
+                                                            "mediaType" to "video",
+                                                            "storagePath" to storagePath,
+                                                            "mediaUrl" to mediaUrl
+                                                        ))
+                                                        .addOnSuccessListener { finishPublishing(true) }
+                                                        .addOnFailureListener { ex ->
+                                                            finishPublishing(false)
+                                                            reelSettingsNotice = "error: Reel is on Feed, but Story upload failed: " +
+                                                                (ex.localizedMessage ?: "Please try again.")
+                                                        }
+                                                }
+                                                .addOnFailureListener { ex ->
+                                                    finishPublishing(false)
+                                                    reelSettingsNotice = "error: Could not refresh login token: " +
+                                                        (ex.localizedMessage ?: "Please sign in again.")
+                                                }
+                                        }
                                     } else {
                                         finishPublishing(true)
                                     }
