@@ -7239,30 +7239,75 @@ fun CreatePostScreen(
                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                     }
-                    if (reelSettingsNotice.isNotBlank()) {
+                    if (reelSettingsNotice in setOf("location", "playlist", "tags", "translate", "copyright")) {
+                        Dialog(
+                            onDismissRequest = { reelSettingsNotice = "" },
+                            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+                        ) {
+                            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                                Column(Modifier.fillMaxSize().padding(20.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { reelSettingsNotice = "" }) {
+                                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                                        }
+                                        Text(when (reelSettingsNotice) {
+                                            "location" -> "Add location"
+                                            "playlist" -> "Add to playlist"
+                                            "tags" -> "Tag people"
+                                            "translate" -> "Translate your voice"
+                                            else -> "Copyright check"
+                                        }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.height(20.dp))
+                                    when (reelSettingsNotice) {
+                                        "location" -> OutlinedTextField(value = reelLocation, onValueChange = { reelLocation = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text("Location") }, singleLine = true)
+                                        "playlist" -> OutlinedTextField(value = reelPlaylist, onValueChange = { reelPlaylist = it },
+                                            modifier = Modifier.fillMaxWidth(), label = { Text("Playlist name") }, singleLine = true)
+                                        "tags" -> {
+                                            var friendQuery by remember { mutableStateOf("") }
+                                            Text("Select friends to tag in this Reel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            OutlinedTextField(value = friendQuery, onValueChange = { friendQuery = it },
+                                                modifier = Modifier.fillMaxWidth(), label = { Text("Search friends") }, singleLine = true)
+                                            Spacer(Modifier.height(12.dp))
+                                            LazyColumn(Modifier.weight(1f)) {
+                                                items(availableTagFriends.filter { it.name.contains(friendQuery, true) }) { friend ->
+                                                    val selected = reelTags.split(",").map { it.trim() }.contains(friend.uid)
+                                                    Row(Modifier.fillMaxWidth().clickable {
+                                                        val chosen = reelTags.split(",").map { it.trim() }.filter { it.isNotBlank() }.toMutableSet()
+                                                        if (selected) chosen.remove(friend.uid) else chosen.add(friend.uid)
+                                                        reelTags = chosen.joinToString(",")
+                                                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        UserProfileAvatar(friend.uid, 42.dp)
+                                                        Text(friend.name, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                                                        Checkbox(checked = selected, onCheckedChange = { checked ->
+                                                            val chosen = reelTags.split(",").map { it.trim() }.filter { it.isNotBlank() }.toMutableSet()
+                                                            if (checked) chosen.add(friend.uid) else chosen.remove(friend.uid)
+                                                            reelTags = chosen.joinToString(",")
+                                                        })
+                                                    }
+                                                }
+                                                if (availableTagFriends.isEmpty()) item { Text("No friends found yet.") }
+                                            }
+                                        }
+                                        "translate" -> Text(
+                                            "Original voice translation needs a speech-translation service. The original audio will remain unchanged; translation is not active yet.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        "copyright" -> Text(
+                                            "Copyright checking is not yet connected. A reliable check needs audio/video fingerprint matching against content you have rights to use; an exact file match alone cannot determine copyright.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                    Button(onClick = { reelSettingsNotice = "" }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                                }
+                            }
+                        }
+                    } else if (reelSettingsNotice.isNotBlank()) {
                         AlertDialog(
                             onDismissRequest = { reelSettingsNotice = "" },
-                            title = { Text(when {
-                                reelSettingsNotice.startsWith("error:") -> "Reel publish failed"
-                                reelSettingsNotice == "location" -> "Add location"
-                                reelSettingsNotice == "tags" -> "Tag people"
-                                reelSettingsNotice == "affiliate" -> "Add affiliate link"
-                                reelSettingsNotice == "playlist" -> "Add to playlist"
-                                reelSettingsNotice == "draft" -> "Draft saved"
-                                else -> "Reel setting"
-                            }) },
-                            text = {
-                                when {
-                                    reelSettingsNotice.startsWith("error:") ->
-                                        Text(reelSettingsNotice.removePrefix("error:").trim())
-                                    reelSettingsNotice == "location" -> OutlinedTextField(value = reelLocation, onValueChange = { reelLocation = it }, label = { Text("Location") })
-                                    reelSettingsNotice == "tags" -> OutlinedTextField(value = reelTags, onValueChange = { reelTags = it }, label = { Text("Usernames, comma separated") })
-                                    reelSettingsNotice == "affiliate" -> OutlinedTextField(value = reelAffiliateLink, onValueChange = { reelAffiliateLink = it }, label = { Text("Product URL") })
-                                    reelSettingsNotice == "playlist" -> OutlinedTextField(value = reelPlaylist, onValueChange = { reelPlaylist = it }, label = { Text("Playlist name") })
-                                    reelSettingsNotice == "draft" -> Text("Your Reel draft and media reference have been saved to your account.")
-                                    else -> Text("This option is shown in the settings UI. Its external service or eligibility workflow is not connected yet.")
-                                }
-                            },
+                            title = { Text(if (reelSettingsNotice.startsWith("error:")) "Reel publish failed" else "Reel setting") },
+                            text = { Text(if (reelSettingsNotice.startsWith("error:")) reelSettingsNotice.removePrefix("error:").trim()
+                                else "This option is not connected yet.") },
                             confirmButton = { TextButton(onClick = { reelSettingsNotice = "" }) { Text("Done") } }
                         )
                     }
