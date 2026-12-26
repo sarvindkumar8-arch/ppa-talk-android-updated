@@ -8734,6 +8734,7 @@ private fun ReelVideoEditorDialog(
         }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PostBackgroundPickerDialog(
     selectedStyle: String,
