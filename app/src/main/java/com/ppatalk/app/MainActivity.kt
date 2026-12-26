@@ -1907,7 +1907,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() }, onOpenProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (viewedProfileUid == uid) {
-                ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") }, onOpenHighlights = { navigateTo("StoryHighlights") })
+                ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") }, onOpenHighlights = { navigateTo("StoryHighlights") }, onOpenFriends = { navigateTo("Friends") })
             } else {
                 PublicProfileScreen(viewedProfileUid, currentUid = uid, currentName = effectiveDisplayName, onOpenChat = { friendUid, friendName ->
                     returnToProfileAfterChat = true
@@ -8622,7 +8622,7 @@ private fun LiveCameraPreviewScreen(onClose: () -> Unit) {
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Modifier = Modifier, onOpenProfileSettings: () -> Unit = {}, onOpenHighlights: () -> Unit = {}) {
+fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Modifier = Modifier, onOpenProfileSettings: () -> Unit = {}, onOpenHighlights: () -> Unit = {}, onOpenFriends: () -> Unit = {}) {
     val context = LocalContext.current
     var displayName by remember { mutableStateOf(initialName) }
     var username by remember { mutableStateOf("") }
@@ -9352,7 +9352,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                     Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(followerCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Followers", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(followingCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Following", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(friendCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Friends", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(modifier = Modifier.clickable(onClick = onOpenFriends), horizontalAlignment = Alignment.CenterHorizontally) { Text(friendCount.toString(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Friends", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("—", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Text("Followers", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
