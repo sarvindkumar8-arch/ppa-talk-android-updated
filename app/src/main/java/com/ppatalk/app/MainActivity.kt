@@ -4676,6 +4676,31 @@ Button(
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
+private fun FeedPostPhotoItem(postId: String, storagePath: String, index: Int) {
+    val secureUrl = rememberSecureMediaUrl("post", postId, storagePath, "")
+    Box(
+        Modifier.width(300.dp).heightIn(min = 220.dp, max = 420.dp)
+            .background(Color.Black.copy(alpha = 0.04f)),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            secureUrl.startsWith("MEDIA_ERROR:") -> Text(
+                "Photo ${index + 1} could not load: " + secureUrl.removePrefix("MEDIA_ERROR:"),
+                modifier = Modifier.padding(12.dp),
+                color = MaterialTheme.colorScheme.error
+            )
+            secureUrl.isBlank() -> CircularProgressIndicator()
+            else -> AsyncImage(
+                model = secureUrl,
+                contentDescription = "Post photo ${index + 1}",
+                modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 420.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
+    }
+}
+
+@Composable
 fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> Unit = {}, onOpenReel: () -> Unit = {},
     onHidePost: () -> Unit = {}, onCommentsClick: () -> Unit) {
     var liked by remember(post.id, currentUid) { mutableStateOf(false) }
@@ -4880,25 +4905,47 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                             offset = androidx.compose.ui.geometry.Offset(1.5f, 2f), blurRadius = 5f)
                     ))
             }
-            // Path-backed uploads intentionally store an empty mediaUrl; use storagePath as the media-presence signal.
-            if ((post.mediaUrl.isNotBlank() || post.storagePath.isNotBlank()) && (post.mediaType == "image" || post.mediaType == "gif")) {
+            // Multi-photo posts resolve each owned Storage path independently.
+            val postPhotoPaths = post.mediaPaths.ifEmpty {
+                listOfNotNull(post.storagePath.takeIf { it.isNotBlank() })
+            }
+            if (postPhotoPaths.isNotEmpty() && (post.mediaType == "image" || post.mediaType == "gif")) {
                 Spacer(Modifier.height(10.dp))
-                if (secureMediaUrl.startsWith("MEDIA_ERROR:")) {
-                    Text("Photo could not load: " + secureMediaUrl.removePrefix("MEDIA_ERROR:"),
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        color = MaterialTheme.colorScheme.error)
-                } else if (secureMediaUrl.isBlank()) {
-                    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                if (postPhotoPaths.size == 1) {
+                    if (secureMediaUrl.startsWith("MEDIA_ERROR:")) {
+                        Text("Photo could not load: " + secureMediaUrl.removePrefix("MEDIA_ERROR:"),
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            color = MaterialTheme.colorScheme.error)
+                    } else if (secureMediaUrl.isBlank()) {
+                        Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    } else {
+                        AsyncImage(
+                            model = secureMediaUrl,
+                            contentDescription = if (post.mediaType == "gif") "Animated GIF" else "Open post photo full screen",
+                            modifier = Modifier.fillMaxWidth().wrapContentHeight()
+                                .clickable { showPhotoViewer = true },
+                            contentScale = ContentScale.Fit
+                        )
                     }
                 } else {
-                    AsyncImage(
-                        model = secureMediaUrl,
-                        contentDescription = if (post.mediaType == "gif") "Animated GIF" else "Open post photo full screen",
-                        modifier = Modifier.fillMaxWidth().wrapContentHeight()
-                            .clickable { showPhotoViewer = true },
-                        contentScale = ContentScale.Fit
-                    )
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            postPhotoPaths.forEachIndexed { photoIndex, path ->
+                                FeedPostPhotoItem(post.id, path, photoIndex)
+                            }
+                        }
+                        Text(
+                            "${postPhotoPaths.size} photos · Swipe to view all",
+                            modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             } else if ((post.mediaUrl.isNotBlank() || post.storagePath.isNotBlank()) && (post.mediaType == "video" || post.postType == "reel")) {
                 Spacer(Modifier.height(8.dp))
