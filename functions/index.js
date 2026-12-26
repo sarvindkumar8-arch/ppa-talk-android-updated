@@ -1242,11 +1242,13 @@ exports.createStoryRecord = onCall({
     let verifiedStoragePath = "";
     if (storagePath) {
       const parts = storagePath.split("/");
-      if (parts.length !== 3 || parts[0] !== "stories" || parts[1] !== uid ||
+      if (parts.length !== 3 || !["stories", "reels"].includes(parts[0]) || parts[1] !== uid ||
           !parts[2] || parts[2] === "." || parts[2] === "..") {
         console.error("Story create denied", { diagnosticId, stage, reason: "storage-path-owner-mismatch", uid, folder: parts[0] || "", segmentCount: parts.length });
         throw new HttpsError("permission-denied", "Uploaded Story file does not belong to this account.", { diagnosticId, stage, reason: "storage-path-owner-mismatch" });
       }
+      // A Reel shared to Story references the already-uploaded Reel object.
+      // Only owner-scoped Story/Reel media paths are accepted.
       verifiedStoragePath = storagePath;
     } else if (!/^https:\/\//i.test(mediaUrl)) {
       throw new HttpsError("invalid-argument", "Story media is missing. Please upload the media again.", { diagnosticId, stage, reason: "missing-media" });
@@ -1340,16 +1342,24 @@ exports.deleteStoryRecord = onCall({
 
   const storagePath = typeof story.storagePath === "string" ? story.storagePath.trim() : "";
   if (storagePath) {
-    const expectedPrefix = "stories/" + uid + "/";
-    if (!storagePath.startsWith(expectedPrefix) || storagePath.split("/").length !== 3) {
-      console.error("Story delete rejected unsafe storage path", { uid, storyId, storagePath });
+    const parts = storagePath.split("/");
+    const validOwnerPath = parts.length === 3 &&
+      ["stories", "reels"].includes(parts[0]) &&
+      parts[1] === uid && Boolean(parts[2]) &&
+      parts[2] !== "." && parts[2] !== "..";
+    if (!validOwnerPath) {
+      console.error("Story delete rejected unsafe storage path", { uid, storyId, folder: parts[0] || "", segmentCount: parts.length });
       throw new HttpsError("failed-precondition", "Story media path is invalid. Contact support.");
     }
-    await getStorage().bucket().file(storagePath).delete({ ignoreNotFound: true });
+    // A Reel shared to Story must remain available on the Feed after the Story expires
+    // or is deleted. Delete the object only when it belongs to the dedicated stories folder.
+    if (parts[0] === "stories") {
+      await getStorage().bucket().file(storagePath).delete({ ignoreNotFound: true });
+    }
   }
 
   await storyRef.delete();
-  console.info("Story deleted", { uid, storyId, hadStorageObject: Boolean(storagePath) });
+  console.info("Story deleted", { uid, storyId, hadStorageObject: Boolean(storagePath), preservedReelObject: storagePath.startsWith("reels/") });
   return { success: true, deleted: true, storyId };
 });
 
