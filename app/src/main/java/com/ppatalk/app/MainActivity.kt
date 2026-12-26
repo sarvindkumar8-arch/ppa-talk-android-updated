@@ -9172,6 +9172,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                         "postType" to "post",
                                                         "photoKind" to if (isCover) "cover" else "profile",
                                                         "profileVisibility" to profileVisibility,
+                                                        "audience" to if (profileVisibility.equals("private", ignoreCase = true)) "friends" else "public",
                                                         "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                                                     )
                                                     FirebaseFirestore.getInstance().collection("posts").add(photoPost)
@@ -10535,6 +10536,9 @@ fun PublicProfileScreen(
     var actionMessage by remember(uid) { mutableStateOf("") }
     var selectedTab by remember(uid) { mutableStateOf("All") }
     var profilePosts by remember(uid) { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var profileAlbumPhotos by remember(uid) { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var profileAlbumPhotoIds by remember(uid) { mutableStateOf<Set<String>>(emptySet()) }
+    var profileAlbumPhotoCategories by remember(uid) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var profilePostCategories by remember(uid) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var profileGalleryFilter by remember(uid) { mutableStateOf("All photos") }
     var profilePostsLoading by remember(uid) { mutableStateOf(true) }
@@ -10642,7 +10646,7 @@ fun PublicProfileScreen(
                         error = exception.localizedMessage ?: "Profile photos and Reels could not be loaded."
                     }
                 } else if (snapshot != null) {
-                    profilePostCategories = snapshot.documents.associate { doc ->
+                    profilePostCategories = profileAlbumPhotoCategories + snapshot.documents.associate { doc ->
                         val kind = doc.getString("photoKind").orEmpty().lowercase()
                         doc.id to when {
                             kind == "cover" -> "Cover photos"
@@ -10677,6 +10681,61 @@ fun PublicProfileScreen(
                 }
             }
         onDispose { registration.remove() }
+    }
+
+    DisposableEffect(uid, currentUid, friendStatus, isPrivate) {
+        val canViewProfileAlbum = uid == currentUid || !isPrivate || friendStatus == "Friends"
+        if (!canViewProfileAlbum) {
+            profileAlbumPhotos = emptyList()
+            profileAlbumPhotoIds = emptySet()
+            profileAlbumPhotoCategories = emptyMap()
+            onDispose { }
+        } else {
+            val registration = db.collection("users").document(uid)
+                .collection("profilePhotos")
+                .addSnapshotListener { snapshot, exception ->
+                    if (exception != null) {
+                        profileAlbumPhotos = emptyList()
+                        profileAlbumPhotoIds = emptySet()
+                        profileAlbumPhotoCategories = emptyMap()
+                        android.util.Log.w("PpaPublicProfile", "Could not load profile photo album uid=$uid", exception)
+                    } else if (snapshot != null) {
+                        val albumPosts = snapshot.documents.mapNotNull { doc ->
+                            val photoUrl = doc.getString("photoUrl").orEmpty()
+                            val photoKind = doc.getString("photoKind").orEmpty().lowercase()
+                            if (photoKind !in listOf("profile", "cover") ||
+                                !(photoUrl.startsWith("https://") || photoUrl.startsWith("http://"))) {
+                                return@mapNotNull null
+                            }
+                            val syntheticId = "profile-album:${doc.id}"
+                            FeedPost(
+                                syntheticId,
+                                uid,
+                                displayName,
+                                if (photoKind == "cover") "Cover photo" else "Profile photo",
+                                doc.getTimestamp("createdAt")?.toDate(),
+                                photoUrl,
+                                "image",
+                                "post",
+                                "",
+                                "",
+                                thumbnailUrl = photoUrl,
+                                mediaPaths = emptyList()
+                            )
+                        }.sortedByDescending { it.createdAt?.time ?: 0L }
+                        profileAlbumPhotos = albumPosts
+                        profileAlbumPhotoIds = albumPosts.map { it.id }.toSet()
+                        profileAlbumPhotoCategories = snapshot.documents.mapNotNull { doc ->
+                            val kind = doc.getString("photoKind").orEmpty().lowercase()
+                            if (kind !in listOf("profile", "cover")) null
+                            else "profile-album:${doc.id}" to if (kind == "cover") "Cover photos" else "Profile pictures"
+                        }.toMap()
+                        profilePostCategories = profilePostCategories.filterKeys { !it.startsWith("profile-album:") } +
+                            profileAlbumPhotoCategories
+                    }
+                }
+            onDispose { registration.remove() }
+        }
     }
 
     // A private profile becomes visible to an accepted friend; keep privacy for everyone else.
@@ -11026,16 +11085,23 @@ fun PublicProfileScreen(
                             it.mediaType.contains("video", true)
                     }
                 } else {
-                    profilePosts.filter {
-                        it.mediaType.equals("image", true) || it.mediaType.equals("gif", true)
-                    }.filter { post ->
-                        when (profileGalleryFilter) {
-                            "Cover photos" -> profilePostCategories[post.id] == "Cover photos"
-                            "Profile pictures" -> profilePostCategories[post.id] == "Profile pictures"
-                            "Tagged photos" -> profilePostCategories[post.id] == "Tagged photos"
-                            else -> true
+                    (profilePosts + profileAlbumPhotos)
+                        .filter { it.mediaType.equals("image", true) || it.mediaType.equals("gif", true) }
+                        .distinctBy { post ->
+                            post.storagePath.takeIf { it.isNotBlank() }
+                                ?: post.mediaPaths.firstOrNull()?.takeIf { it.isNotBlank() }
+                                ?: firebaseStorageObjectPath(post.mediaUrl)
+                                ?: post.id
                         }
-                    }
+                        .filter { post ->
+                            when (profileGalleryFilter) {
+                                "Cover photos" -> profilePostCategories[post.id] == "Cover photos"
+                                "Profile pictures" -> profilePostCategories[post.id] == "Profile pictures"
+                                "Tagged photos" -> profilePostCategories[post.id] == "Tagged photos"
+                                else -> true
+                            }
+                        }
+                        .sortedByDescending { it.createdAt?.time ?: 0L }
                 }
                 if (!isProfileReelsTab) {
                     Row(
@@ -11074,7 +11140,10 @@ fun PublicProfileScreen(
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             rowPosts.forEach { post ->
                                 val isVideo = isProfileReelsTab
-                                val mediaUrl = if (isVideo) {
+                                val isAlbumPhoto = profileAlbumPhotoIds.contains(post.id)
+                                val mediaUrl = if (isAlbumPhoto) {
+                                    rememberSecureMediaUrl("image", "", "", post.mediaUrl)
+                                } else if (isVideo) {
                                     rememberSecureMediaUrl("reel", post.id, post.mediaPaths.firstOrNull() ?: post.storagePath, post.mediaUrl)
                                 } else {
                                     rememberSecureMediaUrl("image", post.id, post.mediaPaths.firstOrNull() ?: post.storagePath, post.mediaUrl)
