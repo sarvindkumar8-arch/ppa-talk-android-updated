@@ -12360,6 +12360,60 @@ private fun ppaRomanHindi(input: String): String {
     return out.toString()
 }
 
+@Composable
+private fun PPAUserAvatar(
+    uid: String,
+    fallbackPhotoUrl: String = "",
+    size: androidx.compose.ui.unit.Dp = 64.dp
+) {
+    var photoUrl by remember(uid, fallbackPhotoUrl) { mutableStateOf(fallbackPhotoUrl) }
+    DisposableEffect(uid, fallbackPhotoUrl) {
+        photoUrl = fallbackPhotoUrl
+        val db = FirebaseFirestore.getInstance()
+        // profileDirectory contains avatar URLs for public profiles. publicProfiles
+        // additionally supplies the current URL to accepted friends of private profiles.
+        val directoryRegistration = db.collection("profileDirectory").document(uid)
+            .addSnapshotListener { snapshot, _ ->
+                val directoryPhoto = snapshot?.getString("photoUrl").orEmpty()
+                if (directoryPhoto.startsWith("https://") || directoryPhoto.startsWith("http://")) {
+                    photoUrl = directoryPhoto
+                }
+            }
+        val profileRegistration = db.collection("publicProfiles").document(uid)
+            .addSnapshotListener { snapshot, _ ->
+                val profilePhoto = snapshot?.getString("photoUrl").orEmpty()
+                if (profilePhoto.startsWith("https://") || profilePhoto.startsWith("http://")) {
+                    photoUrl = profilePhoto
+                }
+            }
+        onDispose {
+            directoryRegistration.remove()
+            profileRegistration.remove()
+        }
+    }
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        if (photoUrl.startsWith("https://") || photoUrl.startsWith("http://")) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = "User profile photo",
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Icon(
+                Icons.Default.AccountCircle,
+                contentDescription = "Profile photo unavailable",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxSize().padding(2.dp)
+            )
+        }
+    }
+}
+
 data class PPAUser(val uid: String, val name: String, val photoUrl: String = "")
 
 @Composable
@@ -12495,12 +12549,8 @@ fun FriendsScreen(
                     val hasIncoming = requests.any { it["fromUid"] == person.uid }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Surface(Modifier.size(64.dp).clip(CircleShape).clickable { onOpenProfile(person.uid) },
-                            shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                            if (person.photoUrl.isNotBlank()) AsyncImage(model = person.photoUrl,
-                                contentDescription = person.name, modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                contentScale = ContentScale.Crop)
-                            else Icon(Icons.Default.AccountCircle, null, tint = RoyalBlue, modifier = Modifier.padding(4.dp))
+                        Box(Modifier.clickable { onOpenProfile(person.uid) }) {
+                            PPAUserAvatar(person.uid, person.photoUrl, 64.dp)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(person.name, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenProfile(person.uid) })
@@ -12536,18 +12586,10 @@ fun FriendsScreen(
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             val requestPerson = users.firstOrNull { it.uid == fromUid }
-                            Surface(modifier = Modifier.size(164.dp, 164.dp).clip(CircleShape)
-                                .clickable { onOpenProfile(fromUid) },
-                                shape = CircleShape, color = Color(0xFFE4E6EB)) {
-                                if (requestPerson?.photoUrl?.isNotBlank() == true) {
-                                    AsyncImage(model = requestPerson.photoUrl, contentDescription = "Friend profile",
-                                        modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                                } else {
-                                    Icon(Icons.Default.AccountCircle, contentDescription = "Friend profile",
-                                        tint = Color(0xFF7B8087), modifier = Modifier.padding(8.dp))
-                                }
+                            Box(Modifier.size(72.dp).clickable { onOpenProfile(fromUid) }) {
+                                PPAUserAvatar(fromUid, requestPerson?.photoUrl.orEmpty(), 72.dp)
                             }
-                            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(request["fromName"] ?: "PPA Talk user", style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenProfile(fromUid) })
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -12557,7 +12599,7 @@ fun FriendsScreen(
                                     }, modifier = Modifier.weight(1f).height(48.dp),
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))) {
-                                        Text("Confirm", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Confirm", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, fontSize = 14.sp)
                                     }
                                     Button(onClick = {
                                         db.collection("friendRequests").document(request["id"].orEmpty())
@@ -12567,7 +12609,7 @@ fun FriendsScreen(
                                     }, modifier = Modifier.weight(1f).height(48.dp),
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE4E6EB))) {
-                                        Text("Delete", color = Color(0xFF17191C), fontWeight = FontWeight.SemiBold)
+                                        Text("Delete", color = Color(0xFF17191C), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, fontSize = 14.sp)
                                     }
                                 }
                             }
@@ -12589,13 +12631,8 @@ fun FriendsScreen(
                     items(visibleFriends, key = { it.uid }) { friend ->
                         Row(Modifier.fillMaxWidth().clickable { onOpenProfile(friend.uid) }
                             .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(66.dp)) {
-                                Surface(Modifier.size(62.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                                    if (friend.photoUrl.isNotBlank()) AsyncImage(model = friend.photoUrl,
-                                        contentDescription = friend.name, modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                        contentScale = ContentScale.Crop)
-                                    else Icon(Icons.Default.AccountCircle, null, tint = RoyalBlue, modifier = Modifier.padding(4.dp))
-                                }
+                            Box(Modifier.size(68.dp)) {
+                                PPAUserAvatar(friend.uid, friend.photoUrl, 62.dp)
                                 if (friend.uid in onlineFriends) Surface(Modifier.size(15.dp).align(Alignment.BottomEnd),
                                     shape = CircleShape, color = Color(0xFF31C46C),
                                     border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface)) {}
@@ -12624,12 +12661,8 @@ fun FriendsScreen(
                     items(matches, key = { it.uid }) { person ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Surface(Modifier.size(66.dp).clickable { onOpenProfile(person.uid) },
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                                if (person.photoUrl.isNotBlank()) AsyncImage(model = person.photoUrl,
-                                    contentDescription = person.name, modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                    contentScale = ContentScale.Crop)
-                                else Icon(Icons.Default.AccountCircle, null, tint = RoyalBlue, modifier = Modifier.padding(4.dp))
+                            Box(Modifier.clickable { onOpenProfile(person.uid) }) {
+                                PPAUserAvatar(person.uid, person.photoUrl, 66.dp)
                             }
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(person.name, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenProfile(person.uid) })
