@@ -5866,6 +5866,9 @@ fun CreatePostScreen(
     var reelAffiliateLink by remember { mutableStateOf("") }
     var reelPlaylist by remember { mutableStateOf("") }
     var reelClosedCaptions by remember { mutableStateOf(true) }
+    var reelAllowRemixing by remember { mutableStateOf(true) }
+    var reelAllowComments by remember { mutableStateOf(true) }
+    var reelAllowDownloads by remember { mutableStateOf(false) }
     var reelSettingsExpanded by remember { mutableStateOf(false) }
     var reelSettingsNotice by remember { mutableStateOf("") }
     var showGifPicker by remember { mutableStateOf(false) }
@@ -7106,9 +7109,36 @@ fun CreatePostScreen(
                         SettingRow("⌄", "See more settings", if (reelSettingsExpanded) "Hide additional settings" else "More publishing options",
                             if (reelSettingsExpanded) "⌃" else "⌄") { reelSettingsExpanded = !reelSettingsExpanded }
                         if (reelSettingsExpanded) {
-                            SettingRow("🔒", "Allow remixing", "Other people can remix your Reel") { reelSettingsNotice = "remix" }
-                            SettingRow("💬", "Allow comments", "Comments are enabled") { reelSettingsNotice = "comments" }
-                            SettingRow("⬇", "Allow downloads", "Control whether viewers can download") { reelSettingsNotice = "downloads" }
+                            Row(Modifier.fillMaxWidth().clickable { reelAllowRemixing = !reelAllowRemixing }
+                                .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("🔒", modifier = Modifier.padding(end = 14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Allow remixing", style = MaterialTheme.typography.titleMedium)
+                                    Text(if (reelAllowRemixing) "Other people can remix your Reel" else "Remixing is disabled",
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = reelAllowRemixing, onCheckedChange = { reelAllowRemixing = it })
+                            }
+                            Row(Modifier.fillMaxWidth().clickable { reelAllowComments = !reelAllowComments }
+                                .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("💬", modifier = Modifier.padding(end = 14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Allow comments", style = MaterialTheme.typography.titleMedium)
+                                    Text(if (reelAllowComments) "Comments are enabled" else "Comments are disabled",
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = reelAllowComments, onCheckedChange = { reelAllowComments = it })
+                            }
+                            Row(Modifier.fillMaxWidth().clickable { reelAllowDownloads = !reelAllowDownloads }
+                                .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("⬇", modifier = Modifier.padding(end = 14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Allow downloads", style = MaterialTheme.typography.titleMedium)
+                                    Text(if (reelAllowDownloads) "Viewers can download this Reel" else "Downloads are disabled",
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = reelAllowDownloads, onCheckedChange = { reelAllowDownloads = it })
+                            }
                         }
                         Spacer(Modifier.height(16.dp))
                     }
@@ -7164,6 +7194,8 @@ fun CreatePostScreen(
                                     "affiliateLink" to reelAffiliateLink.trim(), "playlist" to reelPlaylist,
                                     "shareToGroups" to reelShareToGroups, "aiLabel" to reelAiLabel,
                                     "boostRequested" to reelBoost, "closedCaptions" to reelClosedCaptions,
+                                    "allowRemixing" to reelAllowRemixing, "allowComments" to reelAllowComments,
+                                    "allowDownloads" to reelAllowDownloads,
                                     "overlayText" to reelOverlayText, "sticker" to reelSticker, "effect" to reelEffect,
                                     "originalAudioMuted" to videoMuted,
                                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
