@@ -6273,7 +6273,6 @@ private fun LocationPickerSection(
         }
     }
     }
-}
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
