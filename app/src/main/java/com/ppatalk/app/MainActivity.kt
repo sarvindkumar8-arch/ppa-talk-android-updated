@@ -8818,11 +8818,6 @@ private fun GifPickerDialog(
                 }
             }
         }
-        LaunchedEffect(showGifPicker) {
-            loading = true
-            items = withContext(Dispatchers.IO) { loadLocalGifs(context) }
-            loading = false
-        }
 }
 
 @Composable
