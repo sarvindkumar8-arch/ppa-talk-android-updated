@@ -4012,18 +4012,32 @@ fun StoriesStrip(uid: String, displayName: String) {
                     TextButton(enabled = !deletingStory, onClick = {
                         deletingStory = true
                         actionMessage = "Deleting story..."
-                        FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("deleteStoryRecord")
-                            .call(mapOf("storyId" to storyId))
-                            .addOnSuccessListener {
-                                showDeleteStoryConfirm = false
-                                viewingStory = null
-                                deletingStory = false
-                                actionMessage = ""
-                            }
-                            .addOnFailureListener { error ->
-                                deletingStory = false
-                                actionMessage = error.localizedMessage ?: "Story could not be deleted."
-                            }
+                        val signedInUser = FirebaseAuth.getInstance().currentUser
+                        if (signedInUser == null || signedInUser.uid != uid) {
+                            deletingStory = false
+                            actionMessage = "Your login session has expired. Please sign in again."
+                        } else {
+                            // Refresh the Firebase ID token before calling the protected function.
+                            signedInUser.getIdToken(true)
+                                .addOnSuccessListener {
+                                    FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("deleteStoryRecord")
+                                        .call(mapOf("storyId" to storyId))
+                                        .addOnSuccessListener {
+                                            showDeleteStoryConfirm = false
+                                            viewingStory = null
+                                            deletingStory = false
+                                            actionMessage = ""
+                                        }
+                                        .addOnFailureListener { error ->
+                                            deletingStory = false
+                                            actionMessage = "Story delete failed: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                                        }
+                                }
+                                .addOnFailureListener { error ->
+                                    deletingStory = false
+                                    actionMessage = "Login token refresh failed: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                                }
+                        }
                     }) { Text(if (deletingStory) "Deleting..." else "Delete", color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = { TextButton(enabled = !deletingStory, onClick = { showDeleteStoryConfirm = false }) { Text("Cancel") } }
