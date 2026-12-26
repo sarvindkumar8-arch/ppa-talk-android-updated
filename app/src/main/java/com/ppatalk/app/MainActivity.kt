@@ -2354,7 +2354,7 @@ private fun formatFeedPostTime(createdAt: Date, nowMillis: Long = System.current
     }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList())
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList(), val aiLabel: Boolean = false)
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
@@ -2554,7 +2554,8 @@ fun ReelsScreen(
                                         doc.getString("textShadowColor") ?: "00000000", doc.getBoolean("textBold") ?: false,
                                         doc.getBoolean("textItalic") ?: false, doc.getString("textSizeStyle") ?: "Normal",
                                         doc.getString("statusType").orEmpty(), doc.getString("statusEmoji").orEmpty(),
-                                        doc.getString("statusLabel").orEmpty(), doc.getString("statusDetail").orEmpty(), doc.getString("location").orEmpty())
+                                        doc.getString("statusLabel").orEmpty(), doc.getString("statusDetail").orEmpty(), doc.getString("location").orEmpty(),
+                                        aiLabel = doc.getBoolean("aiLabel") == true)
                                 }
                                 reels = (reels.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -4901,7 +4902,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     if (post.createdAt != null) Text(
-                        formatFeedPostTime(post.createdAt),
+                        (if (post.aiLabel) "AI content · " else "") + formatFeedPostTime(post.createdAt),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
