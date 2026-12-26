@@ -3741,6 +3741,8 @@ fun StoriesStrip(uid: String, displayName: String) {
     viewingStory?.let { story ->
         var replyText by remember(story["id"]) { mutableStateOf("") }
         var showStoryMenu by remember(story["id"]) { mutableStateOf(false) }
+        var showDeleteStoryConfirm by remember(story["id"]) { mutableStateOf(false) }
+        var deletingStory by remember(story["id"]) { mutableStateOf(false) }
         var showAllStoryIcons by remember(story["id"]) { mutableStateOf(false) }
         var actionMessage by remember(story["id"]) { mutableStateOf("") }
         val storyOwnerUid = story["uid"] as? String ?: ""
@@ -3914,6 +3916,13 @@ fun StoriesStrip(uid: String, displayName: String) {
                                     }
                                     shareContext.startActivity(Intent.createChooser(send, "Share story"))
                                 })
+                                if (storyOwnerUid == uid) {
+                                    DropdownMenuItem(
+                                        text = { Text("Delete story", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                        onClick = { showStoryMenu = false; showDeleteStoryConfirm = true }
+                                    )
+                                }
                                 DropdownMenuItem(text = { Text("Close") }, onClick = { showStoryMenu = false; viewingStory = null })
                             }
                         }
@@ -3993,6 +4002,32 @@ fun StoriesStrip(uid: String, displayName: String) {
                     if (actionMessage.isNotBlank()) Text(actionMessage, color = Color.White, style = MaterialTheme.typography.labelSmall)
                 }
             }
+        }
+        if (showDeleteStoryConfirm && storyOwnerUid == uid) {
+            AlertDialog(
+                onDismissRequest = { if (!deletingStory) showDeleteStoryConfirm = false },
+                title = { Text("Delete story?") },
+                text = { Text("This story will be permanently removed for everyone. This action cannot be undone.") },
+                confirmButton = {
+                    TextButton(enabled = !deletingStory, onClick = {
+                        deletingStory = true
+                        actionMessage = "Deleting story..."
+                        FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("deleteStoryRecord")
+                            .call(mapOf("storyId" to storyId))
+                            .addOnSuccessListener {
+                                showDeleteStoryConfirm = false
+                                viewingStory = null
+                                deletingStory = false
+                                actionMessage = ""
+                            }
+                            .addOnFailureListener { error ->
+                                deletingStory = false
+                                actionMessage = error.localizedMessage ?: "Story could not be deleted."
+                            }
+                    }) { Text(if (deletingStory) "Deleting..." else "Delete", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(enabled = !deletingStory, onClick = { showDeleteStoryConfirm = false }) { Text("Cancel") } }
+            )
         }
     }
 }
