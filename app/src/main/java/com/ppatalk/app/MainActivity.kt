@@ -2341,6 +2341,19 @@ private fun acceptFriendRequestSafely(
     }.addOnFailureListener { onResult(false, it.localizedMessage ?: "Could not load your directory entry.") }
 }
 
+private fun formatFeedPostTime(createdAt: Date, nowMillis: Long = System.currentTimeMillis()): String {
+    val elapsedMillis = (nowMillis - createdAt.time).coerceAtLeast(0L)
+    val minute = 60_000L
+    val hour = 60L * minute
+    val day = 24L * hour
+    return when {
+        elapsedMillis < minute -> "Just now"
+        elapsedMillis < hour -> "${elapsedMillis / minute}m"
+        elapsedMillis < day -> "${elapsedMillis / hour}h"
+        else -> DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(createdAt)
+    }
+}
+
 data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList())
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
@@ -4860,36 +4873,38 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
     }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(38.dp).clip(CircleShape).clickable(onClick = onOpenAuthorProfile)) {
                     UserProfileAvatar(post.uid, 38.dp)
                 }
                 Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    TextButton(onClick = onOpenAuthorProfile, contentPadding = PaddingValues(0.dp)) {
-                        Text(
-                            text = androidx.compose.ui.text.buildAnnotatedString {
-                                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
-                                append(post.authorName)
-                                pop()
-                                val statusText = listOf(post.statusLabel, post.statusDetail)
-                                    .filter { it.isNotBlank() }.joinToString(" ")
-                                if (statusText.isNotBlank()) {
-                                    append(" — ")
-                                    if (post.statusEmoji.isNotBlank()) append(post.statusEmoji + " ")
-                                    append(statusText)
-                                }
-                                if (post.location.isNotBlank()) {
-                                    append(" — 📍 ")
-                                    append(post.location)
-                                }
-                            },
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-                    if (post.createdAt != null) Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(post.createdAt),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = androidx.compose.ui.text.buildAnnotatedString {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
+                            append(post.authorName)
+                            pop()
+                            val statusText = listOf(post.statusLabel, post.statusDetail)
+                                .filter { it.isNotBlank() }.joinToString(" ")
+                            if (statusText.isNotBlank()) {
+                                append(" — ")
+                                if (post.statusEmoji.isNotBlank()) append(post.statusEmoji + " ")
+                                append(statusText)
+                            }
+                            if (post.location.isNotBlank()) {
+                                append(" — 📍 ")
+                                append(post.location)
+                            }
+                        },
+                        modifier = Modifier.clickable(onClick = onOpenAuthorProfile),
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    if (post.createdAt != null) Text(
+                        formatFeedPostTime(post.createdAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 if (post.uid != currentUid && post.postType == "reel") {
                     OutlinedButton(onClick = onOpenAuthorProfile, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
