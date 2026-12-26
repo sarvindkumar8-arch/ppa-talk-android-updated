@@ -4411,42 +4411,78 @@ Button(
                         return@Button
                     }
                     fun saveStory(url: String, storagePath: String = "") {
-                        val now = System.currentTimeMillis()
-                        // Firestore posts/stories rules require a non-empty author name (max 80 chars).
                         val storyAuthorName = displayName.trim().ifBlank { "PPA Talk user" }.take(80)
-                        val reelData = hashMapOf(
-                            "uid" to authenticatedUid,
-                            "authorName" to storyAuthorName,
-                            "text" to "",
-                            "mediaUrl" to if (storagePath.isBlank()) url else "",
-                            "storagePath" to storagePath,
-                            "mediaType" to mediaType,
-                            "postType" to "reel",
-                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        if (publishAsReel) {
+                            // Keep the existing Reel publishing path unchanged.
+                            val reelData = hashMapOf(
+                                "uid" to authenticatedUid,
+                                "authorName" to storyAuthorName,
+                                "text" to "",
+                                "mediaUrl" to if (storagePath.isBlank()) url else "",
+                                "storagePath" to storagePath,
+                                "mediaType" to mediaType,
+                                "postType" to "reel",
+                                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )
+                            android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-firestore-create uid=$authenticatedUid pathPresent=${storagePath.isNotBlank()}")
+                            FirebaseFirestore.getInstance().collection("posts").add(reelData)
+                                .addOnSuccessListener { snapshot ->
+                                    android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-create-success documentId=${snapshot.id}")
+                                    busy = false
+                                    onDismiss()
+                                }
+                                .addOnFailureListener { e ->
+                                    busy = false
+                                    val code = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
+                                    android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-firestore-create-failed code=$code uid=$authenticatedUid", e)
+                                    message = "Reel save failed [$code]: " + (e.localizedMessage ?: e.javaClass.simpleName)
+                                }
+                            return
+                        }
+
+                        android.util.Log.i(
+                            "PPA_STORY_PUBLISH",
+                            "stage=story-record-create-start uid=$authenticatedUid mediaType=$mediaType storagePathPresent=${storagePath.isNotBlank()} mediaUrlPresent=${url.isNotBlank()}"
                         )
-                        val storyData = hashMapOf(
-                            "uid" to authenticatedUid,
-                            "authorName" to storyAuthorName,
-                            "mediaUrl" to if (storagePath.isBlank()) url else "",
-                            "storagePath" to storagePath,
-                            "mediaType" to mediaType,
-                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                            "expiresAt" to com.google.firebase.Timestamp(Date(now + 24L * 60L * 60L * 1000L))
-                        )
-                        val collection = if (publishAsReel) "posts" else "stories"
-                        val payload: Map<String, Any> = if (publishAsReel) reelData else storyData
-                        FirebaseFirestore.getInstance().collection(collection).add(payload)
-                            .addOnSuccessListener { busy = false; onDismiss() }
-                            .addOnFailureListener { e ->
+                        message = "Media uploaded. Saving Story securely..."
+                        FirebaseFunctions.getInstance("asia-south1")
+                            .getHttpsCallable("createStoryRecord")
+                            .call(
+                                mapOf(
+                                    "authorName" to storyAuthorName,
+                                    "mediaType" to mediaType,
+                                    "storagePath" to storagePath,
+                                    "mediaUrl" to url
+                                )
+                            )
+                            .addOnSuccessListener { result ->
+                                val data = result.data as? Map<*, *>
+                                val storyId = data?.get("storyId") as? String
+                                val diagnosticId = data?.get("diagnosticId") as? String ?: "not-returned"
+                                if (storyId.isNullOrBlank()) {
+                                    busy = false
+                                    android.util.Log.e("PPA_STORY_PUBLISH", "stage=story-record-invalid-response diagnosticId=$diagnosticId resultKeys=${data?.keys}")
+                                    message = "Story uploaded but server returned no Story ID. Diagnostic: $diagnosticId"
+                                } else {
+                                    android.util.Log.i("PPA_STORY_PUBLISH", "stage=story-record-create-success storyId=$storyId diagnosticId=$diagnosticId")
+                                    busy = false
+                                    onDismiss()
+                                }
+                            }
+                            .addOnFailureListener { error ->
                                 busy = false
-                                val firestoreCode = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
+                                val callableError = error as? com.google.firebase.functions.FirebaseFunctionsException
+                                val code = callableError?.code?.name ?: "UNKNOWN"
+                                val details = callableError?.details as? Map<*, *>
+                                val diagnosticId = details?.get("diagnosticId")?.toString() ?: "not-returned"
+                                val stage = details?.get("stage")?.toString() ?: "client-call-or-network"
+                                val reason = details?.get("reason")?.toString() ?: "not-returned"
                                 android.util.Log.e(
                                     "PPA_STORY_PUBLISH",
-                                    "Firestore create failed collection=$collection uid=$authenticatedUid storagePath=$storagePath mediaType=$mediaType payloadKeys=${payload.keys} code=$firestoreCode",
-                                    e
+                                    "stage=story-record-create-failed code=$code diagnosticId=$diagnosticId serverStage=$stage reason=$reason uid=$authenticatedUid storagePath=$storagePath mediaType=$mediaType",
+                                    error
                                 )
-                                message = (if (publishAsReel) "Reel" else "Story") +
-                                    " save failed [$firestoreCode]: " + (e.localizedMessage ?: e.javaClass.simpleName)
+                                message = "Story save failed [$code]. Stage: $stage. Reason: $reason. Diagnostic: $diagnosticId"
                             }
                     }
                     fun uploadStoryFile(uri: Uri) {
