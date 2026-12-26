@@ -8949,8 +8949,9 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                 } else {
                                                     photoUrl = displayDownload.toString()
                                                     photoOriginalUrl = originalRef.path
-                                                // Save every profile/cover upload in the owner's private Photos album,
-                                                // independent of public/private profile visibility.
+                                                }
+                                                // Save both profile and cover uploads in the owner's private Photos album.
+                                                // Keep the correct current-photo fields in users/{uid} as well.
                                                 val savedPhotoId = (if (isCover) "cover_" else "profile_") + System.currentTimeMillis().toString()
                                                 firestore.collection("users").document(uid)
                                                     .collection("profilePhotos").document(savedPhotoId).set(mapOf(
@@ -8963,21 +8964,23 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                     ))
                                                     .addOnFailureListener { albumException ->
                                                         android.util.Log.e("PpaProfileMedia", "Profile/cover photo album save failed", albumException)
+                                                        message = if (isCover) "Cover photo uploaded, but album save failed: ${albumException.localizedMessage ?: "unknown error"}"
+                                                            else "Profile photo uploaded, but album save failed: ${albumException.localizedMessage ?: "unknown error"}"
                                                     }
-                                                    // Keep the signed-in owner's private user document in sync.
-                                                    // Private profiles intentionally omit photoUrl from profileDirectory;
-                                                    // avatar widgets must still have an owner-authorized source.
-                                                    firestore.collection("users").document(uid).set(
-                                                        mapOf(
-                                                            "uid" to uid,
-                                                            "photoUrl" to displayDownload.toString(),
-                                                            "photoOriginalPath" to originalRef.path,
-                                                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                                        ),
-                                                        com.google.firebase.firestore.SetOptions.merge()
-                                                    ).addOnFailureListener { userPhotoException ->
-                                                        android.util.Log.w("PpaProfileMedia", "Owner avatar sync failed", userPhotoException)
-                                                    }
+                                                val ownerPhotoFields = if (isCover) mapOf(
+                                                    "coverPhotoUrl" to displayDownload.toString(),
+                                                    "coverPhotoOriginalPath" to originalRef.path,
+                                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                ) else mapOf(
+                                                    "photoUrl" to displayDownload.toString(),
+                                                    "photoOriginalPath" to originalRef.path,
+                                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                )
+                                                firestore.collection("users").document(uid).set(
+                                                    mapOf("uid" to uid) + ownerPhotoFields,
+                                                    com.google.firebase.firestore.SetOptions.merge()
+                                                ).addOnFailureListener { userPhotoException ->
+                                                    android.util.Log.w("PpaProfileMedia", "Owner profile/cover sync failed", userPhotoException)
                                                 }
                                                 // Directory sync is separate and non-blocking: it must not
                                                 // reject/rollback the primary profile media save.
