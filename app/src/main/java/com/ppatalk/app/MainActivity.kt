@@ -6532,7 +6532,7 @@ fun CreatePostScreen(
                         "textShadowColor" to postFontShadowColor,
                         "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
                         "storagePath" to storagePath,
-                        "mediaPaths" to mediaPaths.ifEmpty { listOfNotNull(storagePath.takeIf { it.isNotBlank() }) },
+                        "mediaPaths" to mediaPaths.filter { it.isNotBlank() }.distinct().ifEmpty { listOfNotNull(storagePath.takeIf { it.isNotBlank() }) },
                         "mediaType" to mediaType,
                         "postType" to if (mediaType == "video") "reel" else "post",
                         "audience" to (if (mediaType == "video") reelAudience else postAudience).lowercase(),
@@ -6634,10 +6634,20 @@ fun CreatePostScreen(
                 if (mediaType == "image" && selectedPostPhotos.size > 1) {
                     val photoUris = selectedPostPhotos.toList()
                     val uploadedPaths = mutableListOf<String>()
+                    val uploadedHashes = mutableListOf<String>()
                     val storage = FirebaseStorage.getInstance().reference
                     fun uploadNextPhoto(index: Int) {
                         if (index >= photoUris.size) {
-                            savePost("", uploadedPaths.firstOrNull().orEmpty(), uploadedPaths.toList())
+                            val uniquePaths = uploadedPaths.distinct()
+                            android.util.Log.i("PpaFeedUpload", "Multi-photo upload complete selected=${photoUris.size} uploaded=${uploadedPaths.size} uniquePaths=${uniquePaths.size} sha256=${uploadedHashes.joinToString(",")}")
+                            if (uploadedPaths.size != photoUris.size || uniquePaths.size != photoUris.size) {
+                                uploadedPaths.forEach { path -> storage.child(path).delete() }
+                                busy = false
+                                message = "Photo upload verification failed. Please try selecting the photos again."
+                                android.util.Log.e("PpaFeedUpload", "Multi-photo verification failed selected=${photoUris.size} uploaded=${uploadedPaths.size} uniquePaths=${uniquePaths.size}")
+                                return
+                            }
+                            savePost("", uploadedPaths.firstOrNull().orEmpty(), uniquePaths)
                             return
                         }
                         val photoUri = photoUris[index]
@@ -6650,9 +6660,16 @@ fun CreatePostScreen(
                                 cachedPhoto.outputStream().use { output -> input.copyTo(output) }
                             } ?: throw java.io.IOException("Photo " + (index + 1) + " could not be opened.")
                             if (!cachedPhoto.exists() || cachedPhoto.length() <= 0L) throw java.io.IOException("Photo " + (index + 1) + " is empty.")
-                            val objectPath = "post_photos/" + uid + "/" + System.currentTimeMillis() + "_" + index + ".jpg"
+                            val photoHash = java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(cachedPhoto.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
+                            val objectPath = "post_photos/" + uid + "/" + System.currentTimeMillis() + "_" + index + "_" + photoHash.take(12) + ".jpg"
                             val photoRef = storage.child(objectPath)
-                            val metadata = com.google.firebase.storage.StorageMetadata.Builder().setContentType("image/jpeg").build()
+                            val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                                .setContentType("image/jpeg")
+                                .setCustomMetadata("ppaPhotoIndex", index.toString())
+                                .setCustomMetadata("ppaPhotoSha256", photoHash)
+                                .build()
+                            android.util.Log.i("PpaFeedUpload", "Prepared multi-photo index=${index + 1}/${photoUris.size} bytes=${cachedPhoto.length()} sha256=$photoHash sourceUri=$photoUri target=$objectPath")
                             message = "Uploading photo " + (index + 1) + " of " + photoUris.size + "…"
                             photoRef.putFile(Uri.fromFile(cachedPhoto), metadata)
                                 .addOnProgressListener { snapshot ->
@@ -6663,6 +6680,8 @@ fun CreatePostScreen(
                                 .addOnSuccessListener {
                                     cachedPhoto.delete()
                                     uploadedPaths.add(objectPath)
+                                    uploadedHashes.add(photoHash)
+                                    android.util.Log.i("PpaFeedUpload", "Uploaded multi-photo index=${index + 1}/${photoUris.size} path=$objectPath sha256=$photoHash")
                                     uploadNextPhoto(index + 1)
                                 }
                                 .addOnFailureListener { error ->
