@@ -6109,6 +6109,26 @@ fun CreatePostScreen(
                 TextButton(onClick = { selectedMedia = null; mediaType = ""; selectedPhotoFilter = "Original"; photoBrightness = 0f; photoContrast = 1f; photoSaturation = 1f }) { Text("Remove") }
             }
             if (mediaType == "image" || mediaType == "gif") {
+                if (selectedPostPhotos.size > 1) {
+                    Text("${selectedPostPhotos.size} photos selected", modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        selectedPostPhotos.forEachIndexed { photoIndex, photoUri ->
+                            AsyncImage(
+                                model = photoUri,
+                                contentDescription = "Selected photo ${photoIndex + 1}",
+                                modifier = Modifier.size(92.dp).clip(RoundedCornerShape(10.dp))
+                                    .border(if (photoIndex == 0) 2.dp else 1.dp,
+                                        if (photoIndex == 0) RoyalBlue else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+                }
                 AsyncImage(
                     model = uri, contentDescription = if (mediaType == "gif") "Animated GIF preview" else "Full photo preview",
                     modifier = Modifier.fillMaxWidth().wrapContentHeight(),
