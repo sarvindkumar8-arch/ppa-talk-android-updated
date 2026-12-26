@@ -8635,10 +8635,25 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                 Regex("^" + expectedFolder + "/" + Regex.escape(uid) + "/original_[A-Za-z0-9_.-]+$")
             )
             if (!validOriginalPath) {
-                if (item.url.isNotBlank()) {
-                    selectedGalleryItem = item.copy(securePath = null)
+                val displaySource = item.url.takeIf { it.isNotBlank() }
+                    ?: path.orEmpty()
+                if (displaySource.isNotBlank()) {
+                    // Legacy cover/profile records may not use original_<timestamp>.jpg.
+                    // Resolve their own display object directly rather than showing a
+                    // misleading profile-photo error or opening a blank gallery tile.
+                    val displayPath = firebaseStorageObjectPath(displaySource) ?: displaySource
+                    FirebaseStorage.getInstance().reference.child(displayPath).downloadUrl
+                        .addOnSuccessListener { freshUrl ->
+                            selectedGalleryItem = item.copy(url = freshUrl.toString(), securePath = null)
+                        }
+                        .addOnFailureListener { error ->
+                            android.util.Log.e("PpaProfileGallery", "Legacy profile/cover display URL refresh failed id=${item.id} path=$displayPath", error)
+                            message = error.localizedMessage ?: "Profile/cover photo URL resolve nahi ho paya."
+                            isError = true
+                        }
                 } else {
-                    message = "Profile photo URL nahi mil paya. Photo dobara upload karein."
+                    message = if (item.id.contains("cover")) "Cover photo URL nahi mila. Cover photo dobara upload karein."
+                        else "Profile photo URL nahi mila. Profile photo dobara upload karein."
                     isError = true
                 }
                 return
@@ -8800,11 +8815,16 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         val url = doc.getString("photoUrl").orEmpty()
                         val originalPath = doc.getString("photoOriginalPath").orEmpty()
                         val photoKind = doc.getString("photoKind").orEmpty().lowercase()
-                        if (url.isBlank() || originalPath.isBlank() || photoKind !in listOf("profile", "cover")) null else ProfileGalleryItem(
-                            doc.id, url, url, "image",
+                        // Older/partially-written cover album records can have the original
+                        // Storage path but no display URL. Keep the record and resolve its
+                        // display object instead of dropping it and rendering an empty tile.
+                        val displaySource = url.ifBlank { originalPath }
+                        if (displaySource.isBlank() || photoKind !in listOf("profile", "cover")) null else ProfileGalleryItem(
+                            doc.id, displaySource, displaySource, "image",
                             if (photoKind == "cover") "Cover photos" else "Profile pictures",
                             if (photoKind == "cover") "Cover photo" else "Profile photo",
-                            originalPath, doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
+                            originalPath.ifBlank { firebaseStorageObjectPath(url).orEmpty() },
+                            doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
                     }.sortedByDescending { it.createdAt }
                 }
             }
