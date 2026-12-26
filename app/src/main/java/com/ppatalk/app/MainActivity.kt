@@ -5670,6 +5670,7 @@ fun CreatePostScreen(
     var gallerySelectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedReelPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var selectedPostPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var selectedPostPhotoIndex by remember { mutableIntStateOf(0) }
     var reelPhotoDurationSeconds by remember { mutableIntStateOf(3) }
     var reelExporting by remember { mutableStateOf(false) }
     var reelExportError by remember { mutableStateOf("") }
@@ -5692,6 +5693,7 @@ fun CreatePostScreen(
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         selectedPostPhotos = uris.distinct().take(10)
+        selectedPostPhotoIndex = 0
         selectedMedia = selectedPostPhotos.firstOrNull()
         mediaType = if (selectedMedia == null) "" else "image"
         selectedPhotoFilter = "Original"
@@ -5702,6 +5704,7 @@ fun CreatePostScreen(
     val addMorePhotosPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
             selectedPostPhotos = (selectedPostPhotos + uris).distinct().take(10)
+            selectedPostPhotoIndex = 0
             selectedMedia = selectedPostPhotos.firstOrNull()
             mediaType = if (selectedMedia == null) "" else "image"
         }
@@ -6107,7 +6110,7 @@ fun CreatePostScreen(
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(if (mediaType == "video") "Video selected" else "Photo preview", color = RoyalBlue,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { selectedMedia = null; mediaType = ""; selectedPhotoFilter = "Original"; photoBrightness = 0f; photoContrast = 1f; photoSaturation = 1f }) { Text("Remove") }
+                TextButton(onClick = { selectedMedia = null; selectedPostPhotos = emptyList(); selectedPostPhotoIndex = 0; mediaType = ""; selectedPhotoFilter = "Original"; photoBrightness = 0f; photoContrast = 1f; photoSaturation = 1f }) { Text("Remove") }
             }
             if (mediaType == "image" || mediaType == "gif") {
                 if (selectedPostPhotos.size > 1) {
@@ -6122,9 +6125,10 @@ fun CreatePostScreen(
                                 model = photoUri,
                                 contentDescription = "Selected photo ${photoIndex + 1}",
                                 modifier = Modifier.size(92.dp).clip(RoundedCornerShape(10.dp))
-                                    .border(if (photoIndex == 0) 2.dp else 1.dp,
-                                        if (photoIndex == 0) RoyalBlue else MaterialTheme.colorScheme.outline,
-                                        RoundedCornerShape(10.dp)),
+                                    .border(if (photoIndex == selectedPostPhotoIndex) 2.dp else 1.dp,
+                                        if (photoIndex == selectedPostPhotoIndex) RoyalBlue else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp))
+                                    .clickable { selectedPostPhotoIndex = photoIndex; selectedMedia = photoUri; selectedPhotoFilter = "Original"; photoBrightness = 0f; photoContrast = 1f; photoSaturation = 1f },
                                 contentScale = ContentScale.Crop
                             )
                         }
@@ -7563,7 +7567,11 @@ fun CreatePostScreen(
             onSave = { _, croppedBytes ->
                 val croppedFile = java.io.File(context.cacheDir, "ppa_post_crop_" + System.currentTimeMillis() + ".jpg")
                 croppedFile.writeBytes(croppedBytes)
-                selectedMedia = Uri.fromFile(croppedFile)
+                val croppedUri = Uri.fromFile(croppedFile)
+                selectedMedia = croppedUri
+                if (selectedPostPhotos.isNotEmpty() && selectedPostPhotoIndex in selectedPostPhotos.indices) {
+                    selectedPostPhotos = selectedPostPhotos.toMutableList().also { it[selectedPostPhotoIndex] = croppedUri }
+                }
                 selectedPhotoFilter = "Original"
                 photoBrightness = 0f
                 photoContrast = 1f
