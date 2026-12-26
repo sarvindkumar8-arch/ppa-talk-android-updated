@@ -2749,12 +2749,15 @@ private fun ReelFullscreenViewer(
                     ids.forEach { savedId ->
                             db.collection("posts").document(savedId).get().addOnSuccessListener { doc ->
                                 if (doc.exists() && (doc.getString("mediaType") == "video" || doc.getString("postType") == "reel")) {
-                                    val item = FeedPost(doc.id, doc.getString("uid").orEmpty(),
+                                    val item = if (doc.getString("status") == "scheduled" &&
+                                        (doc.getTimestamp("scheduledAt")?.toDate()?.time ?: Long.MAX_VALUE) > System.currentTimeMillis()) return@mapNotNull null
+                                    FeedPost(doc.id, doc.getString("uid").orEmpty(),
                                         doc.getString("authorName") ?: "PPA CONNECT user",
                                         doc.getString("text").orEmpty(), doc.getTimestamp("createdAt")?.toDate(),
                                         doc.getString("mediaUrl").orEmpty(), doc.getString("mediaType").orEmpty(),
                                         doc.getString("postType").orEmpty(), doc.getString("storagePath").orEmpty(),
-                                        thumbnailUrl = doc.getString("thumbnailUrl").orEmpty())
+                                        thumbnailUrl = doc.getString("thumbnailUrl").orEmpty(),
+                                        aiLabel = doc.getBoolean("aiLabel") == true)
                                     savedLibraryReels = (savedLibraryReels.filterNot { it.id == item.id } + item)
                                         .sortedByDescending { it.createdAt?.time ?: 0L }
                                 }
@@ -3402,7 +3405,7 @@ fun HomeFeed(
                             doc.getString("mediaUrl") ?: "", doc.getString("mediaType") ?: "",
                             doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
                             statusType = doc.getString("statusType").orEmpty(), statusEmoji = doc.getString("statusEmoji").orEmpty(),
-                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty(), location = doc.getString("location").orEmpty(), mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty()).ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) })
+                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty(), location = doc.getString("location").orEmpty(), mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty()).ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) }, aiLabel = doc.getBoolean("aiLabel") == true)
                     }
                     posts = (posts.filterNot { it.uid == currentUid } + ownPosts)
                         .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -3442,7 +3445,7 @@ fun HomeFeed(
                                         doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl") ?: "",
                                         doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
                             statusType = doc.getString("statusType").orEmpty(), statusEmoji = doc.getString("statusEmoji").orEmpty(),
-                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty(), location = doc.getString("location").orEmpty(), mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty()).ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) })
+                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty(), location = doc.getString("location").orEmpty(), mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty()).ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) }, aiLabel = doc.getBoolean("aiLabel") == true)
                                 }
                                 posts = (posts.filterNot { it.uid == ownerUid } + updated)
                                     .sortedByDescending { it.createdAt?.time ?: 0L }
@@ -5871,6 +5874,7 @@ fun CreatePostScreen(
     var reelAllowDownloads by remember { mutableStateOf(false) }
     var reelSettingsExpanded by remember { mutableStateOf(false) }
     var reelSettingsNotice by remember { mutableStateOf("") }
+    var showReelSchedulePicker by remember { mutableStateOf(false) }
     var showGifPicker by remember { mutableStateOf(false) }
     var showLiveEligibility by remember { mutableStateOf(false) }
     var showLiveCamera by remember { mutableStateOf(false) }
@@ -7102,7 +7106,7 @@ fun CreatePostScreen(
                         SettingRow("🌐", "Who can see this?", reelAudience) {
                             reelAudience = when (reelAudience) { "Public" -> "Friends"; "Friends" -> "Private"; else -> "Public" }
                         }
-                        SettingRow("◷", "Scheduling options", "Post now. You can not schedule this post.") { reelSettingsNotice = "schedule" }
+                        SettingRow("◷", "Scheduling options", if (schedulePost) "Scheduled for " + java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(scheduledDateMillis)) else "Post now · Choose date and time") { showReelSchedulePicker = true }
                         SettingRow("©", "Copyright check", "Check your Reel for potential copyright issues") { reelSettingsNotice = "copyright" }
                         SettingRow("CC", "Closed captions", if (reelClosedCaptions) "On" else "Off",
                             if (reelClosedCaptions) "✓" else "›") { reelClosedCaptions = !reelClosedCaptions }
@@ -7416,6 +7420,60 @@ fun CreatePostScreen(
                                 else "This option is not connected yet.") },
                             confirmButton = { TextButton(onClick = { reelSettingsNotice = "" }) { Text("Done") } }
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showReelSchedulePicker) {
+        Dialog(onDismissRequest = { showReelSchedulePicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
+            Surface(Modifier.fillMaxWidth().padding(20.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Schedule Reel", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Choose when your Reel should become visible.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = {
+                        val cal = java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis }
+                        android.app.DatePickerDialog(context, { _, year, month, day ->
+                            val chosen = java.util.Calendar.getInstance().apply {
+                                timeInMillis = scheduledDateMillis
+                                set(java.util.Calendar.YEAR, year); set(java.util.Calendar.MONTH, month)
+                                set(java.util.Calendar.DAY_OF_MONTH, day)
+                            }
+                            scheduledDateMillis = chosen.timeInMillis
+                        }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH),
+                            cal.get(java.util.Calendar.DAY_OF_MONTH)).apply {
+                            datePicker.minDate = System.currentTimeMillis()
+                        }.show()
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                        Text("Date: " + java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(scheduledDateMillis)))
+                    }
+                    Button(onClick = {
+                        android.app.TimePickerDialog(context, { _, hour, minute ->
+                            scheduledHour = hour; scheduledMinute = minute
+                        }, scheduledHour, scheduledMinute, false).show()
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                        Text("Time: " + String.format(java.util.Locale.getDefault(), "%02d:%02d", scheduledHour, scheduledMinute))
+                    }
+                    Text("Scheduled time must be in the future.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { schedulePost = false; showReelSchedulePicker = false }) { Text("Post now") }
+                        Button(onClick = {
+                            val target = java.util.Calendar.getInstance().apply {
+                                timeInMillis = scheduledDateMillis
+                                set(java.util.Calendar.HOUR_OF_DAY, scheduledHour)
+                                set(java.util.Calendar.MINUTE, scheduledMinute)
+                                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            if (target <= System.currentTimeMillis()) {
+                                reelSettingsNotice = "error: Choose a future date and time."
+                            } else {
+                                scheduledDateMillis = target
+                                schedulePost = true
+                                showReelSchedulePicker = false
+                            }
+                        }) { Text("Save schedule") }
                     }
                 }
             }
