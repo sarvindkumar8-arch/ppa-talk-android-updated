@@ -8634,68 +8634,21 @@ fun CreatePostScreen(
         )
     }
     if (showGifPicker) {
-        Dialog(onDismissRequest = { showGifPicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { showGifPicker = false }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                        }
-                        Text("Select GIF", modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Spacer(Modifier.width(48.dp))
-                    }
-                    HorizontalDivider()
-                    OutlinedTextField(value = gifSearch, onValueChange = { gifSearch = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                        placeholder = { Text("Search GIFs") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search GIFs") },
-                        singleLine = true, shape = RoundedCornerShape(24.dp))
-                    if (gifPickerLoading) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    } else {
-                        val filteredGifs = localGifItems.filter { it.title.contains(gifSearch, ignoreCase = true) }
-                        if (filteredGifs.isEmpty()) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(if (gifSearch.isBlank()) "No GIFs available on this device" else "No matching GIFs found")
-                                    Button(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) {
-                                        Text("Browse GIF files")
-                                    }
-                                }
-                            }
-                        } else {
-                            LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(),
-                                contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                items(filteredGifs.size) { index ->
-                                    val gif = filteredGifs[index]
-                                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))
-                                        .clickable {
-                                            selectedMedia = gif.uri
-                                            mediaType = "gif"
-                                            selectedPhotoFilter = "Original"
-                                            message = ""
-                                            showGifPicker = false
-                                        }) {
-                                        AsyncImage(model = gif.uri, contentDescription = gif.title,
-                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showGifPicker = false }) { Text("Close") }
-                        TextButton(onClick = { showGifPicker = false; gifPickerLauncher.launch("image/gif") }) { Text("Browse files") }
-                    }
-                }
+        GifPickerDialog(
+            search = gifSearch,
+            onSearchChange = { gifSearch = it },
+            loading = gifPickerLoading,
+            items = localGifItems,
+            onDismiss = { showGifPicker = false },
+            onBrowse = { gifPickerLauncher.launch("image/gif") },
+            onSelect = { uri ->
+                selectedMedia = uri
+                mediaType = "gif"
+                selectedPhotoFilter = "Original"
+                message = ""
+                showGifPicker = false
             }
-        }
+        )
         LaunchedEffect(showGifPicker) {
             gifPickerLoading = true
             localGifItems = withContext(Dispatchers.IO) { loadLocalGifs(context) }
@@ -8794,6 +8747,81 @@ private fun PostBackgroundPickerDialog(
                     }
                 }
             }
+        }
+}
+
+@Composable
+private fun GifPickerDialog(
+    search: String,
+    onSearchChange: (String) -> Unit,
+    loading: Boolean,
+    items: List<LocalGifItem>,
+    onDismiss: () -> Unit,
+    onBrowse: () -> Unit,
+    onSelect: (Uri) -> Unit
+) {
+        Dialog(onDismissRequest = { onDismiss() },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onDismiss() }) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        }
+                        Text("Select GIF", modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Spacer(Modifier.width(48.dp))
+                    }
+                    HorizontalDivider()
+                    OutlinedTextField(value = search, onValueChange = onSearchChange,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                        placeholder = { Text("Search GIFs") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search GIFs") },
+                        singleLine = true, shape = RoundedCornerShape(24.dp))
+                    if (loading) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else {
+                        val filteredGifs = items.filter { it.title.contains(search, ignoreCase = true) }
+                        if (filteredGifs.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(if (search.isBlank()) "No GIFs available on this device" else "No matching GIFs found")
+                                    Button(onClick = { onDismiss(); onBrowse() }) {
+                                        Text("Browse GIF files")
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                items(filteredGifs.size) { index ->
+                                    val gif = filteredGifs[index]
+                                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))
+                                        .clickable {
+                                            onSelect(gif.uri)
+                                        }) {
+                                        AsyncImage(model = gif.uri, contentDescription = gif.title,
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { onDismiss() }) { Text("Close") }
+                        TextButton(onClick = { onDismiss(); onBrowse() }) { Text("Browse files") }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(showGifPicker) {
+            loading = true
+            items = withContext(Dispatchers.IO) { loadLocalGifs(context) }
+            loading = false
         }
 }
 
