@@ -19,6 +19,35 @@ const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = requir
 initializeApp();
 const db = getFirestore();
 const REGION = "asia-south1";
+
+exports.publishScheduledPosts = onSchedule({
+  schedule: "every 1 minutes",
+  timeZone: "Asia/Kolkata",
+  region: REGION,
+  timeoutSeconds: 120,
+  memory: "256MiB"
+}, async () => {
+  const now = new Date();
+  const due = await db.collection("posts")
+    .where("status", "==", "scheduled")
+    .where("scheduledAt", "<=", now)
+    .orderBy("scheduledAt", "asc")
+    .limit(100)
+    .get();
+  if (due.empty) return null;
+  const batch = db.batch();
+  due.docs.forEach((doc) => {
+    batch.update(doc.ref, {
+      status: "published",
+      publishedAt: FieldValue.serverTimestamp(),
+      schedulePublishedAt: FieldValue.serverTimestamp()
+    });
+  });
+  await batch.commit();
+  console.info("Scheduled posts published", { count: due.size });
+  return null;
+});
+
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
