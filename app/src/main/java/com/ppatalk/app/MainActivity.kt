@@ -346,6 +346,11 @@ private fun rememberSecureMediaUrl(
                             .addOnSuccessListener { result ->
                                 val data = result.data as? Map<*, *>
                                 val secureUrl = data?.get("url") as? String
+                                val serverResolvedPath = data?.get("objectPath") as? String ?: "NOT_RETURNED"
+                                android.util.Log.d(
+                                    "PpaMultiPhotoCheck",
+                                    "post=$documentId requested=$effectiveStoragePath serverResolved=$serverResolvedPath"
+                                )
                                 if (!secureUrl.isNullOrBlank()) resolvedUrl = secureUrl
                                 else resolvedUrl = "MEDIA_ERROR:Function returned an empty URL."
                             }
