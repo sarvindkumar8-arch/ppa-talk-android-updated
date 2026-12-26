@@ -4699,13 +4699,14 @@ private fun FeedPostPhotoItem(
                 modifier = Modifier.padding(12.dp),
                 color = MaterialTheme.colorScheme.error
             )
-            secureUrl.isBlank() -> Box(Modifier.fillMaxSize().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
+            secureUrl.isBlank() -> Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
             else -> AsyncImage(
                 model = secureUrl,
                 contentDescription = "Post photo ${index + 1}",
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (contentScale == ContentScale.Crop) Modifier.fillMaxSize()
+                    else Modifier.fillMaxWidth().wrapContentHeight(),
                 contentScale = contentScale
             )
         }
