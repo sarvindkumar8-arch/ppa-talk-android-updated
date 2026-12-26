@@ -9048,6 +9048,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                                         "text" to "",
                                                         "mediaUrl" to displayDownload.toString(),
                                                         "originalPath" to originalRef.path,
+                                                        // Feed's secure-media resolver authorizes post media through
+                                                        // storagePath/mediaPaths. originalPath alone is not sufficient.
+                                                        "storagePath" to originalRef.path,
+                                                        "mediaPaths" to listOf(originalRef.path),
                                                         "thumbnailUrl" to displayDownload.toString(),
                                                         "mediaType" to "image",
                                                         "postType" to "post",
