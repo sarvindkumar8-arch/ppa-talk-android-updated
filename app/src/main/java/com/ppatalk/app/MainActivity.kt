@@ -12361,19 +12361,21 @@ private fun PPAUserAvatar(
     DisposableEffect(uid, fallbackPhotoUrl) {
         photoUrl = fallbackPhotoUrl
         val db = FirebaseFirestore.getInstance()
-        // profileDirectory contains avatar URLs for public profiles. publicProfiles
-        // additionally supplies the current URL to accepted friends of private profiles.
+        // profileDirectory exposes only the display-derivative Storage path for every
+        // signed-in user, including private profiles. publicProfiles is a friend fallback.
         val directoryRegistration = db.collection("profileDirectory").document(uid)
             .addSnapshotListener { snapshot, _ ->
                 val directoryPhoto = snapshot?.getString("photoUrl").orEmpty()
-                if (directoryPhoto.startsWith("https://") || directoryPhoto.startsWith("http://")) {
+                if (directoryPhoto.startsWith("profile_photos/") ||
+                    directoryPhoto.startsWith("https://") || directoryPhoto.startsWith("http://")) {
                     photoUrl = directoryPhoto
                 }
             }
         val profileRegistration = db.collection("publicProfiles").document(uid)
             .addSnapshotListener { snapshot, _ ->
                 val profilePhoto = snapshot?.getString("photoUrl").orEmpty()
-                if (profilePhoto.startsWith("https://") || profilePhoto.startsWith("http://")) {
+                if (profilePhoto.startsWith("profile_photos/") ||
+                    profilePhoto.startsWith("https://") || profilePhoto.startsWith("http://")) {
                     photoUrl = profilePhoto
                 }
             }
@@ -12382,24 +12384,24 @@ private fun PPAUserAvatar(
             profileRegistration.remove()
         }
     }
+    val resolvedAvatarUrl = rememberProfileDisplayUrl(photoUrl)
     Box(
         Modifier.size(size).clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (photoUrl.startsWith("https://") || photoUrl.startsWith("http://")) {
+        Icon(
+            Icons.Default.AccountCircle,
+            contentDescription = "User profile",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxSize().padding(2.dp)
+        )
+        if (resolvedAvatarUrl.startsWith("https://") || resolvedAvatarUrl.startsWith("http://")) {
             AsyncImage(
-                model = photoUrl,
+                model = resolvedAvatarUrl,
                 contentDescription = "User profile photo",
                 modifier = Modifier.fillMaxSize().clip(CircleShape),
                 contentScale = ContentScale.Crop
-            )
-        } else {
-            Icon(
-                Icons.Default.AccountCircle,
-                contentDescription = "Profile photo unavailable",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxSize().padding(2.dp)
             )
         }
     }
@@ -12776,9 +12778,8 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
                 items(visible, key = { it.uid }) { person ->
                     Row(Modifier.fillMaxWidth().clickable { onOpenChat(person.uid, person.name) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(66.dp)) {
-                            Surface(Modifier.size(62.dp).align(Alignment.TopStart), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                                if (person.photoUrl.isNotBlank()) AsyncImage(model = person.photoUrl, contentDescription = person.name, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                                else Icon(Icons.Default.AccountCircle, contentDescription = null, tint = RoyalBlue, modifier = Modifier.padding(5.dp))
+                            Box(Modifier.size(62.dp).align(Alignment.TopStart)) {
+                                PPAUserAvatar(person.uid, person.photoUrl, 62.dp)
                             }
                             if (person.uid in onlinePeople) Surface(Modifier.size(14.dp).align(Alignment.BottomEnd),
                                 shape = CircleShape, color = Color(0xFF31C46C), border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface)) {}
