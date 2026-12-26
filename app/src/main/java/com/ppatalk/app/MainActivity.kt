@@ -5799,6 +5799,67 @@ fun loadLocalGifs(context: android.content.Context): List<LocalGifItem> {
 }
 
 
+@Composable
+private fun ReelScheduleDialog(
+    visible: Boolean,
+    scheduledDateMillis: Long,
+    scheduledHour: Int,
+    scheduledMinute: Int,
+    onDismiss: () -> Unit,
+    onDateChanged: (Long) -> Unit,
+    onTimeChanged: (Int, Int) -> Unit,
+    onPostNow: () -> Unit,
+    onSchedule: (Long) -> Unit,
+    onInvalidTime: () -> Unit
+) {
+    if (!visible) return
+    val context = LocalContext.current
+    Dialog(onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
+        Surface(Modifier.fillMaxWidth().padding(20.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Schedule Reel", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Choose when your Reel should become visible.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = {
+                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis }
+                    android.app.DatePickerDialog(context, { _, year, month, day ->
+                        val chosen = java.util.Calendar.getInstance().apply {
+                            timeInMillis = scheduledDateMillis
+                            set(java.util.Calendar.YEAR, year); set(java.util.Calendar.MONTH, month)
+                            set(java.util.Calendar.DAY_OF_MONTH, day)
+                        }
+                        onDateChanged(chosen.timeInMillis)
+                    }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH),
+                        cal.get(java.util.Calendar.DAY_OF_MONTH)).apply {
+                        datePicker.minDate = System.currentTimeMillis()
+                    }.show()
+                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                    Text("Date: " + java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(scheduledDateMillis)))
+                }
+                Button(onClick = {
+                    android.app.TimePickerDialog(context, { _, hour, minute -> onTimeChanged(hour, minute) },
+                        scheduledHour, scheduledMinute, false).show()
+                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                    Text("Time: " + String.format(java.util.Locale.getDefault(), "%02d:%02d", scheduledHour, scheduledMinute))
+                }
+                Text("Scheduled time must be in the future.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onPostNow) { Text("Post now") }
+                    Button(onClick = {
+                        val target = java.util.Calendar.getInstance().apply {
+                            timeInMillis = scheduledDateMillis
+                            set(java.util.Calendar.HOUR_OF_DAY, scheduledHour)
+                            set(java.util.Calendar.MINUTE, scheduledMinute)
+                            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        if (target <= System.currentTimeMillis()) onInvalidTime() else onSchedule(target)
+                    }) { Text("Save schedule") }
+                }
+            }
+        }
+    }
+}
+
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -7428,59 +7489,22 @@ fun CreatePostScreen(
         }
     }
 
-    if (showReelSchedulePicker) {
-        Dialog(onDismissRequest = { showReelSchedulePicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
-            Surface(Modifier.fillMaxWidth().padding(20.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Schedule Reel", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Choose when your Reel should become visible.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = {
-                        val cal = java.util.Calendar.getInstance().apply { timeInMillis = scheduledDateMillis }
-                        android.app.DatePickerDialog(context, { _, year, month, day ->
-                            val chosen = java.util.Calendar.getInstance().apply {
-                                timeInMillis = scheduledDateMillis
-                                set(java.util.Calendar.YEAR, year); set(java.util.Calendar.MONTH, month)
-                                set(java.util.Calendar.DAY_OF_MONTH, day)
-                            }
-                            scheduledDateMillis = chosen.timeInMillis
-                        }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH),
-                            cal.get(java.util.Calendar.DAY_OF_MONTH)).apply {
-                            datePicker.minDate = System.currentTimeMillis()
-                        }.show()
-                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                        Text("Date: " + java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(scheduledDateMillis)))
-                    }
-                    Button(onClick = {
-                        android.app.TimePickerDialog(context, { _, hour, minute ->
-                            scheduledHour = hour; scheduledMinute = minute
-                        }, scheduledHour, scheduledMinute, false).show()
-                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                        Text("Time: " + String.format(java.util.Locale.getDefault(), "%02d:%02d", scheduledHour, scheduledMinute))
-                    }
-                    Text("Scheduled time must be in the future.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { schedulePost = false; showReelSchedulePicker = false }) { Text("Post now") }
-                        Button(onClick = {
-                            val target = java.util.Calendar.getInstance().apply {
-                                timeInMillis = scheduledDateMillis
-                                set(java.util.Calendar.HOUR_OF_DAY, scheduledHour)
-                                set(java.util.Calendar.MINUTE, scheduledMinute)
-                                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-                            }.timeInMillis
-                            if (target <= System.currentTimeMillis()) {
-                                reelSettingsNotice = "error: Choose a future date and time."
-                            } else {
-                                scheduledDateMillis = target
-                                schedulePost = true
-                                showReelSchedulePicker = false
-                            }
-                        }) { Text("Save schedule") }
-                    }
-                }
-            }
-        }
-    }
+    ReelScheduleDialog(
+        visible = showReelSchedulePicker,
+        scheduledDateMillis = scheduledDateMillis,
+        scheduledHour = scheduledHour,
+        scheduledMinute = scheduledMinute,
+        onDismiss = { showReelSchedulePicker = false },
+        onDateChanged = { scheduledDateMillis = it },
+        onTimeChanged = { hour, minute -> scheduledHour = hour; scheduledMinute = minute },
+        onPostNow = { schedulePost = false; showReelSchedulePicker = false },
+        onSchedule = { target ->
+            scheduledDateMillis = target
+            schedulePost = true
+            showReelSchedulePicker = false
+        },
+        onInvalidTime = { reelSettingsNotice = "error: Choose a future date and time." }
+    )
 
     if (showReelDraftPicker) {
         AlertDialog(
