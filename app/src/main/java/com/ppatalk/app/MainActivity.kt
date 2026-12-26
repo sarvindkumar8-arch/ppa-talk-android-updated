@@ -132,7 +132,9 @@ private data class ProfileGalleryItem(
     val id: String, val url: String, val thumbnailUrl: String,
     val type: String, val category: String, val caption: String,
     val securePath: String? = null,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    val isPostRecord: Boolean = false,
+    val audience: String = "public"
 )
 
 private data class LocationSuggestion(
@@ -8415,6 +8417,12 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var galleryFilter by remember { mutableStateOf("All photos") }
     var selectedGalleryItem by remember { mutableStateOf<ProfileGalleryItem?>(null) }
     var showGalleryOptions by remember { mutableStateOf(false) }
+    var showPhotoCaptionEditor by remember { mutableStateOf(false) }
+    var photoCaptionDraft by remember { mutableStateOf("") }
+    var showPhotoDeleteConfirm by remember { mutableStateOf(false) }
+    var showPhotoPrivacyEditor by remember { mutableStateOf(false) }
+    var photoPrivacyDraft by remember { mutableStateOf("public") }
+    var photoActionBusy by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
     var showProfileReelCreator by remember { mutableStateOf(false) }
     var showProfileSetup by remember { mutableStateOf(false) }
@@ -8612,7 +8620,8 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         }
                         ProfileGalleryItem(doc.id, url.ifBlank { displaySource }, displaySource,
                             resolvedType, category, doc.getString("text").orEmpty(), originalPath,
-                            doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L)
+                            doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+                            isPostRecord = true, audience = doc.getString("audience").orEmpty().ifBlank { "public" })
                     } else null
                 }
             }.sortedByDescending { it.createdAt }
@@ -9507,12 +9516,21 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                 }
                             }
                             GalleryAction(Icons.Default.Edit, "Edit caption") {
-                                message = "Caption editing will be connected in the next media-actions update."
-                                isError = false
+                                if (!item.isPostRecord || item.category != "Uploads" || FirebaseAuth.getInstance().currentUser?.uid != uid) {
+                                    message = "Only your uploaded photo posts can be edited here."
+                                    isError = true
+                                } else {
+                                    photoCaptionDraft = item.caption
+                                    showPhotoCaptionEditor = true
+                                }
                             }
                             GalleryAction(Icons.Default.Delete, "Delete photo") {
-                                message = "Photo delete requires its owner media record; this action is not enabled yet."
-                                isError = false
+                                if (!item.isPostRecord || item.category != "Uploads" || FirebaseAuth.getInstance().currentUser?.uid != uid) {
+                                    message = "Only your uploaded photo posts can be deleted here."
+                                    isError = true
+                                } else {
+                                    showPhotoDeleteConfirm = true
+                                }
                             }
                             GalleryAction(Icons.Default.Download, "Save to phone") {
                                 runCatching {
@@ -9533,8 +9551,13 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     .onFailure { message = "Could not open sharing options."; isError = true }
                             }
                             GalleryAction(Icons.Default.Lock, "Edit privacy") {
-                                message = "Photo privacy editing will be connected after the media ownership fields are verified."
-                                isError = false
+                                if (!item.isPostRecord || item.category != "Uploads" || FirebaseAuth.getInstance().currentUser?.uid != uid) {
+                                    message = "Privacy can be changed only for your uploaded photo posts."
+                                    isError = true
+                                } else {
+                                    photoPrivacyDraft = item.audience.lowercase().ifBlank { "public" }
+                                    showPhotoPrivacyEditor = true
+                                }
                             }
                         }
                     }
@@ -9542,6 +9565,164 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
             }
         }
     }
+    if (showPhotoCaptionEditor) {
+        AlertDialog(
+            onDismissRequest = { if (!photoActionBusy) showPhotoCaptionEditor = false },
+            title = { Text("Edit caption") },
+            text = {
+                OutlinedTextField(
+                    value = photoCaptionDraft,
+                    onValueChange = { photoCaptionDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Photo caption") },
+                    minLines = 2,
+                    maxLines = 5
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !photoActionBusy, onClick = {
+                    val item = selectedGalleryItem
+                    val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                    if (item == null || !item.isPostRecord || currentUid != uid) {
+                        message = "Photo ownership could not be verified."
+                        isError = true
+                        showPhotoCaptionEditor = false
+                    } else {
+                        photoActionBusy = true
+                        FirebaseFirestore.getInstance().collection("posts").document(item.id)
+                            .get().addOnSuccessListener { snap ->
+                                if (!snap.exists() || snap.getString("uid") != currentUid) {
+                                    photoActionBusy = false
+                                    message = "You can edit only your own photo post."
+                                    isError = true
+                                } else {
+                                    snap.reference.update("text", photoCaptionDraft.trim(), "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                        .addOnSuccessListener {
+                                            photoActionBusy = false
+                                            selectedGalleryItem = item.copy(caption = photoCaptionDraft.trim())
+                                            message = "Photo caption updated."
+                                            isError = false
+                                            showPhotoCaptionEditor = false
+                                        }.addOnFailureListener { error ->
+                                            photoActionBusy = false
+                                            message = error.localizedMessage ?: "Caption update failed."
+                                            isError = true
+                                        }
+                                }
+                            }.addOnFailureListener { error ->
+                                photoActionBusy = false
+                                message = error.localizedMessage ?: "Could not verify photo ownership."
+                                isError = true
+                            }
+                    }
+                }) { Text(if (photoActionBusy) "Saving..." else "Save") }
+            },
+            dismissButton = { TextButton(enabled = !photoActionBusy, onClick = { showPhotoCaptionEditor = false }) { Text("Cancel") } }
+        )
+    }
+    if (showPhotoDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!photoActionBusy) showPhotoDeleteConfirm = false },
+            title = { Text("Delete photo?") },
+            text = { Text("This photo post will be removed from PPA CONNECT. This cannot be undone.") },
+            confirmButton = {
+                TextButton(enabled = !photoActionBusy, onClick = {
+                    val item = selectedGalleryItem
+                    val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                    if (item == null || !item.isPostRecord || currentUid != uid) {
+                        message = "Photo ownership could not be verified."
+                        isError = true
+                        showPhotoDeleteConfirm = false
+                    } else {
+                        photoActionBusy = true
+                        FirebaseFirestore.getInstance().collection("posts").document(item.id)
+                            .get().addOnSuccessListener { snap ->
+                                if (!snap.exists() || snap.getString("uid") != currentUid) {
+                                    photoActionBusy = false
+                                    message = "You can delete only your own photo post."
+                                    isError = true
+                                } else {
+                                    snap.reference.delete().addOnSuccessListener {
+                                        photoActionBusy = false
+                                        showPhotoDeleteConfirm = false
+                                        showGalleryOptions = false
+                                        selectedGalleryItem = null
+                                        message = "Photo post deleted."
+                                        isError = false
+                                    }.addOnFailureListener { error ->
+                                        photoActionBusy = false
+                                        message = error.localizedMessage ?: "Photo delete failed."
+                                        isError = true
+                                    }
+                                }
+                            }.addOnFailureListener { error ->
+                                photoActionBusy = false
+                                message = error.localizedMessage ?: "Could not verify photo ownership."
+                                isError = true
+                            }
+                    }
+                }) { Text(if (photoActionBusy) "Deleting..." else "Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !photoActionBusy, onClick = { showPhotoDeleteConfirm = false }) { Text("Cancel") } }
+        )
+    }
+    if (showPhotoPrivacyEditor) {
+        AlertDialog(
+            onDismissRequest = { if (!photoActionBusy) showPhotoPrivacyEditor = false },
+            title = { Text("Photo privacy") },
+            text = {
+                Column {
+                    listOf("public" to "Public", "friends" to "Only Friends", "friend_to_friend" to "Friend to Friend").forEach { (value, label) ->
+                        Row(Modifier.fillMaxWidth().clickable(enabled = !photoActionBusy) { photoPrivacyDraft = value }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = photoPrivacyDraft == value, onClick = { photoPrivacyDraft = value }, enabled = !photoActionBusy)
+                            Spacer(Modifier.width(8.dp))
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !photoActionBusy, onClick = {
+                    val item = selectedGalleryItem
+                    val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                    if (item == null || !item.isPostRecord || currentUid != uid) {
+                        message = "Photo ownership could not be verified."
+                        isError = true
+                        showPhotoPrivacyEditor = false
+                    } else {
+                        photoActionBusy = true
+                        FirebaseFirestore.getInstance().collection("posts").document(item.id)
+                            .get().addOnSuccessListener { snap ->
+                                if (!snap.exists() || snap.getString("uid") != currentUid) {
+                                    photoActionBusy = false
+                                    message = "You can change privacy only for your own photo post."
+                                    isError = true
+                                } else {
+                                    snap.reference.update("audience", photoPrivacyDraft, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                        .addOnSuccessListener {
+                                            photoActionBusy = false
+                                            selectedGalleryItem = item.copy(audience = photoPrivacyDraft)
+                                            message = "Photo privacy updated."
+                                            isError = false
+                                            showPhotoPrivacyEditor = false
+                                        }.addOnFailureListener { error ->
+                                            photoActionBusy = false
+                                            message = error.localizedMessage ?: "Photo privacy update failed."
+                                            isError = true
+                                        }
+                                }
+                            }.addOnFailureListener { error ->
+                                photoActionBusy = false
+                                message = error.localizedMessage ?: "Could not verify photo ownership."
+                                isError = true
+                            }
+                    }
+                }) { Text(if (photoActionBusy) "Saving..." else "Save") }
+            },
+            dismissButton = { TextButton(enabled = !photoActionBusy, onClick = { showPhotoPrivacyEditor = false }) { Text("Cancel") } }
+        )
+    }
+
     if (showProfilePhotoOptions || showCoverPhotoOptions) {
         val isCoverOptions = showCoverPhotoOptions
         val dismissPhotoOptions = {
