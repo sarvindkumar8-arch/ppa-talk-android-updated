@@ -4690,12 +4690,40 @@ private fun FeedPostPhotoItem(postId: String, storagePath: String, index: Int) {
                 color = MaterialTheme.colorScheme.error
             )
             secureUrl.isBlank() -> CircularProgressIndicator()
-            else -> AsyncImage(
-                model = secureUrl,
-                contentDescription = "Post photo ${index + 1}",
-                modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 420.dp),
-                contentScale = ContentScale.Fit
-            )
+            else -> {
+                AsyncImage(
+                    model = secureUrl,
+                    contentDescription = "Post photo ${index + 1}",
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 420.dp),
+                    contentScale = ContentScale.Fit
+                )
+                // Temporary on-screen diagnostic: compare the requested Storage object
+                // with the object returned by the secure-media URL resolver.
+                val askedFile = storagePath.substringAfterLast('/')
+                val receivedFile = runCatching {
+                    val uri = android.net.Uri.parse(secureUrl)
+                    val segments = uri.pathSegments
+                    val objectMarker = segments.indexOf("o")
+                    val encodedName = if (objectMarker >= 0 && objectMarker + 1 < segments.size) {
+                        segments[objectMarker + 1]
+                    } else {
+                        segments.lastOrNull().orEmpty()
+                    }
+                    android.net.Uri.decode(encodedName).substringAfterLast('/')
+                }.getOrDefault("URL_PARSE_FAILED")
+                Text(
+                    "Maanga: $askedFile\\nMila: $receivedFile",
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .background(Color.Black.copy(alpha = 0.85f))
+                        .padding(6.dp),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                android.util.Log.d(
+                    "PpaMultiPhotoCheck",
+                    "post=$postId index=$index requested=$storagePath returnedFile=$receivedFile"
+                )
+            }
         }
     }
 }
