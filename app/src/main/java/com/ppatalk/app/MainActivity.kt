@@ -8857,8 +8857,29 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
 
     DisposableEffect(uid) {
         val db = FirebaseFirestore.getInstance()
-        val postsRegistration = db.collection("posts").whereEqualTo("uid", uid).addSnapshotListener { snap, _ ->
-            if (snap != null) postCount = snap.size()
+        val postsRegistration = db.collection("posts").whereEqualTo("uid", uid).addSnapshotListener { snap, error ->
+            if (error != null) {
+                android.util.Log.w("PpaProfileMedia", "Own profile post count/migration listener failed", error)
+            } else if (snap != null) {
+                postCount = snap.size()
+                // Legacy posts created before audience was written are public by the
+                // existing Firestore canReadPost default. Persist that same default so
+                // a friend's audience-filtered gallery query can discover them.
+                val legacyPosts = snap.documents.filter { !it.contains("audience") }
+                legacyPosts.chunked(450).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { postDoc ->
+                        batch.update(postDoc.reference, "audience", "public")
+                    }
+                    batch.commit().addOnFailureListener { migrationError ->
+                        android.util.Log.w(
+                            "PpaProfileMedia",
+                            "Legacy post audience backfill failed for uid=$uid",
+                            migrationError
+                        )
+                    }
+                }
+            }
         }
         val friendsRegistration = db.collection("friends").document(uid).collection("list").addSnapshotListener { snap, _ ->
             if (snap != null) friendCount = snap.size()
