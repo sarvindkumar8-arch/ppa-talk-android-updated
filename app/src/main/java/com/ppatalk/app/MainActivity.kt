@@ -2749,9 +2749,7 @@ private fun ReelFullscreenViewer(
                     ids.forEach { savedId ->
                             db.collection("posts").document(savedId).get().addOnSuccessListener { doc ->
                                 if (doc.exists() && (doc.getString("mediaType") == "video" || doc.getString("postType") == "reel")) {
-                                    val item = if (doc.getString("status") == "scheduled" &&
-                                        (doc.getTimestamp("scheduledAt")?.toDate()?.time ?: Long.MAX_VALUE) > System.currentTimeMillis()) return@mapNotNull null
-                                    FeedPost(doc.id, doc.getString("uid").orEmpty(),
+                                    val item = FeedPost(doc.id, doc.getString("uid").orEmpty(),
                                         doc.getString("authorName") ?: "PPA CONNECT user",
                                         doc.getString("text").orEmpty(), doc.getTimestamp("createdAt")?.toDate(),
                                         doc.getString("mediaUrl").orEmpty(), doc.getString("mediaType").orEmpty(),
