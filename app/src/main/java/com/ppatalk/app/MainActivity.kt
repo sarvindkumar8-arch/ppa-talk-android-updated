@@ -8423,6 +8423,16 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
     var showPhotoPrivacyEditor by remember { mutableStateOf(false) }
     var photoPrivacyDraft by remember { mutableStateOf("public") }
     var photoActionBusy by remember { mutableStateOf(false) }
+    var showPhotoTagView by remember { mutableStateOf(false) }
+    var showPhotoLocationPicker by remember { mutableStateOf(false) }
+    var photoLocationDraft by remember { mutableStateOf("") }
+    var photoLocation by remember { mutableStateOf("") }
+    var photoLocationResults by remember { mutableStateOf<List<LocationSuggestion>>(emptyList()) }
+    var photoLocationSearching by remember { mutableStateOf(false) }
+    var photoTagNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var photoLiked by remember { mutableStateOf(false) }
+    var photoLikeCount by remember { mutableIntStateOf(0) }
+    var showPhotoComments by remember { mutableStateOf(false) }
     var showStoryComposer by remember { mutableStateOf(false) }
     var showProfileReelCreator by remember { mutableStateOf(false) }
     var showProfileSetup by remember { mutableStateOf(false) }
@@ -9417,7 +9427,63 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         val itemIndex = galleryItems.indexOfFirst { it.id == item.id }.let { if (it >= 0) it + 1 else 1 }
         val itemCount = galleryItems.size.coerceAtLeast(1)
         val viewerContext = androidx.compose.ui.platform.LocalContext.current
-        Dialog(onDismissRequest = { showGalleryOptions = false; selectedGalleryItem = null },
+        val viewerDb = remember { FirebaseFirestore.getInstance() }
+        val viewerUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+        LaunchedEffect(item.id) {
+            photoLiked = false
+            photoLikeCount = 0
+            photoLocation = ""
+            photoTagNames = emptyList()
+            if (item.isPostRecord) {
+                viewerDb.collection("posts").document(item.id).get().addOnSuccessListener { doc ->
+                    photoLocation = doc.getString("location").orEmpty()
+                    val names = (doc.get("taggedFriendNames") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                    val users = (doc.get("taggedUsers") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                    photoTagNames = (names + users).distinct()
+                }
+            }
+        }
+        DisposableEffect(item.id, viewerUid, item.isPostRecord) {
+            if (!item.isPostRecord || viewerUid.isBlank()) {
+                onDispose { }
+            } else {
+                val reg = viewerDb.collection("posts").document(item.id).collection("likes")
+                    .addSnapshotListener { snap, _ ->
+                        if (snap != null) {
+                            photoLikeCount = snap.size()
+                            photoLiked = snap.documents.any { it.id == viewerUid }
+                        }
+                    }
+                onDispose { reg.remove() }
+            }
+        }
+        LaunchedEffect(showPhotoLocationPicker, photoLocationDraft, item.id) {
+            if (!showPhotoLocationPicker) return@LaunchedEffect
+            val query = photoLocationDraft.trim()
+            if (query.isBlank()) {
+                photoLocationResults = emptyList()
+                photoLocationSearching = false
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(450)
+            photoLocationSearching = true
+            val found = withContext(Dispatchers.IO) {
+                runCatching {
+                    val geocoder = android.location.Geocoder(viewerContext, java.util.Locale.getDefault())
+                    @Suppress("DEPRECATION")
+                    geocoder.getFromLocationName(query, 10).orEmpty().map { address ->
+                        val title = address.featureName?.takeIf { it.isNotBlank() }
+                            ?: address.locality?.takeIf { it.isNotBlank() } ?: query
+                        val subtitle = (0..address.maxAddressLineIndex).mapNotNull { address.getAddressLine(it) }
+                            .firstOrNull() ?: listOfNotNull(address.locality, address.adminArea, address.countryName).joinToString(", ")
+                        LocationSuggestion(title, subtitle, address.latitude, address.longitude)
+                    }
+                }.getOrDefault(emptyList())
+            }
+            if (showPhotoLocationPicker && photoLocationDraft.trim() == query) photoLocationResults = found
+            photoLocationSearching = false
+        }
+        Dialog(onDismissRequest = { showGalleryOptions = false; selectedGalleryItem = null; showPhotoTagView = false; showPhotoLocationPicker = false; showPhotoComments = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Surface(Modifier.fillMaxSize(), color = Color.Black) {
                 Column(Modifier.fillMaxSize()) {
@@ -9432,10 +9498,16 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         Text("$itemIndex of $itemCount", color = Color.White,
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { message = "Tag people is coming soon."; isError = false }) {
-                            Icon(Icons.Default.LocalOffer, contentDescription = "Tag people", tint = Color.White)
+                        IconButton(onClick = {
+                            if (!item.isPostRecord) { message = "Tags are available on uploaded photo posts."; isError = true }
+                            else showPhotoTagView = true
+                        }) {
+                            Icon(Icons.Default.LocalOffer, contentDescription = "Tagged people", tint = Color.White)
                         }
-                        IconButton(onClick = { message = "Add location is coming soon."; isError = false }) {
+                        IconButton(onClick = {
+                            if (!item.isPostRecord) { message = "Location can be added to uploaded photo posts."; isError = true }
+                            else { photoLocationDraft = photoLocation; showPhotoLocationPicker = true }
+                        }) {
                             Icon(Icons.Default.LocationOn, contentDescription = "Add location", tint = Color.White)
                         }
                         Box {
@@ -9473,14 +9545,32 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         if (item.caption.isNotBlank()) {
                             Text(item.caption, color = Color.White, modifier = Modifier.padding(top = 8.dp))
                         }
-                        Row(Modifier.fillMaxWidth().padding(top = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { message = "Like action will be connected to this photo."; isError = false }) {
-                                Icon(Icons.Default.ThumbUp, contentDescription = "Like", tint = Color.White, modifier = Modifier.size(28.dp))
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = {
+                                    if (!item.isPostRecord || viewerUid.isBlank()) {
+                                        message = "Like is available on uploaded photo posts."; isError = true
+                                    } else {
+                                        val likeRef = viewerDb.collection("posts").document(item.id).collection("likes").document(viewerUid)
+                                        if (photoLiked) likeRef.delete()
+                                        else likeRef.set(mapOf("uid" to viewerUid, "reaction" to "👍",
+                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                                    }
+                                }, modifier = Modifier.size(38.dp)) {
+                                    Icon(Icons.Default.ThumbUp, contentDescription = "Like",
+                                        tint = if (photoLiked) Color(0xFF4D9CFF) else Color.White, modifier = Modifier.size(23.dp))
+                                }
+                                Text(photoLikeCount.toString(), color = Color.White, style = MaterialTheme.typography.bodySmall)
                             }
-                            IconButton(onClick = { message = "Comments will open for this photo."; isError = false }) {
-                                Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Comment", tint = Color.White, modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.width(8.dp))
+                            IconButton(onClick = {
+                                if (item.isPostRecord) showPhotoComments = true
+                                else { message = "Comments are available on uploaded photo posts."; isError = true }
+                            }, modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Comment", tint = Color.White, modifier = Modifier.size(23.dp))
                             }
+                            Spacer(Modifier.width(8.dp))
                             IconButton(onClick = {
                                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                     type = if (item.type == "video") "video/*" else "image/*"
@@ -9488,13 +9578,84 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                 }
                                 runCatching { viewerContext.startActivity(android.content.Intent.createChooser(send, "Share photo")) }
                                     .onFailure { message = "Could not open sharing options."; isError = true }
-                            }) {
-                                Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }, modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(23.dp))
                             }
+                        }
+                        if (photoLocation.isNotBlank()) {
+                            Text("📍 $photoLocation", color = Color.LightGray,
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }
             }
+        }
+        if (showPhotoTagView) {
+            Dialog(onDismissRequest = { showPhotoTagView = false }) {
+                Surface(shape = RoundedCornerShape(18.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text("People tagged in this photo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(12.dp))
+                        if (photoTagNames.isEmpty()) Text("No people have been tagged in this photo yet.", color = Color.DarkGray)
+                        else photoTagNames.forEach { name -> Text(name, color = Color.DarkGray, modifier = Modifier.padding(vertical = 6.dp)) }
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { showPhotoTagView = false }, modifier = Modifier.align(Alignment.End)) { Text("Close") }
+                    }
+                }
+            }
+        }
+        if (showPhotoLocationPicker) {
+            Dialog(onDismissRequest = { showPhotoLocationPicker = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxSize(), color = Color.White) {
+                    Column(Modifier.fillMaxSize().padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { showPhotoLocationPicker = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Close location picker")
+                            }
+                            Text("Add location", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedTextField(value = photoLocationDraft, onValueChange = { photoLocationDraft = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Search places") }, placeholder = { Text("Enter a place or address") })
+                        if (photoLocationSearching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
+                            items(photoLocationResults) { place ->
+                                Column(Modifier.fillMaxWidth().clickable {
+                                    photoLocationDraft = place.title
+                                    viewerDb.collection("posts").document(item.id).update("location", place.title)
+                                        .addOnSuccessListener {
+                                            photoLocation = place.title
+                                            showPhotoLocationPicker = false
+                                            message = "Location added to photo."; isError = false
+                                        }.addOnFailureListener {
+                                            message = it.localizedMessage ?: "Could not save photo location."; isError = true
+                                        }
+                                }.padding(vertical = 12.dp)) {
+                                    Text(place.title, color = Color(0xFF17191C), fontWeight = FontWeight.SemiBold)
+                                    if (place.subtitle.isNotBlank()) Text(place.subtitle, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                        if (photoLocation.isNotBlank()) {
+                            TextButton(onClick = {
+                                viewerDb.collection("posts").document(item.id).update("location", "")
+                                    .addOnSuccessListener { photoLocation = ""; photoLocationDraft = ""; message = "Photo location removed."; isError = false }
+                                    .addOnFailureListener { message = it.localizedMessage ?: "Could not remove location."; isError = true }
+                            }) { Text("Remove current location") }
+                        }
+                    }
+                }
+            }
+        }
+        if (showPhotoComments && item.isPostRecord) {
+            PostCommentsDialog(
+                FeedPost(item.id, uid, displayName.ifBlank { username.ifBlank { "PPA CONNECT user" } },
+                    item.caption, if (item.createdAt > 0L) Date(item.createdAt) else null,
+                    mediaUrl = item.url, mediaType = item.type, location = photoLocation),
+                viewerUid
+            ) { showPhotoComments = false }
         }
         if (showGalleryOptions) {
             Dialog(onDismissRequest = { showGalleryOptions = false },
