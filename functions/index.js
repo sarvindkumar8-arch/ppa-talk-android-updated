@@ -28,15 +28,17 @@ exports.publishScheduledPosts = onSchedule({
   memory: "256MiB"
 }, async () => {
   const now = new Date();
-  const due = await db.collection("posts")
+  const scheduled = await db.collection("posts")
     .where("status", "==", "scheduled")
-    .where("scheduledAt", "<=", now)
-    .orderBy("scheduledAt", "asc")
-    .limit(100)
+    .limit(500)
     .get();
-  if (due.empty) return null;
+  const dueDocs = scheduled.docs.filter((doc) => {
+    const scheduledAt = doc.get("scheduledAt");
+    return scheduledAt && typeof scheduledAt.toDate === "function" && scheduledAt.toDate().getTime() <= now.getTime();
+  }).slice(0, 100);
+  if (dueDocs.length === 0) return null;
   const batch = db.batch();
-  due.docs.forEach((doc) => {
+  dueDocs.forEach((doc) => {
     batch.update(doc.ref, {
       status: "published",
       publishedAt: FieldValue.serverTimestamp(),
@@ -44,7 +46,7 @@ exports.publishScheduledPosts = onSchedule({
     });
   });
   await batch.commit();
-  console.info("Scheduled posts published", { count: due.size });
+  console.info("Scheduled posts published", { count: dueDocs.length });
   return null;
 });
 
