@@ -4469,13 +4469,12 @@ Button(
                             message = "Uploading media... $percent%"
                         }
                         uploadTask.addOnSuccessListener {
+                                // Story media is served through the authenticated secure-media
+                                // flow. Storage rules intentionally deny direct reads, so asking
+                                // for downloadUrl here causes storage/unauthorized after a
+                                // successful upload. Save the owned storage path directly.
                                 message = "Media uploaded. Saving story details..."
-                                storageRef.downloadUrl.addOnSuccessListener { download ->
-                                    saveStory(download.toString(), storageRef.path)
-                                }.addOnFailureListener { e ->
-                                    busy = false
-                                    message = e.localizedMessage ?: "Could not get media URL."
-                                }
+                                saveStory("", storageRef.path)
                             }
                             .addOnFailureListener { e ->
                                 busy = false
