@@ -5879,6 +5879,7 @@ private fun TagPickerSection(
     var taggedFriendNames by taggedFriendNamesState
     var availableTagGroups by availableTagGroupsState
     var selectedTagGroups by selectedTagGroupsState
+    if (showTagPicker) {
         Dialog(
             onDismissRequest = { showTagPicker = false },
             properties = DialogProperties(
@@ -6040,7 +6041,8 @@ private fun TagPickerSection(
                 }
             }
         }
-        }
+    }
+}
 
 @Composable
 private fun LocationPickerSection(
