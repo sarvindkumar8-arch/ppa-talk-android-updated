@@ -4936,8 +4936,10 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            postPhotoPaths.forEachIndexed { photoIndex, path ->
-                                FeedPostPhotoItem(post.id, path, photoIndex)
+                            postPhotoPaths.distinct().forEachIndexed { photoIndex, path ->
+                                key(post.id + ":" + path) {
+                                    FeedPostPhotoItem(post.id, path, photoIndex)
+                                }
                             }
                         }
                         Text(
