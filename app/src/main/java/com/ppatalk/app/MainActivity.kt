@@ -5860,6 +5860,418 @@ private fun ReelScheduleDialog(
     }
 }
 
+@Composable
+private fun TagPickerSection(
+    showTagPickerState: androidx.compose.runtime.MutableState<Boolean>,
+    tagPickerTabState: androidx.compose.runtime.MutableState<String>,
+    tagSearchState: androidx.compose.runtime.MutableState<String>,
+    availableTagFriendsState: androidx.compose.runtime.MutableState<List<PPAUser>>,
+    taggedFriendIdsState: androidx.compose.runtime.MutableState<Set<String>>,
+    taggedFriendNamesState: androidx.compose.runtime.MutableState<List<String>>,
+    availableTagGroupsState: androidx.compose.runtime.MutableState<List<Map<String, String>>>,
+    selectedTagGroupsState: androidx.compose.runtime.MutableState<Set<String>>
+) {
+    var showTagPicker by showTagPickerState
+    var tagPickerTab by tagPickerTabState
+    var tagSearch by tagSearchState
+    var availableTagFriends by availableTagFriendsState
+    var taggedFriendIds by taggedFriendIdsState
+    var taggedFriendNames by taggedFriendNamesState
+    var availableTagGroups by availableTagGroupsState
+    var selectedTagGroups by selectedTagGroupsState
+        Dialog(
+            onDismissRequest = { showTagPicker = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Column(
+                Modifier.fillMaxSize().background(Color.White)
+                    .padding(top = 12.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showTagPicker = false }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color(0xFF101828))
+                    }
+                    Text(
+                        "Tag and collaborate",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF101828),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.width(44.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("Tag people", "Invite collaborator").forEach { tab ->
+                        val selected = tagPickerTab == tab
+                        Surface(
+                            onClick = { tagPickerTab = tab; tagSearch = "" },
+                            shape = RoundedCornerShape(24.dp),
+                            color = if (selected) Color(0xFFE0F0FF) else Color.Transparent
+                        ) {
+                            Text(
+                                tab,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                                color = if (selected) Color(0xFF0866C6) else Color(0xFF101828),
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+                Text(
+                    if (tagPickerTab == "Tag people")
+                        "Friends of people you tag may see this post."
+                    else "Invite someone to collaborate on this post.",
+                    modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 16.dp),
+                    color = Color(0xFF73777D),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                OutlinedTextField(
+                    value = tagSearch,
+                    onValueChange = { tagSearch = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                    singleLine = true,
+                    placeholder = { Text("Who are you with?") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+                    shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = Color(0xFFF0F2F5),
+                        focusedContainerColor = Color(0xFFF0F2F5),
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedBorderColor = Color.Transparent
+                    )
+                )
+                Text(
+                    "Suggestions",
+                    modifier = Modifier.padding(start = 22.dp, top = 34.dp, bottom = 14.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF101828)
+                )
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 12.dp)
+                ) {
+                    items(
+                        availableTagFriends.filter { it.name.contains(tagSearch, true) },
+                        key = { it.uid }
+                    ) { person ->
+                        val checked = person.uid in taggedFriendIds
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                taggedFriendIds = if (checked) taggedFriendIds - person.uid else taggedFriendIds + person.uid
+                                taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
+                            }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            UserProfileAvatar(person.uid, 48.dp)
+                            Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                                Text(person.name, color = Color(0xFF101828), fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleMedium)
+                                Text("Friend", color = Color(0xFF73777D), style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { value ->
+                                    taggedFriendIds = if (value) taggedFriendIds + person.uid else taggedFriendIds - person.uid
+                                    taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
+                                },
+                                colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0866FF))
+                            )
+                        }
+                    }
+                    if (availableTagFriends.isEmpty()) {
+                        item {
+                            Text(
+                                "Your accepted friends will appear here.",
+                                color = Color(0xFF73777D),
+                                modifier = Modifier.padding(vertical = 16.dp)
+                            )
+                        }
+                    }
+                    if (tagPickerTab == "Tag people" && availableTagGroups.isNotEmpty()) {
+                        item {
+                            Text("Groups", modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                                fontWeight = FontWeight.Bold, color = Color(0xFF101828))
+                        }
+                        items(
+                            availableTagGroups.filter { it["name"].orEmpty().contains(tagSearch, true) },
+                            key = { it["id"].orEmpty() }
+                        ) { group ->
+                            val id = group["id"].orEmpty()
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    selectedTagGroups = if (id in selectedTagGroups) selectedTagGroups - id else selectedTagGroups + id
+                                }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Groups, contentDescription = null,
+                                    modifier = Modifier.size(44.dp), tint = Color(0xFF7A8491))
+                                Text(group["name"].orEmpty(), Modifier.weight(1f).padding(start = 18.dp),
+                                    color = Color(0xFF101828), fontWeight = FontWeight.SemiBold)
+                                Checkbox(checked = id in selectedTagGroups, onCheckedChange = { value ->
+                                    selectedTagGroups = if (value) selectedTagGroups + id else selectedTagGroups - id
+                                })
+                            }
+                        }
+                    }
+                }
+                Surface(shadowElevation = 6.dp, color = Color.White) {
+                    Button(
+                        onClick = { showTagPicker = false; tagSearch = ""; tagPickerTab = "Tag people" },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))
+                    ) {
+                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+        }
+
+@Composable
+private fun LocationPickerSection(
+    showLocationPickerState: androidx.compose.runtime.MutableState<Boolean>,
+    locationDraftState: androidx.compose.runtime.MutableState<String>,
+    locationResultsState: androidx.compose.runtime.MutableState<List<LocationSuggestion>>,
+    locationSearchingState: androidx.compose.runtime.MutableState<Boolean>,
+    locationPermissionGrantedState: androidx.compose.runtime.MutableState<Boolean>,
+    locationLoadingState: androidx.compose.runtime.MutableState<Boolean>,
+    currentLocationSuggestionState: androidx.compose.runtime.MutableState<LocationSuggestion?>,
+    recentLocationSuggestionsState: androidx.compose.runtime.MutableState<List<LocationSuggestion>>,
+    reelLocationState: androidx.compose.runtime.MutableState<String>,
+    context: android.content.Context,
+    onRequestLocationPermission: () -> Unit
+) {
+    var showLocationPicker by showLocationPickerState
+    var locationDraft by locationDraftState
+    var locationResults by locationResultsState
+    var locationSearching by locationSearchingState
+    var locationPermissionGranted by locationPermissionGrantedState
+    var locationLoading by locationLoadingState
+    var currentLocationSuggestion by currentLocationSuggestionState
+    var recentLocationSuggestions by recentLocationSuggestionsState
+    var reelLocation by reelLocationState
+        LaunchedEffect(showLocationPicker, locationDraft) {
+            if (!showLocationPicker) return@LaunchedEffect
+            val query = locationDraft.trim()
+            if (query.isBlank()) {
+                locationResults = emptyList()
+                locationSearching = false
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(500)
+            locationSearching = true
+            val found = withContext(Dispatchers.IO) {
+                runCatching {
+                    val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
+                    @Suppress("DEPRECATION")
+                    geocoder.getFromLocationName(query, 10).orEmpty().map { address ->
+                        val title = address.featureName?.takeIf { it.isNotBlank() }
+                            ?: address.locality?.takeIf { it.isNotBlank() }
+                            ?: query
+                        val subtitle = (0..address.maxAddressLineIndex).mapNotNull { index ->
+                            address.getAddressLine(index)?.takeIf { it.isNotBlank() }
+                        }.firstOrNull() ?: listOfNotNull(address.locality, address.adminArea, address.countryName).joinToString(", ")
+                        LocationSuggestion(title, subtitle, address.latitude, address.longitude)
+                    }
+                }.getOrDefault(emptyList())
+            }
+            if (showLocationPicker && locationDraft.trim() == query) locationResults = found
+            locationSearching = false
+        }
+        LaunchedEffect(showLocationPicker) {
+            if (showLocationPicker) {
+                val prefs = context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE)
+                val saved = prefs.getString("recent_locations", null)
+                recentLocationSuggestions = runCatching {
+                    org.json.JSONArray(saved ?: "[]").let { array ->
+                        (0 until array.length()).map { index ->
+                            val item = array.getJSONObject(index)
+                            LocationSuggestion(item.getString("title"), item.getString("subtitle"),
+                                item.optDouble("lat").takeIf { !it.isNaN() },
+                                item.optDouble("lng").takeIf { !it.isNaN() })
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                locationPermissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.ACCESS_FINE_LOCATION
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+        }
+        Dialog(
+            onDismissRequest = { showLocationPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Column(Modifier.fillMaxSize().background(Color.White)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showLocationPicker = false }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.Black)
+                    }
+                    Text("Add location", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.Black)
+                    IconButton(onClick = {
+                        locationDraft = ""
+                        locationResults = emptyList()
+                        if (locationPermissionGranted) {
+                            locationLoading = true
+                            val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+                            val provider = listOf(android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.GPS_PROVIDER)
+                                .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+                            if (provider != null && androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                try {
+                                    @Suppress("DEPRECATION")
+                                    manager.requestSingleUpdate(provider, object : android.location.LocationListener {
+                                        override fun onLocationChanged(location: android.location.Location) {
+                                            locationLoading = false
+                                            kotlinx.coroutines.MainScope().launch {
+                                                val suggestion = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
+                                                        @Suppress("DEPRECATION")
+                                                        val address = geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
+                                                        LocationSuggestion(
+                                                            address?.locality ?: address?.subLocality ?: "Current location",
+                                                            address?.getAddressLine(0) ?: address?.countryName.orEmpty(),
+                                                            location.latitude, location.longitude
+                                                        )
+                                                    }.getOrNull()
+                                                }
+                                                if (suggestion != null) currentLocationSuggestion = suggestion
+                                            }
+                                        }
+                                        @Deprecated("Deprecated")
+                                        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                                        override fun onProviderEnabled(provider: String) {}
+                                        override fun onProviderDisabled(provider: String) {}
+                                    }, android.os.Looper.getMainLooper())
+                                } catch (_: SecurityException) { locationLoading = false }
+                            } else locationLoading = false
+                        } else {
+                            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh location", tint = Color.Black)
+                    }
+                }
+                HorizontalDivider()
+                OutlinedTextField(
+                    value = locationDraft, onValueChange = { locationDraft = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    placeholder = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true, shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = Color(0xFFF0F2F5), focusedContainerColor = Color(0xFFF0F2F5),
+                        unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent
+                    )
+                )
+                if (locationSearching) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (locationDraft.isBlank()) {
+                    if (!locationPermissionGranted) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 38.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(116.dp), tint = Color(0xFF8BB8E8))
+                            Text("Find places near you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.Black)
+                            Text("To see places near you, or to check in to a specific location, turn on Location Services",
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.Gray,
+                                modifier = Modifier.padding(top = 8.dp))
+                            Button(onClick = {
+                                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            }, modifier = Modifier.padding(top = 18.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))) { Text("Turn on") }
+                        }
+                    } else if (locationLoading) {
+                        CircularProgressIndicator(Modifier.padding(28.dp).align(Alignment.CenterHorizontally))
+                    } else {
+                        currentLocationSuggestion?.let { place ->
+                            Text("Current location", Modifier.padding(start = 20.dp, top = 10.dp, bottom = 6.dp),
+                                fontWeight = FontWeight.Bold, color = Color.Black)
+                            Row(Modifier.fillMaxWidth().clickable {
+                                reelLocation = place.title
+                                showLocationPicker = false
+                            }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.MyLocation, contentDescription = null, tint = Color(0xFF0866FF))
+                                Column(Modifier.padding(start = 14.dp)) {
+                                    Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    Text(place.subtitle, color = Color.Gray)
+                                }
+                            }
+                        }
+                    }
+                    if (recentLocationSuggestions.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+                        Text("Recent places", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.Black)
+                        LazyColumn {
+                            items(recentLocationSuggestions) { place ->
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    reelLocation = place.title
+                                    showLocationPicker = false
+                                }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Place, modifier = Modifier.size(42.dp), contentDescription = null,
+                                        tint = Color(0xFF667085))
+                                    Column(Modifier.padding(start = 14.dp)) {
+                                        Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
+                                        Text(place.subtitle, color = Color.Gray)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        items(locationResults) { place ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                val updated = (listOf(place) + recentLocationSuggestions.filterNot {
+                                    it.title == place.title && it.subtitle == place.subtitle
+                                }).take(10)
+                                recentLocationSuggestions = updated
+                                val array = org.json.JSONArray()
+                                updated.forEach { item ->
+                                    array.put(org.json.JSONObject().put("title", item.title).put("subtitle", item.subtitle)
+                                        .put("lat", item.lat ?: org.json.JSONObject.NULL).put("lng", item.lng ?: org.json.JSONObject.NULL))
+                                }
+                                context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE)
+                                    .edit().putString("recent_locations", array.toString()).apply()
+                                reelLocation = place.title
+                                showLocationPicker = false
+                            }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Place, modifier = Modifier.size(42.dp), contentDescription = null,
+                                    tint = Color(0xFF667085))
+                                Column(Modifier.padding(start = 14.dp)) {
+                                    Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    Text(place.subtitle, color = Color.Gray)
+                                }
+                            }
+                        }
+                        if (locationResults.isEmpty() && !locationSearching) {
+                            item { Text("No places found. Try another search.", Modifier.padding(24.dp), color = Color.Gray) }
+                        }
+                    }
+                }
+            }
+        }
+        }
+
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -5924,7 +6336,8 @@ fun CreatePostScreen(
     var reelSticker by remember { mutableStateOf("") }
     var reelShareToStory by remember { mutableStateOf(false) }
     var reelAudience by remember { mutableStateOf("Public") }
-    var reelLocation by remember { mutableStateOf("") }
+    val reelLocationState = remember { mutableStateOf("") }
+    var reelLocation by reelLocationState
     var reelTags by remember { mutableStateOf("") }
     var reelShareToGroups by remember { mutableStateOf(true) }
     var reelAiLabel by remember { mutableStateOf(false) }
@@ -5948,7 +6361,8 @@ fun CreatePostScreen(
     var gifSearch by remember { mutableStateOf("") }
     var localGifItems by remember { mutableStateOf<List<LocalGifItem>>(emptyList()) }
     var gifPickerLoading by remember { mutableStateOf(false) }
-    var showTagPicker by remember { mutableStateOf(false) }
+    val showTagPickerState = remember { mutableStateOf(false) }
+    var showTagPicker by showTagPickerState
     var showFeelingPicker by remember { mutableStateOf(false) }
     var showShareToGroupsSettings by remember { mutableStateOf(false) }
     var shareGroupsEnabled by remember { mutableStateOf(true) }
@@ -5969,21 +6383,36 @@ fun CreatePostScreen(
     var feelingSearch by remember { mutableStateOf("") }
     var selectedFeeling by remember { mutableStateOf("") }
     var selectedStatusTag by remember { mutableStateOf<PpaStatusTag?>(null) }
-    var showLocationPicker by remember { mutableStateOf(false) }
-    var tagSearch by remember { mutableStateOf("") }
-    var tagPickerTab by remember { mutableStateOf("Tag people") }
-    var locationDraft by remember { mutableStateOf("") }
-    var locationResults by remember { mutableStateOf<List<LocationSuggestion>>(emptyList()) }
-    var locationSearching by remember { mutableStateOf(false) }
-    var locationPermissionGranted by remember { mutableStateOf(false) }
-    var locationLoading by remember { mutableStateOf(false) }
-    var currentLocationSuggestion by remember { mutableStateOf<LocationSuggestion?>(null) }
-    var recentLocationSuggestions by remember { mutableStateOf<List<LocationSuggestion>>(emptyList()) }
-    var taggedFriendIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var taggedFriendNames by remember { mutableStateOf<List<String>>(emptyList()) }
-    var availableTagFriends by remember { mutableStateOf<List<PPAUser>>(emptyList()) }
-    var availableTagGroups by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
-    var selectedTagGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val showLocationPickerState = remember { mutableStateOf(false) }
+    var showLocationPicker by showLocationPickerState
+    val tagSearchState = remember { mutableStateOf("") }
+    var tagSearch by tagSearchState
+    val tagPickerTabState = remember { mutableStateOf("Tag people") }
+    var tagPickerTab by tagPickerTabState
+    val locationDraftState = remember { mutableStateOf("") }
+    var locationDraft by locationDraftState
+    val locationResultsState = remember { mutableStateOf<List<LocationSuggestion>>(emptyList()) }
+    var locationResults by locationResultsState
+    val locationSearchingState = remember { mutableStateOf(false) }
+    var locationSearching by locationSearchingState
+    val locationPermissionGrantedState = remember { mutableStateOf(false) }
+    var locationPermissionGranted by locationPermissionGrantedState
+    val locationLoadingState = remember { mutableStateOf(false) }
+    var locationLoading by locationLoadingState
+    val currentLocationSuggestionState = remember { mutableStateOf<LocationSuggestion?>(null) }
+    var currentLocationSuggestion by currentLocationSuggestionState
+    val recentLocationSuggestionsState = remember { mutableStateOf<List<LocationSuggestion>>(emptyList()) }
+    var recentLocationSuggestions by recentLocationSuggestionsState
+    val taggedFriendIdsState = remember { mutableStateOf<Set<String>>(emptySet()) }
+    var taggedFriendIds by taggedFriendIdsState
+    val taggedFriendNamesState = remember { mutableStateOf<List<String>>(emptyList()) }
+    var taggedFriendNames by taggedFriendNamesState
+    val availableTagFriendsState = remember { mutableStateOf<List<PPAUser>>(emptyList()) }
+    var availableTagFriends by availableTagFriendsState
+    val availableTagGroupsState = remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var availableTagGroups by availableTagGroupsState
+    val selectedTagGroupsState = remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedTagGroups by selectedTagGroupsState
     val isReelComposer = initialPicker == "media" || initialPicker == "video"
     val context = LocalContext.current
     var deviceGalleryItems by remember { mutableStateOf<List<DeviceGalleryMedia>>(emptyList()) }
@@ -8347,379 +8776,9 @@ fun CreatePostScreen(
             }
         )
     }
-    @Composable
-    fun TagPickerSection() {
-        Dialog(
-            onDismissRequest = { showTagPicker = false },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false
-            )
-        ) {
-            Column(
-                Modifier.fillMaxSize().background(Color.White)
-                    .padding(top = 12.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { showTagPicker = false }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color(0xFF101828))
-                    }
-                    Text(
-                        "Tag and collaborate",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF101828),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(Modifier.width(44.dp))
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf("Tag people", "Invite collaborator").forEach { tab ->
-                        val selected = tagPickerTab == tab
-                        Surface(
-                            onClick = { tagPickerTab = tab; tagSearch = "" },
-                            shape = RoundedCornerShape(24.dp),
-                            color = if (selected) Color(0xFFE0F0FF) else Color.Transparent
-                        ) {
-                            Text(
-                                tab,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                                color = if (selected) Color(0xFF0866C6) else Color(0xFF101828),
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
-                Text(
-                    if (tagPickerTab == "Tag people")
-                        "Friends of people you tag may see this post."
-                    else "Invite someone to collaborate on this post.",
-                    modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 16.dp),
-                    color = Color(0xFF73777D),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                OutlinedTextField(
-                    value = tagSearch,
-                    onValueChange = { tagSearch = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
-                    singleLine = true,
-                    placeholder = { Text("Who are you with?") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
-                    shape = RoundedCornerShape(28.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = Color(0xFFF0F2F5),
-                        focusedContainerColor = Color(0xFFF0F2F5),
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = Color.Transparent
-                    )
-                )
-                Text(
-                    "Suggestions",
-                    modifier = Modifier.padding(start = 22.dp, top = 34.dp, bottom = 14.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF101828)
-                )
-                LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 12.dp)
-                ) {
-                    items(
-                        availableTagFriends.filter { it.name.contains(tagSearch, true) },
-                        key = { it.uid }
-                    ) { person ->
-                        val checked = person.uid in taggedFriendIds
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                taggedFriendIds = if (checked) taggedFriendIds - person.uid else taggedFriendIds + person.uid
-                                taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
-                            }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            UserProfileAvatar(person.uid, 48.dp)
-                            Column(Modifier.weight(1f).padding(start = 18.dp)) {
-                                Text(person.name, color = Color(0xFF101828), fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.titleMedium)
-                                Text("Friend", color = Color(0xFF73777D), style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { value ->
-                                    taggedFriendIds = if (value) taggedFriendIds + person.uid else taggedFriendIds - person.uid
-                                    taggedFriendNames = availableTagFriends.filter { it.uid in taggedFriendIds }.map { it.name }
-                                },
-                                colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0866FF))
-                            )
-                        }
-                    }
-                    if (availableTagFriends.isEmpty()) {
-                        item {
-                            Text(
-                                "Your accepted friends will appear here.",
-                                color = Color(0xFF73777D),
-                                modifier = Modifier.padding(vertical = 16.dp)
-                            )
-                        }
-                    }
-                    if (tagPickerTab == "Tag people" && availableTagGroups.isNotEmpty()) {
-                        item {
-                            Text("Groups", modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
-                                fontWeight = FontWeight.Bold, color = Color(0xFF101828))
-                        }
-                        items(
-                            availableTagGroups.filter { it["name"].orEmpty().contains(tagSearch, true) },
-                            key = { it["id"].orEmpty() }
-                        ) { group ->
-                            val id = group["id"].orEmpty()
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    selectedTagGroups = if (id in selectedTagGroups) selectedTagGroups - id else selectedTagGroups + id
-                                }.padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Groups, contentDescription = null,
-                                    modifier = Modifier.size(44.dp), tint = Color(0xFF7A8491))
-                                Text(group["name"].orEmpty(), Modifier.weight(1f).padding(start = 18.dp),
-                                    color = Color(0xFF101828), fontWeight = FontWeight.SemiBold)
-                                Checkbox(checked = id in selectedTagGroups, onCheckedChange = { value ->
-                                    selectedTagGroups = if (value) selectedTagGroups + id else selectedTagGroups - id
-                                })
-                            }
-                        }
-                    }
-                }
-                Surface(shadowElevation = 6.dp, color = Color.White) {
-                    Button(
-                        onClick = { showTagPicker = false; tagSearch = ""; tagPickerTab = "Tag people" },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp)
-                            .height(54.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))
-                    ) {
-                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-        }
-        }
+    TagPickerSection(showTagPickerState, tagPickerTabState, tagSearchState, availableTagFriendsState, taggedFriendIdsState, taggedFriendNamesState, availableTagGroupsState, selectedTagGroupsState)
 
-    @Composable
-    fun LocationPickerSection() {
-        LaunchedEffect(showLocationPicker, locationDraft) {
-            if (!showLocationPicker) return@LaunchedEffect
-            val query = locationDraft.trim()
-            if (query.isBlank()) {
-                locationResults = emptyList()
-                locationSearching = false
-                return@LaunchedEffect
-            }
-            kotlinx.coroutines.delay(500)
-            locationSearching = true
-            val found = withContext(Dispatchers.IO) {
-                runCatching {
-                    val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
-                    @Suppress("DEPRECATION")
-                    geocoder.getFromLocationName(query, 10).orEmpty().map { address ->
-                        val title = address.featureName?.takeIf { it.isNotBlank() }
-                            ?: address.locality?.takeIf { it.isNotBlank() }
-                            ?: query
-                        val subtitle = (0..address.maxAddressLineIndex).mapNotNull { index ->
-                            address.getAddressLine(index)?.takeIf { it.isNotBlank() }
-                        }.firstOrNull() ?: listOfNotNull(address.locality, address.adminArea, address.countryName).joinToString(", ")
-                        LocationSuggestion(title, subtitle, address.latitude, address.longitude)
-                    }
-                }.getOrDefault(emptyList())
-            }
-            if (showLocationPicker && locationDraft.trim() == query) locationResults = found
-            locationSearching = false
-        }
-        LaunchedEffect(showLocationPicker) {
-            if (showLocationPicker) {
-                val prefs = context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE)
-                val saved = prefs.getString("recent_locations", null)
-                recentLocationSuggestions = runCatching {
-                    org.json.JSONArray(saved ?: "[]").let { array ->
-                        (0 until array.length()).map { index ->
-                            val item = array.getJSONObject(index)
-                            LocationSuggestion(item.getString("title"), item.getString("subtitle"),
-                                item.optDouble("lat").takeIf { !it.isNaN() },
-                                item.optDouble("lng").takeIf { !it.isNaN() })
-                        }
-                    }
-                }.getOrDefault(emptyList())
-                locationPermissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.ACCESS_FINE_LOCATION
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
-                    androidx.core.content.ContextCompat.checkSelfPermission(
-                        context, Manifest.permission.ACCESS_COARSE_LOCATION
-                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            }
-        }
-        Dialog(
-            onDismissRequest = { showLocationPicker = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) {
-            Column(Modifier.fillMaxSize().background(Color.White)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { showLocationPicker = false }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.Black)
-                    }
-                    Text("Add location", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.Black)
-                    IconButton(onClick = {
-                        locationDraft = ""
-                        locationResults = emptyList()
-                        if (locationPermissionGranted) {
-                            locationLoading = true
-                            val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
-                            val provider = listOf(android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.GPS_PROVIDER)
-                                .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
-                            if (provider != null && androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                try {
-                                    @Suppress("DEPRECATION")
-                                    manager.requestSingleUpdate(provider, object : android.location.LocationListener {
-                                        override fun onLocationChanged(location: android.location.Location) {
-                                            locationLoading = false
-                                            kotlinx.coroutines.MainScope().launch {
-                                                val suggestion = withContext(Dispatchers.IO) {
-                                                    runCatching {
-                                                        val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
-                                                        @Suppress("DEPRECATION")
-                                                        val address = geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
-                                                        LocationSuggestion(
-                                                            address?.locality ?: address?.subLocality ?: "Current location",
-                                                            address?.getAddressLine(0) ?: address?.countryName.orEmpty(),
-                                                            location.latitude, location.longitude
-                                                        )
-                                                    }.getOrNull()
-                                                }
-                                                if (suggestion != null) currentLocationSuggestion = suggestion
-                                            }
-                                        }
-                                        @Deprecated("Deprecated")
-                                        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-                                        override fun onProviderEnabled(provider: String) {}
-                                        override fun onProviderDisabled(provider: String) {}
-                                    }, android.os.Looper.getMainLooper())
-                                } catch (_: SecurityException) { locationLoading = false }
-                            } else locationLoading = false
-                        } else {
-                            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                        }
-                    }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh location", tint = Color.Black)
-                    }
-                }
-                HorizontalDivider()
-                OutlinedTextField(
-                    value = locationDraft, onValueChange = { locationDraft = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                    placeholder = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true, shape = RoundedCornerShape(28.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = Color(0xFFF0F2F5), focusedContainerColor = Color(0xFFF0F2F5),
-                        unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent
-                    )
-                )
-                if (locationSearching) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (locationDraft.isBlank()) {
-                    if (!locationPermissionGranted) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 38.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(116.dp), tint = Color(0xFF8BB8E8))
-                            Text("Find places near you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.Black)
-                            Text("To see places near you, or to check in to a specific location, turn on Location Services",
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Color.Gray,
-                                modifier = Modifier.padding(top = 8.dp))
-                            Button(onClick = {
-                                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                            }, modifier = Modifier.padding(top = 18.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF))) { Text("Turn on") }
-                        }
-                    } else if (locationLoading) {
-                        CircularProgressIndicator(Modifier.padding(28.dp).align(Alignment.CenterHorizontally))
-                    } else {
-                        currentLocationSuggestion?.let { place ->
-                            Text("Current location", Modifier.padding(start = 20.dp, top = 10.dp, bottom = 6.dp),
-                                fontWeight = FontWeight.Bold, color = Color.Black)
-                            Row(Modifier.fillMaxWidth().clickable {
-                                reelLocation = place.title
-                                showLocationPicker = false
-                            }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.MyLocation, contentDescription = null, tint = Color(0xFF0866FF))
-                                Column(Modifier.padding(start = 14.dp)) {
-                                    Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
-                                    Text(place.subtitle, color = Color.Gray)
-                                }
-                            }
-                        }
-                    }
-                    if (recentLocationSuggestions.isNotEmpty()) {
-                        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
-                        Text("Recent places", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.Black)
-                        LazyColumn {
-                            items(recentLocationSuggestions) { place ->
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    reelLocation = place.title
-                                    showLocationPicker = false
-                                }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Place, modifier = Modifier.size(42.dp), contentDescription = null,
-                                        tint = Color(0xFF667085))
-                                    Column(Modifier.padding(start = 14.dp)) {
-                                        Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
-                                        Text(place.subtitle, color = Color.Gray)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                        items(locationResults) { place ->
-                            Row(Modifier.fillMaxWidth().clickable {
-                                val updated = (listOf(place) + recentLocationSuggestions.filterNot {
-                                    it.title == place.title && it.subtitle == place.subtitle
-                                }).take(10)
-                                recentLocationSuggestions = updated
-                                val array = org.json.JSONArray()
-                                updated.forEach { item ->
-                                    array.put(org.json.JSONObject().put("title", item.title).put("subtitle", item.subtitle)
-                                        .put("lat", item.lat ?: org.json.JSONObject.NULL).put("lng", item.lng ?: org.json.JSONObject.NULL))
-                                }
-                                context.getSharedPreferences("ppa_talk_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putString("recent_locations", array.toString()).apply()
-                                reelLocation = place.title
-                                showLocationPicker = false
-                            }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Place, modifier = Modifier.size(42.dp), contentDescription = null,
-                                    tint = Color(0xFF667085))
-                                Column(Modifier.padding(start = 14.dp)) {
-                                    Text(place.title, fontWeight = FontWeight.Bold, color = Color.Black)
-                                    Text(place.subtitle, color = Color.Gray)
-                                }
-                            }
-                        }
-                        if (locationResults.isEmpty() && !locationSearching) {
-                            item { Text("No places found. Try another search.", Modifier.padding(24.dp), color = Color.Gray) }
-                        }
-                    }
-                }
-            }
-        }
-        }
+    LocationPickerSection(showLocationPickerState, locationDraftState, locationResultsState, locationSearchingState, locationPermissionGrantedState, locationLoadingState, currentLocationSuggestionState, recentLocationSuggestionsState, reelLocationState, context, { locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) })
 
     TagPickerSection()
     LocationPickerSection()
