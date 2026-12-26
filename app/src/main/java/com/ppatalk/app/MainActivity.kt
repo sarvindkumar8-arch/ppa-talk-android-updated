@@ -4730,6 +4730,9 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
     var showLikesDialog by remember(post.id) { mutableStateOf(false) }
     var feedNotice by remember(post.id) { mutableStateOf("") }
     val db = remember { FirebaseFirestore.getInstance() }
+    val postPhotoPaths = post.mediaPaths.ifEmpty {
+        listOfNotNull(post.storagePath.takeIf { it.isNotBlank() })
+    }.distinct()
     val secureMediaUrl = rememberSecureMediaUrl(
         if (post.postType == "reel") "reel" else "post", post.id, post.storagePath, post.mediaUrl
     )
@@ -4919,9 +4922,6 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                     ))
             }
             // Multi-photo posts resolve each owned Storage path independently.
-            val postPhotoPaths = post.mediaPaths.ifEmpty {
-                listOfNotNull(post.storagePath.takeIf { it.isNotBlank() })
-            }
             if (postPhotoPaths.isNotEmpty() && (post.mediaType == "image" || post.mediaType == "gif")) {
                 Spacer(Modifier.height(10.dp))
                 if (postPhotoPaths.size == 1) {
@@ -5174,7 +5174,8 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        itemsIndexed(postPhotoPaths.distinct()) { photoIndex, path ->
+                        items(postPhotoPaths.size) { photoIndex ->
+                            val path = postPhotoPaths[photoIndex]
                             key(post.id + ":fullscreen:" + path) {
                                 FeedPostPhotoItem(
                                     post.id,
