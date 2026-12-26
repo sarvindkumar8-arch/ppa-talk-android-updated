@@ -9887,8 +9887,8 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                 }
                             }
                             GalleryAction(Icons.Default.Delete, "Delete photo") {
-                                if (!item.isPostRecord || item.category != "Uploads" || FirebaseAuth.getInstance().currentUser?.uid != uid) {
-                                    message = "Only your uploaded photo posts can be deleted here."
+                                if (!item.isPostRecord || FirebaseAuth.getInstance().currentUser?.uid != uid) {
+                                    message = "Only your own uploaded photo posts can be deleted here."
                                     isError = true
                                 } else {
                                     showPhotoDeleteConfirm = true
