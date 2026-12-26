@@ -1872,35 +1872,6 @@ service cloud.firestore {
     match /liveArenaGiftRequests/{requestId} {
       allow read, write: if false;
     }
-  }
-}
-);
-      }
-      function validCoverVisibility() {
-        return request.resource.data.profileVisibility == 'public'
-          || !request.resource.data.keys().hasAny(['coverPhotoUrl']);
-      }
-      allow read: if signedIn();
-      allow create: if owns(userId)
-        && request.resource.data.uid == userId
-        && request.resource.data.keys().hasOnly([
-          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl',
-          'profileVisibility', 'updatedAt'
-        ])
-        && validAvatarPath()
-        && validCoverVisibility();
-      allow update: if owns(userId)
-        && resource.data.uid == userId
-        && request.resource.data.uid == userId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl',
-          'profileVisibility', 'updatedAt'
-        ])
-        && validAvatarPath()
-        && validCoverVisibility();
-      allow delete: if owns(userId);
-    }
-
     // Presence is isolated from the signed-in-readable profile directory.
     // Only the owner and accepted friends can read a user's presence document.
     match /profilePresence/{userId} {
