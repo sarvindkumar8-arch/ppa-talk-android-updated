@@ -267,12 +267,36 @@ service cloud.firestore {
     // Minimal discoverability card for every account, including private profiles.
     // Contains only name, username, avatar, cover and visibility; no bio or personal details.
     match /profileDirectory/{userId} {
-      // A low-resolution display avatar path is discoverable to signed-in users
-      // for inline identity UI. Never store bearer download URLs or original image paths here.
+      // The directory exposes only the small profile display avatar path to signed-in users.
+      // It never stores a bearer download URL, original image path, or private cover URL.
       function validAvatarPath() {
         return !request.resource.data.keys().hasAny(['photoUrl'])
           || request.resource.data.photoUrl == ''
-          || request.resource.data.photoUrl.matches('^profile_photos/' + userId + '/[^/]+
+          || (request.resource.data.photoUrl.matches('^profile_photos/' + userId + '/display_[A-Za-z0-9_.-]+')
+            && request.resource.data.photoUrl.split('/').size() == 3);
+      }
+      function validCoverVisibility() {
+        return request.resource.data.profileVisibility == 'public'
+          || !request.resource.data.keys().hasAny(['coverPhotoUrl']);
+      }
+      allow read: if signedIn();
+      allow create: if owns(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl',
+          'profileVisibility', 'updatedAt'
+        ])
+        && validAvatarPath()
+        && validCoverVisibility();
+      allow update: if owns(userId)
+        && resource.data.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'uid', 'displayName', 'username', 'photoUrl', 'coverPhotoUrl',
+          'profileVisibility', 'updatedAt'
+        ])
+        && validAvatarPath()
+        && validCoverVisibility();
       allow delete: if owns(userId);
     }
 
