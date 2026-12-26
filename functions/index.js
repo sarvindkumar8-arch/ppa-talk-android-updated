@@ -1246,11 +1246,25 @@ exports.getSecureMediaUrl = onCall({
   const ownerUid = record.uid;
   // Treat Firestore's storagePath as canonical rather than rejecting client formatting.
   // The request path is only required to identify the same stored object.
-  const requestedPathIsInPostGallery = mediaType === "post" &&
-    Array.isArray(record.mediaPaths) &&
-    record.mediaPaths.some((path) => typeof path === "string" && path.trim() === objectPath);
-  const storedReference = requestedPathIsInPostGallery ? objectPath :
-    (typeof record.storagePath === "string" ? record.storagePath.trim() :
+  const canonicalStoragePath = typeof record.storagePath === "string" ? record.storagePath.trim() : "";
+  const savedPostPaths = Array.isArray(record.mediaPaths)
+    ? record.mediaPaths.filter((path) => typeof path === "string" && path.trim()).map((path) => path.trim())
+    : [];
+  // A multi-photo feed item must resolve to the exact requested object. Never
+  // fall back to the first photo when a different requested path is not saved.
+  const requestedPathIsSaved = mediaType === "post" && objectPath &&
+    (savedPostPaths.includes(objectPath) || canonicalStoragePath === objectPath);
+  if (mediaType === "post" && objectPath && !requestedPathIsSaved) {
+    console.error("Secure media rejected unsaved post photo path", {
+      documentId,
+      requestedPath: objectPath,
+      savedPathCount: savedPostPaths.length,
+      hasCanonicalStoragePath: Boolean(canonicalStoragePath)
+    });
+    throw new HttpsError("permission-denied", "This photo is not attached to the requested post.");
+  }
+  const storedReference = requestedPathIsSaved ? objectPath :
+    (canonicalStoragePath ||
       (typeof record.mediaUrl === "string" ? record.mediaUrl.trim() :
         (typeof record.imageUrl === "string" ? record.imageUrl.trim() : "")));
   // Normalize legacy Firebase URLs and gs:// references using prefix parsing.
