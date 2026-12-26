@@ -4433,7 +4433,14 @@ Button(
                             .addOnSuccessListener { busy = false; onDismiss() }
                             .addOnFailureListener { e ->
                                 busy = false
-                                message = (if (publishAsReel) "Reel" else "Story") + " save failed: " + (e.localizedMessage ?: "Permission denied")
+                                val firestoreCode = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
+                                android.util.Log.e(
+                                    "PPA_STORY_PUBLISH",
+                                    "Firestore create failed collection=$collection uid=$authenticatedUid storagePath=$storagePath mediaType=$mediaType payloadKeys=${payload.keys} code=$firestoreCode",
+                                    e
+                                )
+                                message = (if (publishAsReel) "Reel" else "Story") +
+                                    " save failed [$firestoreCode]: " + (e.localizedMessage ?: e.javaClass.simpleName)
                             }
                     }
                     fun uploadStoryFile(uri: Uri) {
@@ -4478,7 +4485,13 @@ Button(
                             }
                             .addOnFailureListener { e ->
                                 busy = false
-                                message = e.localizedMessage ?: "Upload failed. Check Storage rules."
+                                val storageCode = (e as? com.google.firebase.storage.StorageException)?.errorCode?.toString() ?: "UNKNOWN"
+                                android.util.Log.e(
+                                    "PPA_STORY_PUBLISH",
+                                    "Storage upload failed path=${storageRef.path} mimeType=$mimeType code=$storageCode",
+                                    e
+                                )
+                                message = "Media upload failed [$storageCode]: " + (e.localizedMessage ?: e.javaClass.simpleName)
                             }
                     }
                     val hasPhotoEdits = mediaType == "image" &&
