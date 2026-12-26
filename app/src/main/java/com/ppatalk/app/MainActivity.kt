@@ -4700,6 +4700,7 @@ private fun FeedPostPhotoItem(postId: String, storagePath: String, index: Int) {
     }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> Unit = {}, onOpenReel: () -> Unit = {},
     onHidePost: () -> Unit = {}, onCommentsClick: () -> Unit) {
