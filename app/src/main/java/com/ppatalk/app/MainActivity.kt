@@ -8347,7 +8347,8 @@ fun CreatePostScreen(
             }
         )
     }
-    if (showTagPicker) {
+    @Composable
+    fun TagPickerSection() {
         Dialog(
             onDismissRequest = { showTagPicker = false },
             properties = DialogProperties(
@@ -8509,8 +8510,10 @@ fun CreatePostScreen(
                 }
             }
         }
-    }
-    if (showLocationPicker) {
+        }
+
+    @Composable
+    fun LocationPickerSection() {
         LaunchedEffect(showLocationPicker, locationDraft) {
             if (!showLocationPicker) return@LaunchedEffect
             val query = locationDraft.trim()
@@ -8716,7 +8719,10 @@ fun CreatePostScreen(
                 }
             }
         }
-    }
+        }
+
+    TagPickerSection()
+    LocationPickerSection()
 }
 
 @Composable
