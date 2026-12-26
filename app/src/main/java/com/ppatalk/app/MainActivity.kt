@@ -8788,7 +8788,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                             // Each photo in a multi-photo post is its own gallery tile.
                             // Keep the real post document ID so secure URL requests remain authorized.
                             ProfileGalleryItem(
-                                doc.id, "", "", resolvedType, category,
+                                doc.id, url, doc.getString("thumbnailUrl").orEmpty().ifBlank { url }, resolvedType, category,
                                 doc.getString("text").orEmpty(), path, createdAt,
                                 isPostRecord = true,
                                 audience = doc.getString("audience").orEmpty().ifBlank { "public" }
@@ -9333,7 +9333,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     // Profile/cover objects live under profile_photos/ and
                                     // cover_photos/, not post_photos/. Resolve them with the
                                     // profile display URL resolver instead of getSecureMediaUrl.
-                                    rememberProfileDisplayUrl(item.url)
+                                    rememberProfileDisplayUrl(item.url.ifBlank { item.securePath.orEmpty() })
                                 else ->
                                     rememberSecureMediaUrl("image", item.id, item.securePath.orEmpty(), item.url)
                             }
