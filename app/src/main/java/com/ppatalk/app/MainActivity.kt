@@ -4702,32 +4702,7 @@ private fun FeedPostPhotoItem(postId: String, storagePath: String, index: Int) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 420.dp),
                     contentScale = ContentScale.Fit
                 )
-                // Temporary on-screen diagnostic: compare the requested Storage object
-                // with the object returned by the secure-media URL resolver.
-                val askedFile = storagePath.substringAfterLast('/')
-                val receivedFile = runCatching {
-                    val uri = android.net.Uri.parse(secureUrl)
-                    val segments = uri.pathSegments
-                    val objectMarker = segments.indexOf("o")
-                    val encodedName = if (objectMarker >= 0 && objectMarker + 1 < segments.size) {
-                        segments[objectMarker + 1]
-                    } else {
-                        segments.lastOrNull().orEmpty()
-                    }
-                    android.net.Uri.decode(encodedName).substringAfterLast('/')
-                }.getOrDefault("URL_PARSE_FAILED")
-                Text(
-                    "Maanga: $askedFile\\nMila: $receivedFile",
-                    modifier = Modifier.align(Alignment.BottomStart)
-                        .background(Color.Black.copy(alpha = 0.85f))
-                        .padding(6.dp),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall
-                )
-                android.util.Log.d(
-                    "PpaMultiPhotoCheck",
-                    "post=$postId index=$index requested=$storagePath returnedFile=$receivedFile"
-                )
+
             }
         }
     }
@@ -10419,6 +10394,9 @@ fun PublicProfileScreen(
     var isFriendActionRunning by remember(uid) { mutableStateOf(false) }
     var actionMessage by remember(uid) { mutableStateOf("") }
     var selectedTab by remember(uid) { mutableStateOf("All") }
+    var profilePosts by remember(uid) { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var profilePostsLoading by remember(uid) { mutableStateOf(true) }
+    var selectedProfileCommentPost by remember(uid) { mutableStateOf<FeedPost?>(null) }
     var selectedProfileImage by remember(uid) { mutableStateOf<String?>(null) }
     var showFriendOptions by remember(uid) { mutableStateOf(false) }
     var friendOptionsPage by remember(uid) { mutableStateOf("menu") }
@@ -10504,6 +10482,49 @@ fun PublicProfileScreen(
         val followingRegistration = db.collection("following").document(uid).collection("list")
             .addSnapshotListener { snapshot, _ -> followingCount = snapshot?.size() ?: 0 }
         onDispose { directoryRegistration.remove(); profileRegistration.remove(); outgoingRegistration.remove(); incomingRegistration.remove(); followersRegistration.remove(); followingRegistration.remove() }
+    }
+
+    DisposableEffect(uid, currentUid, friendStatus, isPrivate) {
+        profilePostsLoading = true
+        val visibleAudiences = if (friendStatus == "Friends") listOf("public", "friends") else listOf("public")
+        val registration = db.collection("posts")
+            .whereEqualTo("uid", uid)
+            .whereIn("audience", visibleAudiences)
+            .addSnapshotListener { snapshot, exception ->
+                if (exception != null) {
+                    profilePosts = emptyList()
+                    profilePostsLoading = false
+                    android.util.Log.w("PpaPublicProfile", "Could not load profile posts uid=$uid", exception)
+                    if (!isPrivate || friendStatus == "Friends") {
+                        error = exception.localizedMessage ?: "Profile photos and Reels could not be loaded."
+                    }
+                } else if (snapshot != null) {
+                    profilePosts = snapshot.documents.map { doc ->
+                        FeedPost(
+                            doc.id,
+                            doc.getString("uid") ?: uid,
+                            doc.getString("authorName") ?: displayName,
+                            doc.getString("text") ?: "",
+                            doc.getTimestamp("createdAt")?.toDate(),
+                            doc.getString("mediaUrl").orEmpty(),
+                            doc.getString("mediaType").orEmpty(),
+                            doc.getString("postType") ?: "post",
+                            doc.getString("storagePath").orEmpty(),
+                            doc.getString("textBackgroundStyle").orEmpty(),
+                            statusType = doc.getString("statusType").orEmpty(),
+                            statusEmoji = doc.getString("statusEmoji").orEmpty(),
+                            statusLabel = doc.getString("statusLabel").orEmpty(),
+                            statusDetail = doc.getString("statusDetail").orEmpty(),
+                            location = doc.getString("location").orEmpty(),
+                            thumbnailUrl = doc.getString("thumbnailUrl").orEmpty(),
+                            mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty())
+                                .ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) }
+                        )
+                    }.sortedByDescending { it.createdAt?.time ?: 0L }
+                    profilePostsLoading = false
+                }
+            }
+        onDispose { registration.remove() }
     }
 
     // A private profile becomes visible to an accepted friend; keep privacy for everyone else.
@@ -10846,10 +10867,47 @@ fun PublicProfileScreen(
                 ), Icons.Default.Info)
 
             } else {
-                Text(if (selectedTab == "Reels") "Reels will appear here." else "Photos will appear here.",
-                    modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val visibleProfilePosts = when (selectedTab) {
+                    "Reels" -> profilePosts.filter {
+                        it.postType.equals("reel", true) || it.postType.equals("reels", true) ||
+                            it.mediaType.contains("video", true)
+                    }
+                    else -> profilePosts.filter {
+                        it.mediaType.equals("image", true) || it.mediaType.equals("gif", true)
+                    }
+                }
+                if (profilePostsLoading) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (visibleProfilePosts.isEmpty()) {
+                    Text(
+                        if (selectedTab == "Reels") "No Reels to show yet." else "No photos to show yet.",
+                        modifier = Modifier.padding(20.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        visibleProfilePosts.forEach { post ->
+                            FeedPostCard(
+                                post = post,
+                                currentUid = currentUid,
+                                onOpenAuthorProfile = {},
+                                onOpenReel = {},
+                                onHidePost = {},
+                                onCommentsClick = { selectedProfileCommentPost = post }
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    selectedProfileCommentPost?.let { post ->
+        PostCommentsDialog(post = post, currentUid = currentUid) {
+            selectedProfileCommentPost = null
         }
     }
 
