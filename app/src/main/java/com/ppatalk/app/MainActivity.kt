@@ -9115,10 +9115,6 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("My Profile", style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold, color = RoyalBlue,
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp))
-
         // Always surface profile/cover upload status and errors. Previously this was
         // intentionally hidden, leaving Storage/Firestore failures invisible.
         if (saving || isError || message.contains("photo", ignoreCase = true) ||
@@ -9140,8 +9136,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
         val resolvedProfilePhotoUrl = rememberProfileDisplayUrl(photoUrl)
 
         // Facebook-style cover with overlapping circular profile photo.
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(224.dp)) {
-            Card(Modifier.fillMaxWidth().height(190.dp), shape = MaterialTheme.shapes.large) {
+        // Full-bleed profile cover starts immediately below the app navigation row.
+        // Keep the compact cover height and overlapping avatar from the approved layout.
+        Box(Modifier.fillMaxWidth().height(224.dp)) {
+            Card(Modifier.fillMaxWidth().height(190.dp), shape = RoundedCornerShape(0.dp)) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (coverPhotoUrl.isNotBlank()) {
                         AsyncImage(model = resolvedCoverPhotoUrl, contentDescription = "Profile cover photo",
