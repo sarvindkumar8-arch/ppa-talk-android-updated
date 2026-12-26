@@ -8626,74 +8626,12 @@ fun CreatePostScreen(
         LiveCameraPreviewScreen(onClose = { showLiveCamera = false })
     }
     if (showPostBackgroundPicker) {
-        val styleOptions = listOf(
-            "birthday-photo" to "Birthday Cake", "candle-photo" to "Candlelight",
-            "petals-photo" to "Floating Petals", "flower-mist" to "Flower Mist",
-            "sunset-pier-photo" to "Sunset Pier", "pastel-shapes" to "Pastel Shapes",
-            "silk-blue" to "Blue Silk", "watercolor-paper" to "Watercolor",
-            "silk-rose-photo" to "Rose Silk", "night-dunes" to "Night Dunes",
-            "floral-marble" to "Floral Marble", "clouds" to "Dream Clouds",
-            "wave-coral" to "Coral Waves", "lime-wave" to "Lime Waves",
-            "golden-leaf" to "Golden Leaves", "lavender-flower" to "Lavender Bloom",
-            "mint-texture" to "Mint Texture", "confetti-photo" to "Confetti",
-            "bokeh-photo" to "Color Bokeh", "pastel-rainbow" to "Pastel Rainbow"
+        PostBackgroundPickerDialog(
+            selectedStyle = postBackgroundStyle,
+            selectedColor = postBackgroundColor,
+            onDismiss = { showPostBackgroundPicker = false },
+            onSelect = { style, color -> postBackgroundStyle = style; postBackgroundColor = color }
         )
-        ModalBottomSheet(onDismissRequest = { showPostBackgroundPicker = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().heightIn(min = 360.dp, max = 560.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width(48.dp))
-                    Text("Style", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    IconButton(onClick = { showPostBackgroundPicker = false }) {
-                        Icon(Icons.Default.Check, contentDescription = "Done", tint = Color.Black)
-                    }
-                }
-                LazyVerticalGrid(columns = GridCells.Fixed(5), modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item(key = "no-background") {
-                        val selected = postBackgroundStyle.isBlank() && postBackgroundColor == null
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .25f), RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { postBackgroundStyle = ""; postBackgroundColor = null },
-                            contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Block, contentDescription = "No background", tint = Color.Black,
-                                modifier = Modifier.size(30.dp))
-                        }
-                    }
-                    items(styleOptions.size, key = { styleOptions[it].first }) { index ->
-                        val (style, title) = styleOptions[index]
-                        val selected = postBackgroundStyle == style
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .18f), RoundedCornerShape(16.dp))
-                            .clickable { postBackgroundStyle = style; postBackgroundColor = null },
-                            contentAlignment = Alignment.Center) {
-                            PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
-                            if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
-                                tint = Color.White, modifier = Modifier.size(24.dp))
-                        }
-                    }
-                    items(20, key = { "gradient-" + (it + 1) }) { index ->
-                        val style = "gradient-${index + 1}"
-                        val selected = postBackgroundStyle == style
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                            .border(if (selected) 3.dp else 1.dp,
-                                if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .2f),
-                                RoundedCornerShape(16.dp))
-                            .clickable { postBackgroundStyle = style; postBackgroundColor = null },
-                            contentAlignment = Alignment.Center) {
-                            PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
-                            if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
-                                tint = Color.White, modifier = Modifier.size(24.dp))
-                        }
-                    }
-                }
-            }
-        }
     }
     if (showGifPicker) {
         Dialog(onDismissRequest = { showGifPicker = false },
@@ -8780,6 +8718,83 @@ fun CreatePostScreen(
 
     LocationPickerSection(showLocationPickerState, locationDraftState, locationResultsState, locationSearchingState, locationPermissionGrantedState, locationLoadingState, currentLocationSuggestionState, recentLocationSuggestionsState, reelLocationState, context, { locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) })
 
+}
+
+@Composable
+private fun PostBackgroundPickerDialog(
+    selectedStyle: String,
+    selectedColor: Color?,
+    onDismiss: () -> Unit,
+    onSelect: (String, Color?) -> Unit
+) {
+        val styleOptions = listOf(
+            "birthday-photo" to "Birthday Cake", "candle-photo" to "Candlelight",
+            "petals-photo" to "Floating Petals", "flower-mist" to "Flower Mist",
+            "sunset-pier-photo" to "Sunset Pier", "pastel-shapes" to "Pastel Shapes",
+            "silk-blue" to "Blue Silk", "watercolor-paper" to "Watercolor",
+            "silk-rose-photo" to "Rose Silk", "night-dunes" to "Night Dunes",
+            "floral-marble" to "Floral Marble", "clouds" to "Dream Clouds",
+            "wave-coral" to "Coral Waves", "lime-wave" to "Lime Waves",
+            "golden-leaf" to "Golden Leaves", "lavender-flower" to "Lavender Bloom",
+            "mint-texture" to "Mint Texture", "confetti-photo" to "Confetti",
+            "bokeh-photo" to "Color Bokeh", "pastel-rainbow" to "Pastel Rainbow"
+        )
+        ModalBottomSheet(onDismissRequest = { onDismiss() },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 360.dp, max = 560.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(48.dp))
+                    Text("Style", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    IconButton(onClick = { onDismiss() }) {
+                        Icon(Icons.Default.Check, contentDescription = "Done", tint = Color.Black)
+                    }
+                }
+                LazyVerticalGrid(columns = GridCells.Fixed(5), modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item(key = "no-background") {
+                        val selected = selectedStyle.isBlank() && selectedColor == null
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .25f), RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onSelect("", null) },
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Block, contentDescription = "No background", tint = Color.Black,
+                                modifier = Modifier.size(30.dp))
+                        }
+                    }
+                    items(styleOptions.size, key = { styleOptions[it].first }) { index ->
+                        val (style, title) = styleOptions[index]
+                        val selected = selectedStyle == style
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .18f), RoundedCornerShape(16.dp))
+                            .clickable { onSelect(style, null) },
+                            contentAlignment = Alignment.Center) {
+                            PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
+                            if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
+                                tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    items(20, key = { "gradient-" + (it + 1) }) { index ->
+                        val style = "gradient-${index + 1}"
+                        val selected = selectedStyle == style
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                            .border(if (selected) 3.dp else 1.dp,
+                                if (selected) Color.Black else MaterialTheme.colorScheme.outline.copy(alpha = .2f),
+                                RoundedCornerShape(16.dp))
+                            .clickable { onSelect(style, null) },
+                            contentAlignment = Alignment.Center) {
+                            PpaStyleTileBackground(style, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)))
+                            if (selected) Icon(Icons.Default.Check, contentDescription = "Selected",
+                                tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
+            }
+        }
 }
 
 @Composable
