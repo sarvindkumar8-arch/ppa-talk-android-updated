@@ -348,8 +348,8 @@ private fun rememberSecureMediaUrl(
                                 val secureUrl = data?.get("url") as? String
                                 val serverResolvedPath = data?.get("objectPath") as? String ?: "NOT_RETURNED"
                                 android.util.Log.d(
-                                    "PpaMultiPhotoCheck",
-                                    "post=$documentId requested=$effectiveStoragePath serverResolved=$serverResolvedPath"
+                                    "PpaSecureMedia",
+                                    "Resolved post=$documentId requested=$effectiveStoragePath serverResolved=$serverResolvedPath"
                                 )
                                 if (!secureUrl.isNullOrBlank()) resolvedUrl = secureUrl
                                 else resolvedUrl = "MEDIA_ERROR:Function returned an empty URL."
@@ -4681,11 +4681,15 @@ Button(
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-private fun FeedPostPhotoItem(postId: String, storagePath: String, index: Int) {
+private fun FeedPostPhotoItem(
+    postId: String,
+    storagePath: String,
+    index: Int,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
     val secureUrl = rememberSecureMediaUrl("post", postId, storagePath, "")
     Box(
-        Modifier.width(300.dp).heightIn(min = 220.dp, max = 420.dp)
-            .background(Color.Black.copy(alpha = 0.04f)),
+        modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.04f)),
         contentAlignment = Alignment.Center
     ) {
         when {
@@ -4694,16 +4698,15 @@ private fun FeedPostPhotoItem(postId: String, storagePath: String, index: Int) {
                 modifier = Modifier.padding(12.dp),
                 color = MaterialTheme.colorScheme.error
             )
-            secureUrl.isBlank() -> CircularProgressIndicator()
-            else -> {
-                AsyncImage(
-                    model = secureUrl,
-                    contentDescription = "Post photo ${index + 1}",
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 420.dp),
-                    contentScale = ContentScale.Fit
-                )
-
+            secureUrl.isBlank() -> Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
+            else -> AsyncImage(
+                model = secureUrl,
+                contentDescription = "Post photo ${index + 1}",
+                modifier = Modifier.fillMaxWidth().wrapContentHeight(),
+                contentScale = ContentScale.Fit
+            )
         }
     }
 }
@@ -4723,6 +4726,7 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
     var friendMessage by remember(post.uid, currentUid) { mutableStateOf("") }
     var postMenuExpanded by remember(post.id) { mutableStateOf(false) }
     var showPhotoViewer by remember(post.id) { mutableStateOf(false) }
+    var showMultiPhotoViewer by remember(post.id) { mutableStateOf(false) }
     var showLikesDialog by remember(post.id) { mutableStateOf(false) }
     var feedNotice by remember(post.id) { mutableStateOf("") }
     val db = remember { FirebaseFirestore.getInstance() }
@@ -4939,23 +4943,23 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                         )
                     }
                 } else {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    val uniquePhotoPaths = postPhotoPaths.distinct()
+                    Box(
+                        Modifier.fillMaxWidth().clickable { showMultiPhotoViewer = true }
+                    ) {
+                        FeedPostPhotoItem(post.id, uniquePhotoPaths.first(), 0)
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                            color = Color.Black.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(18.dp)
                         ) {
-                            postPhotoPaths.distinct().forEachIndexed { photoIndex, path ->
-                                key(post.id + ":" + path) {
-                                    FeedPostPhotoItem(post.id, path, photoIndex)
-                                }
-                            }
+                            Text(
+                                "${uniquePhotoPaths.size} photos · View all",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
-                        Text(
-                            "${postPhotoPaths.size} photos · Swipe to view all",
-                            modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             } else if ((post.mediaUrl.isNotBlank() || post.storagePath.isNotBlank()) && (post.mediaType == "video" || post.postType == "reel")) {
@@ -5143,6 +5147,48 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
         }
     }
     if (showLikesDialog) PostLikesDialog(post, onDismiss = { showLikesDialog = false })
+    if (showMultiPhotoViewer) {
+        Dialog(
+            onDismissRequest = { showMultiPhotoViewer = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { showMultiPhotoViewer = false }) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Close multi-photo post")
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("${post.authorName}'s post", fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            Text("${postPhotoPaths.distinct().size} photos",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(postPhotoPaths.distinct()) { photoIndex, path ->
+                            key(post.id + ":fullscreen:" + path) {
+                                FeedPostPhotoItem(
+                                    post.id,
+                                    path,
+                                    photoIndex,
+                                    modifier = Modifier.fillMaxWidth().background(Color.Black)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (showPhotoViewer && post.mediaUrl.isNotBlank() && (post.mediaType == "image" || post.mediaType == "gif")) {
         Dialog(
             onDismissRequest = { showPhotoViewer = false },
