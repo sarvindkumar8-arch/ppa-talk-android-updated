@@ -267,8 +267,6 @@ service cloud.firestore {
     // Minimal discoverability card for every account, including private profiles.
     // Contains only name, username, avatar, cover and visibility; no bio or personal details.
     match /profileDirectory/{userId} {
-      // Signed-in users can see only the small display avatar path, including for private profiles.
-      // Original images and private cover photos remain outside this discoverability document.
       function validAvatarPath() {
         return !request.resource.data.keys().hasAny(['photoUrl'])
           || request.resource.data.photoUrl == ''
