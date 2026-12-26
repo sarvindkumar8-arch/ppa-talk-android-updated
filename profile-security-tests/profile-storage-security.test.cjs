@@ -61,7 +61,7 @@ async function run() {
     ["Owner can upload original profile image", async () => assertSucceeds(uploadBytes(ref(owner, profileOriginal), tinyImage, imageMetadata))],
     ["Owner can read own private profile thumbnail", async () => assertSucceeds(getBytes(ref(owner, profileThumb)))],
     ["Accepted friend can read private profile thumbnail", async () => assertSucceeds(getBytes(ref(friend, profileThumb)))],
-    ["Non-friend cannot read private profile thumbnail", async () => assertFails(getBytes(ref(stranger, profileThumb)))],
+    ["Signed-in non-friend can read private profile thumbnail for inline avatar", async () => assertSucceeds(getBytes(ref(stranger, profileThumb)))],
     ["Anonymous user cannot read private profile thumbnail", async () => assertFails(getBytes(ref(anonymous, profileThumb)))],
     ["Signed-in user can read public profile thumbnail", async () => assertSucceeds(getBytes(ref(publicViewer, publicThumb)))],
     ["Non-owner cannot read original profile image directly", async () => assertFails(getBytes(ref(stranger, profileOriginal)))],
