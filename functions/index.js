@@ -1214,7 +1214,7 @@ exports.createStoryRecord = onCall({
   const diagnosticId = createHash("sha256")
     .update(String(request.auth?.uid || "anonymous") + ":" + Date.now() + ":" + Math.random())
     .digest("hex").slice(0, 16);
-  const stage = "validate-request";
+  let stage = "validate-request";
   try {
     const uid = request.auth?.uid;
     if (!uid) {
@@ -1254,6 +1254,7 @@ exports.createStoryRecord = onCall({
 
     let storageMetadata = null;
     if (verifiedStoragePath) {
+      stage = "verify-storage-object";
       const file = getStorage().bucket().file(verifiedStoragePath);
       const [exists] = await file.exists();
       if (!exists) {
@@ -1270,6 +1271,7 @@ exports.createStoryRecord = onCall({
       }
     }
 
+    stage = "create-firestore-story-record";
     const createdAt = FieldValue.serverTimestamp();
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const storyRef = db.collection("stories").doc();
