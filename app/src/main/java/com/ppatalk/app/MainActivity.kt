@@ -10399,6 +10399,7 @@ fun PublicProfileScreen(
     var profileGalleryFilter by remember(uid) { mutableStateOf("All photos") }
     var profilePostsLoading by remember(uid) { mutableStateOf(true) }
     var selectedProfileCommentPost by remember(uid) { mutableStateOf<FeedPost?>(null) }
+    var selectedProfileMediaPost by remember(uid) { mutableStateOf<FeedPost?>(null) }
     var selectedProfileImage by remember(uid) { mutableStateOf<String?>(null) }
     var showFriendOptions by remember(uid) { mutableStateOf(false) }
     var friendOptionsPage by remember(uid) { mutableStateOf("menu") }
@@ -10934,9 +10935,9 @@ fun PublicProfileScreen(
                             rowPosts.forEach { post ->
                                 val isVideo = isProfileReelsTab
                                 val mediaUrl = if (isVideo) {
-                                    rememberSecureMediaUrl("reel", post.id, post.storagePath, post.mediaUrl)
+                                    rememberSecureMediaUrl("reel", post.id, post.mediaPaths.firstOrNull() ?: post.storagePath, post.mediaUrl)
                                 } else {
-                                    rememberSecureMediaUrl("image", post.id, post.storagePath, post.mediaUrl)
+                                    rememberSecureMediaUrl("image", post.id, post.mediaPaths.firstOrNull() ?: post.storagePath, post.mediaUrl)
                                 }
                                 val thumbnail = post.thumbnailUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                                     ?: mediaUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
@@ -10946,7 +10947,7 @@ fun PublicProfileScreen(
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .clickable {
                                             if (!isVideo && thumbnail.isNotBlank()) selectedProfileImage = thumbnail
-                                            else selectedProfileCommentPost = post
+                                            else selectedProfileMediaPost = post
                                         }
                                 ) {
                                     if (thumbnail.isNotBlank()) {
@@ -10973,6 +10974,33 @@ fun PublicProfileScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    selectedProfileMediaPost?.let { post ->
+        Dialog(
+            onDismissRequest = { selectedProfileMediaPost = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    FeedPostCard(
+                        post = post,
+                        currentUid = currentUid,
+                        onOpenAuthorProfile = {},
+                        onOpenReel = {},
+                        onHidePost = {},
+                        onCommentsClick = { selectedProfileCommentPost = post }
+                    )
+                    IconButton(
+                        onClick = { selectedProfileMediaPost = null },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close reel", tint = Color.White)
+                    }
+                }
+            }
         }
     }
 
