@@ -8780,8 +8780,6 @@ fun CreatePostScreen(
 
     LocationPickerSection(showLocationPickerState, locationDraftState, locationResultsState, locationSearchingState, locationPermissionGrantedState, locationLoadingState, currentLocationSuggestionState, recentLocationSuggestionsState, reelLocationState, context, { locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) })
 
-    TagPickerSection()
-    LocationPickerSection()
 }
 
 @Composable
