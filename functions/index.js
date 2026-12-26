@@ -1315,6 +1315,44 @@ exports.createStoryRecord = onCall({
 // Authorize and mint a short-lived URL for media attached to a Firestore post or story.
 // This endpoint intentionally accepts a Firestore document ID and verifies the stored
 // object path; clients cannot request arbitrary objects from another user's folder.
+exports.deleteStoryRecord = onCall({
+  region: REGION,
+  enforceAppCheck: false,
+  maxInstances: 30
+}, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Please sign in to delete your Story.");
+
+  const storyId = typeof request.data?.storyId === "string" ? request.data.storyId.trim() : "";
+  if (!storyId || storyId.length > 150 || storyId.includes("/")) {
+    throw new HttpsError("invalid-argument", "A valid Story ID is required.");
+  }
+
+  const storyRef = db.collection("stories").doc(storyId);
+  const snapshot = await storyRef.get();
+  if (!snapshot.exists) return { success: true, deleted: false, alreadyDeleted: true };
+
+  const story = snapshot.data() || {};
+  if (story.uid !== uid) {
+    console.warn("Story delete denied", { uid, storyId, ownerUid: story.uid || "" });
+    throw new HttpsError("permission-denied", "You can delete only your own Stories.");
+  }
+
+  const storagePath = typeof story.storagePath === "string" ? story.storagePath.trim() : "";
+  if (storagePath) {
+    const expectedPrefix = "stories/" + uid + "/";
+    if (!storagePath.startsWith(expectedPrefix) || storagePath.split("/").length !== 3) {
+      console.error("Story delete rejected unsafe storage path", { uid, storyId, storagePath });
+      throw new HttpsError("failed-precondition", "Story media path is invalid. Contact support.");
+    }
+    await getStorage().bucket().file(storagePath).delete({ ignoreNotFound: true });
+  }
+
+  await storyRef.delete();
+  console.info("Story deleted", { uid, storyId, hadStorageObject: Boolean(storagePath) });
+  return { success: true, deleted: true, storyId };
+});
+
 exports.getSecureMediaUrl = onCall({
   region: REGION,
   // Temporarily disable App Check on this endpoint to isolate App Check rejection.
