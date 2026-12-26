@@ -8126,17 +8126,19 @@ fun CreatePostScreen(
         }
     }
 
-    ReelVideoEditorDialog(
-        uid = uid, initialPicker = initialPicker, onClose = onClose,
-        selectedMediaState = selectedMediaState, mediaTypeState = mediaTypeState,
-        reelStageState = reelStageState, videoMutedState = videoMutedState,
-        reelEffectState = reelEffectState, reelOverlayTextState = reelOverlayTextState,
-        reelStickerState = reelStickerState, reelExportingState = reelExportingState,
-        reelExportErrorState = reelExportErrorState, pendingReelDraftRestoreState = pendingReelDraftRestoreState,
-        messageState = messageState, postText = postText, reelAudience = reelAudience,
-        reelLocation = reelLocation, reelTags = reelTags, reelAffiliateLink = reelAffiliateLink,
-        reelPlaylist = reelPlaylist
-    )
+    if (selectedMedia != null && mediaType == "video" && reelStage == "editor") {
+        ReelVideoEditorDialog(
+            uid = uid, initialPicker = initialPicker, onClose = onClose,
+            selectedMediaState = selectedMediaState, mediaTypeState = mediaTypeState,
+            reelStageState = reelStageState, videoMutedState = videoMutedState,
+            reelEffectState = reelEffectState, reelOverlayTextState = reelOverlayTextState,
+            reelStickerState = reelStickerState, reelExportingState = reelExportingState,
+            reelExportErrorState = reelExportErrorState, pendingReelDraftRestoreState = pendingReelDraftRestoreState,
+            messageState = messageState, postText = postText, reelAudience = reelAudience,
+            reelLocation = reelLocation, reelTags = reelTags, reelAffiliateLink = reelAffiliateLink,
+            reelPlaylist = reelPlaylist
+        )
+    }
 
     if (showReelCreator) {
         CreateStoryDialog(uid, displayName, onDismiss = { showReelCreator = false }, publishAsReel = true)
