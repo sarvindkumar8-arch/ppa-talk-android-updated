@@ -58,6 +58,23 @@ async function seedData() {
       updatedAt: new Date()
     });
 
+    await setDoc(doc(db, "users/private-user/profilePhotos/profile-album-photo"), {
+      uid: "private-user",
+      photoUrl: "https://example.test/private-album-photo.jpg",
+      photoOriginalPath: "profile_photos/private-user/original_1.jpg",
+      mediaType: "image",
+      photoKind: "profile",
+      createdAt: new Date()
+    });
+    await setDoc(doc(db, "users/public-user/profilePhotos/public-album-photo"), {
+      uid: "public-user",
+      photoUrl: "https://example.test/public-album-photo.jpg",
+      photoOriginalPath: "profile_photos/public-user/original_2.jpg",
+      mediaType: "image",
+      photoKind: "cover",
+      createdAt: new Date()
+    });
+
     await setDoc(doc(db, "businessPages/published-business"), {
       ownerUid: "public-user", businessName: "Public Shop", category: "Shopping & Retail",
       description: "A public business page", phone: "", email: "", website: "", address: "",
@@ -524,6 +541,18 @@ async function run() {
     ["Owner can read their own private profile", async () => {
       const db = testEnv.authenticatedContext("private-user").firestore();
       await assertSucceeds(getDoc(doc(db, "publicProfiles/private-user")));
+    }],
+    ["Accepted friend can read a private profile photo album", async () => {
+      const db = testEnv.authenticatedContext("friend-user").firestore();
+      await assertSucceeds(getDoc(doc(db, "users/private-user/profilePhotos/profile-album-photo")));
+    }],
+    ["Non-friend cannot read a private profile photo album", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertFails(getDoc(doc(db, "users/private-user/profilePhotos/profile-album-photo")));
+    }],
+    ["Signed-in non-friend can read a public profile photo album", async () => {
+      const db = testEnv.authenticatedContext("stranger-user").firestore();
+      await assertSucceeds(getDoc(doc(db, "users/public-user/profilePhotos/public-album-photo")));
     }],
     ["Signed-in user can read a public post", async () => {
       const db = testEnv.authenticatedContext("stranger-user").firestore();
