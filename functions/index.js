@@ -1242,7 +1242,7 @@ exports.getSecureMediaUrl = onCall({
     if (path.startsWith("o/")) path = path.substring(2);
     return path.replace(/^\/+/, "");
   };
-  const objectPath = normalizeStorageObjectPath(rawObjectPath);
+  let objectPath = normalizeStorageObjectPath(rawObjectPath);
   if (!collection) { console.error("Secure media rejected request", { stage: "media-type", requestedMediaType }); throw new HttpsError("invalid-argument", "Unsupported media type."); }
   if (!/^[A-Za-z0-9_-]{1,150}$/.test(documentId)) {
     console.error("Secure media invalid document ID", {mediaType, documentIdLength: documentId.length});
