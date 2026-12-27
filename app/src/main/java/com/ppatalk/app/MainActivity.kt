@@ -2954,6 +2954,17 @@ private fun ReelFullscreenViewer(
                             Icon(Icons.Default.MoreHoriz, contentDescription = "More Reels options", tint = Color.White)
                         }
                         DropdownMenu(expanded = showReelsMenu, onDismissRequest = { showReelsMenu = false }) {
+                        if (reel.uid == currentUid) {
+                            DropdownMenuItem(text = { Text("Edit · Reel settings") }, onClick = {
+                                showReelsMenu = false
+                                editingReelCaption = reel.text
+                                reelEditAudience = "Public"
+                                reelEditAiLabel = reel.aiLabel
+                                showCreatorReelSettings = true
+                            })
+                            DropdownMenuItem(text = { Text("Delete reel", color = MaterialTheme.colorScheme.error) },
+                                onClick = { showReelsMenu = false; showDeleteReelConfirm = true })
+                        }
                         DropdownMenuItem(text = { Text("Your library") }, onClick = {
                             showReelsMenu = false; showReelsLibrary = true
                         })
@@ -2988,7 +2999,7 @@ private fun ReelFullscreenViewer(
                 }
             }
             // Keep the action rail low on the right edge and tightly grouped.
-            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 148.dp),
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 76.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-2).dp)) {
                 IconButton(onClick = {
                     reelMuted = !reelMuted
