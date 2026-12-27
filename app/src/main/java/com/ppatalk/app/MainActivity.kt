@@ -13221,6 +13221,965 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
 
     LaunchedEffect(showAddPeopleDialog, currentUid) {
         if (showAddPeopleDialog) {
+            addPeopleSearch = ""
+            selectedAddPeople = emptySet()
+            loadingAddPeopleFriends = true
+            addPeopleFriends = emptyList()
+            db.collection("friends").document(currentUid).collection("list").get()
+                .addOnSuccessListener { snapshot ->
+                    val ids = snapshot.documents.map { it.id }.filter { it != currentUid && it != friendUid }
+                    if (ids.isEmpty()) {
+                        loadingAddPeopleFriends = false
+                    } else {
+                        val loaded = mutableListOf<Pair<String, String>>()
+                        var completed = 0
+                        ids.forEach { targetUid ->
+                            db.collection("profileDirectory").document(targetUid).get()
+                                .addOnSuccessListener { profile ->
+                                    if (profile.exists()) {
+                                        val name = profile.getString("displayName")?.takeIf { it.isNotBlank() }
+                                            ?: profile.getString("username")?.takeIf { it.isNotBlank() }
+                                            ?: "PPA CONNECT user"
+                                        loaded.add(targetUid to name)
+                                    }
+                                    completed++
+                                    if (completed == ids.size) {
+                                        addPeopleFriends = loaded.sortedBy { it.second.lowercase() }
+                                        loadingAddPeopleFriends = false
+                                    }
+                                }
+                                .addOnFailureListener {
+                                    completed++
+                                    if (completed == ids.size) {
+                                        addPeopleFriends = loaded.sortedBy { it.second.lowercase() }
+                                        loadingAddPeopleFriends = false
+                                    }
+                                }
+                        }
+                    }
+                }
+                .addOnFailureListener { exception ->
+                    loadingAddPeopleFriends = false
+                    error = "Friends list load nahi hui: ${exception.localizedMessage ?: "Please try again."}"
+                }
+        }
+    }
+    var showPinnedMessages by remember { mutableStateOf(false) }
+    var showMessageSearch by remember { mutableStateOf(false) }
+    var messageSearchQuery by remember(chatId) { mutableStateOf("") }
+    var selectedMessageId by remember { mutableStateOf<String?>(null) }
+    var deleteForEveryoneId by remember { mutableStateOf<String?>(null) }
+    var forwardingText by remember { mutableStateOf<String?>(null) }
+    var forwardFriends by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var loadingForwardFriends by remember { mutableStateOf(false) }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var editMessageText by remember { mutableStateOf("") }
+    var reactionMessageId by remember { mutableStateOf<String?>(null) }
+    var replyToId by remember { mutableStateOf<String?>(null) }
+    var replyToText by remember { mutableStateOf("") }
+    var chatSettingsSaving by remember { mutableStateOf(false) }
+    var uploadingAttachment by remember { mutableStateOf(false) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var uploadingVoice by remember { mutableStateOf(false) }
+    var voiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
+    var voiceFile by remember { mutableStateOf<java.io.File?>(null) }
+    var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playingAudioId by remember { mutableStateOf<String?>(null) }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && !uploadingAttachment) {
+            uploadingAttachment = true
+            error = ""
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val ext = if (mime.startsWith("image/")) "jpg" else if (mime.startsWith("video/")) "mp4" else "bin"
+            val path = "chat_media/" + chatId + "/" + currentUid + "/" + System.currentTimeMillis() + "." + ext
+            val ref = FirebaseStorage.getInstance().reference.child(path)
+            ref.putFile(uri).continueWithTask { task ->
+                if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Upload failed"))
+                ref.downloadUrl
+            }.addOnSuccessListener { download ->
+                val label = if (mime.startsWith("image/")) "📷 Photo" else if (mime.startsWith("video/")) "🎬 Video" else "📎 Attachment"
+                db.collection("chats").document(chatId).collection("messages").add(mapOf(
+                    "uid" to currentUid, "text" to label, "mediaUrl" to download.toString(),
+                    "mediaType" to mime, "storagePath" to path,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )).addOnFailureListener { error = it.localizedMessage ?: "Attachment message failed." }
+                    .addOnCompleteListener { uploadingAttachment = false }
+            }.addOnFailureListener { uploadingAttachment = false; error = it.localizedMessage ?: "Attachment upload failed." }
+        }
+    }
+
+    fun beginVoiceRecording() {
+        if (isRecordingVoice || uploadingVoice) return
+        runCatching {
+            val file = java.io.File(context.cacheDir, "voice_" + System.currentTimeMillis() + ".m4a")
+            val recorder = android.media.MediaRecorder()
+            recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(96000)
+            recorder.setAudioSamplingRate(44100)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            voiceFile = file
+            voiceRecorder = recorder
+            isRecordingVoice = true
+            error = ""
+        }.onFailure { error = it.localizedMessage ?: "Could not start voice recording." }
+    }
+    fun finishVoiceRecording(send: Boolean) {
+        val recorder = voiceRecorder
+        val file = voiceFile
+        voiceRecorder = null
+        isRecordingVoice = false
+        runCatching { recorder?.stop() }.onFailure { error = "Recording was too short. Please try again." }
+        runCatching { recorder?.release() }
+        if (!send || file == null || !file.exists() || file.length() == 0L) { file?.delete(); return }
+        uploadingVoice = true
+        val path = "chat_media/" + chatId + "/" + currentUid + "/voice_" + System.currentTimeMillis() + ".m4a"
+        val storageRef = FirebaseStorage.getInstance().reference.child(path)
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder().setContentType("audio/mp4").build()
+        storageRef.putFile(Uri.fromFile(file), metadata).continueWithTask { task ->
+            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Voice upload failed"))
+            storageRef.downloadUrl
+        }.addOnSuccessListener { download ->
+            db.collection("chats").document(chatId).collection("messages").add(mapOf(
+                "uid" to currentUid, "text" to "Voice message", "mediaUrl" to download.toString(),
+                "mediaType" to "audio/mp4", "storagePath" to path,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )).addOnFailureListener { error = it.localizedMessage ?: "Voice message could not be sent." }
+                .addOnCompleteListener { uploadingVoice = false; file.delete() }
+        }.addOnFailureListener { uploadingVoice = false; file.delete(); error = it.localizedMessage ?: "Voice upload failed." }
+    }
+    val voicePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginVoiceRecording() else error = "Microphone permission is required to record a voice message."
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { voiceRecorder?.stop() }
+            runCatching { voiceRecorder?.release() }
+            voiceFile?.delete()
+            runCatching { audioPlayer?.release() }
+        }
+    }
+    DisposableEffect(friendUid) {
+        val profileListener = db.collection("publicProfiles").document(friendUid)
+            .addSnapshotListener { snapshot, _ ->
+                friendPhotoUrl = snapshot?.getString("photoUrl").orEmpty()
+            }
+        onDispose { profileListener.remove() }
+    }
+    var pendingCallId by remember { mutableStateOf<String?>(null) }
+    var requestedCallType by remember { mutableStateOf("audio") }
+
+    // Keep the display awake on both caller and receiver while a call controller is active.
+    // Restore the previous window setting as soon as the call ends or this screen is disposed.
+    DisposableEffect(callController) {
+        val window = activity?.window
+        val keepScreenOnFlag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val wasAlreadyEnabled = (window?.attributes?.flags ?: 0) and keepScreenOnFlag != 0
+        if (callController != null) window?.addFlags(keepScreenOnFlag)
+        onDispose {
+            if (!wasAlreadyEnabled) window?.clearFlags(keepScreenOnFlag)
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val denied = permissions.filterValues { !it }.keys
+        val incomingId = pendingCallId
+        pendingCallId = null
+        if (denied.isNotEmpty()) {
+            val deniedNames = denied.mapNotNull { permission ->
+                when (permission) {
+                    android.Manifest.permission.RECORD_AUDIO -> "Microphone"
+                    android.Manifest.permission.CAMERA -> "Camera"
+                    else -> null
+                }
+            }.joinToString(" and ")
+            callError = "$deniedNames permission denied. Allow it in Android Settings > Apps > PPA Talk > Permissions."
+            if (incomingId != null) {
+                db.collection("callSessions").document(incomingId).update(mapOf(
+                    "status" to "rejected",
+                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                ))
+            }
+        } else {
+            val controller = PpaCallController(
+                context, currentUid, friendUid,
+                onStatus = { callStatus = it },
+                onError = { callError = it; callStatus = it },
+                onRemoteCallEnded = {
+                    callStatus = "Call ended"
+                    callController?.let { active ->
+                        active.release()
+                        callController = null
+                    }
+                }
+            )
+            callController = controller
+            if (incomingId != null) controller.acceptIncoming(incomingId)
+            else controller.startOutgoing(requestedCallType)
+        }
+    }
+
+    fun requestCall(type: String, incomingId: String? = null) {
+        requestedCallType = type
+        pendingCallId = incomingId
+        callError = ""
+        if (incomingId != null) {
+            incomingCallId = null
+            (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(incomingId.hashCode())
+        }
+        val permissions = if (type == "video") {
+            arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA)
+        } else arrayOf(android.Manifest.permission.RECORD_AUDIO)
+        permissionLauncher.launch(permissions)
+    }
+
+    // Presence is scoped to the active private-chat screen. Typing expires after idle.
+    DisposableEffect(chatId, currentUid) {
+        val chatRef = db.collection("chats").document(chatId)
+        chatRef.update("online_$currentUid", true,
+            "lastActiveAt_$currentUid", com.google.firebase.firestore.FieldValue.serverTimestamp())
+            .addOnFailureListener { /* best effort */ }
+        onDispose {
+            chatRef.update("online_$currentUid", false, "typing_$currentUid", false,
+                "lastActiveAt_$currentUid", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                .addOnFailureListener { /* best effort */ }
+        }
+    }
+    LaunchedEffect(draft, chatId, currentUid) {
+        val chatRef = db.collection("chats").document(chatId)
+        if (draft.isNotBlank()) {
+            chatRef.update("typing_$currentUid", true)
+                .addOnFailureListener { /* best effort */ }
+            kotlinx.coroutines.delay(1800)
+        }
+        chatRef.update("typing_$currentUid", false)
+            .addOnFailureListener { /* best effort */ }
+    }
+
+    DisposableEffect(currentUid, friendUid) {
+        val incomingRegistration = db.collection("callSessions")
+            .whereEqualTo("calleeUid", currentUid)
+            .whereEqualTo("status", "ringing")
+            .addSnapshotListener { snapshot, exception ->
+                if (exception != null) {
+                    callError = exception.localizedMessage ?: "Incoming call check failed."
+                } else {
+                    val incoming = snapshot?.documents?.firstOrNull {
+                        it.getString("callerUid") == friendUid
+                    }
+                    incomingCallId = incoming?.id
+                    incomingCallType = incoming?.getString("callType") ?: "audio"
+                }
+            }
+        onDispose { incomingRegistration.remove() }
+    }
+
+    // Close the local call UI when Firestore reports that the other participant
+    // ended or rejected the call.
+    LaunchedEffect(callStatus) {
+        if (callStatus == "Call ended" || callStatus == "Call declined") {
+            callController?.let { controller ->
+                controller.release()
+                callController = null
+            }
+        }
+    }
+
+    // Initialize only missing chat documents. Existing participant IDs are immutable
+    // in Firestore rules, so never rewrite them during chat opening.
+    DisposableEffect(chatId, currentUid, friendUid) {
+        var registration: com.google.firebase.firestore.ListenerRegistration? = null
+        var settingsRegistration: com.google.firebase.firestore.ListenerRegistration? = null
+        val chatRef = db.collection("chats").document(chatId)
+        val expectedParticipants = listOf(currentUid, friendUid).sorted()
+        chatRef.get()
+            .addOnSuccessListener { existing ->
+                val initTask = if (existing.exists()) {
+                    val participants = existing.get("participantIds") as? List<*>
+                    if (participants != expectedParticipants) {
+                        error = "This chat's participant data needs repair. Please try again later."
+                        null
+                    } else {
+                        // Opening an existing chat should not require a metadata write.
+                        // Read-state is updated separately after the message listener succeeds.
+                        com.google.android.gms.tasks.Tasks.forResult<Void>(null)
+                    }
+                } else {
+                    chatRef.set(mapOf(
+                        "participantIds" to expectedParticipants,
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                        "lastReadAt_$currentUid" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                        "unreadCount_$currentUid" to 0L
+                    ), com.google.firebase.firestore.SetOptions.merge())
+                }
+                initTask?.addOnSuccessListener {
+                    settingsRegistration = chatRef.addSnapshotListener { chatSnapshot, settingsError ->
+                        if (settingsError != null) error = "Chat settings couldn't be loaded."
+                        else {
+                            autoDeleteSeconds = chatSnapshot?.getLong("autoDeleteSeconds") ?: 0L
+                            friendTyping = chatSnapshot?.getBoolean("typing_$friendUid") == true
+                            friendOnline = chatSnapshot?.getBoolean("online_$friendUid") == true
+                        }
+                    }
+                    registration = chatRef.collection("messages")
+                        .orderBy("createdAt", Query.Direction.ASCENDING)
+                        .addSnapshotListener { snap, exception ->
+                            if (exception != null) error = "Messages couldn't load. Check your connection or chat access."
+                            else if (snap != null) {
+                                messages = snap.documents.map { doc ->
+                                    mapOf("id" to doc.id, "uid" to (doc.getString("uid") ?: ""),
+                                        "text" to (doc.getString("text") ?: ""),
+                                        "mediaUrl" to (doc.getString("mediaUrl") ?: ""),
+                                        "mediaType" to (doc.getString("mediaType") ?: ""),
+                                        "storagePath" to (doc.getString("storagePath") ?: ""),
+                                        "reactions" to (doc.get("reactions") as? Map<*, *>),
+                                        "replyToText" to doc.getString("replyToText"),
+                                        "deletedForEveryone" to (doc.getBoolean("deletedForEveryone") == true),
+                                        "createdAt" to doc.getTimestamp("createdAt"),
+                                        "expireAt" to doc.getTimestamp("expireAt"))
+                                }
+                                // Best-effort read receipt; do not block displaying messages.
+                                chatRef.update(
+                                    "lastReadAt_$currentUid", com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                    "unreadCount_$currentUid", 0L
+                                ).addOnFailureListener { /* read receipt failure is non-blocking */ }
+                            }
+                        }
+                }?.addOnFailureListener { exception ->
+                    error = "Chat initialization denied (${exception.message ?: exception::class.java.simpleName}). Chat ID: $chatId"
+                }
+            }
+            .addOnFailureListener { exception ->
+                android.util.Log.e("PPA_CHAT_INIT", "Chat verification failed for chatId=$chatId currentUid=$currentUid friendUid=$friendUid", exception)
+                error = if (exception is com.google.firebase.firestore.FirebaseFirestoreException &&
+                    exception.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    "Chat access denied. Check that you are friends or the other profile is public, then try again."
+                } else "Chat could not be verified. Please check your connection and try again."
+            }
+        onDispose { registration?.remove(); settingsRegistration?.remove() }
+    }
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(modifier = Modifier.size(40.dp), onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).clickable { onOpenProfile() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (friendPhotoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = friendPhotoUrl,
+                        contentDescription = "$friendName profile photo",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.AccountCircle,
+                        contentDescription = "Friend profile",
+                        modifier = Modifier.fillMaxSize(),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f).clickable { onOpenProfile() }) {
+                Text(friendName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(
+                    if (friendTyping) "typing..." else if (friendOnline) "Online" else "Offline",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (friendTyping || friendOnline) Color(0xFF269B62) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box {
+                IconButton(modifier = Modifier.size(40.dp), onClick = { showChatSettings = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Chat settings")
+                }
+                DropdownMenu(expanded = showChatSettings, onDismissRequest = { showChatSettings = false }) {
+                    DropdownMenuItem(text = { Text("Auto-delete messages") }, onClick = { showChatSettings = false; selectedMessageId = "__timer__" })
+                    DropdownMenuItem(text = { Text("View pinned messages") }, onClick = { showChatSettings = false; showPinnedMessages = true })
+                    DropdownMenuItem(text = { Text("Add people · Start group chat") }, onClick = {
+                        showChatSettings = false
+                        addPeopleSearch = ""
+                        selectedAddPeople = emptySet()
+                        error = ""
+                        showAddPeopleDialog = true
+                    })
+                }
+            }
+            IconButton(modifier = Modifier.size(40.dp), onClick = {
+                showMessageSearch = !showMessageSearch
+                if (!showMessageSearch) messageSearchQuery = ""
+            }) {
+                Icon(Icons.Default.Search, contentDescription = "Search messages", tint = RoyalBlue)
+            }
+            IconButton(modifier = Modifier.size(40.dp), enabled = callController == null, onClick = { requestCall("audio") }) {
+                Icon(Icons.Default.Call, contentDescription = "Voice call", tint = RoyalBlue)
+            }
+            IconButton(modifier = Modifier.size(40.dp), enabled = callController == null, onClick = { requestCall("video") }) {
+                Icon(Icons.Default.VideoCall, contentDescription = "Video call", tint = Orange)
+            }
+        }
+        HorizontalDivider()
+        var chatClockNow by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                chatClockNow = System.currentTimeMillis()
+            }
+        }
+        fun chatRelativeTime(timestamp: com.google.firebase.Timestamp): String {
+            val elapsed = (chatClockNow - timestamp.toDate().time).coerceAtLeast(0L)
+            val minutes = elapsed / 60_000L
+            val hours = elapsed / 3_600_000L
+            return when {
+                elapsed < 60_000L -> "Just now"
+                minutes < 60L -> "$minutes min ago"
+                hours < 24L -> "$hours h ago"
+                else -> java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(timestamp.toDate())
+            }
+        }
+        fun chatDateHeader(timestamp: com.google.firebase.Timestamp): String {
+            val date = timestamp.toDate()
+            val today = java.util.Calendar.getInstance()
+            val messageDay = java.util.Calendar.getInstance().apply { time = date }
+            val dayStart = today.clone() as java.util.Calendar
+            dayStart.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            dayStart.set(java.util.Calendar.MINUTE, 0)
+            dayStart.set(java.util.Calendar.SECOND, 0)
+            dayStart.set(java.util.Calendar.MILLISECOND, 0)
+            val yesterdayStart = (dayStart.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+            return when {
+                messageDay.timeInMillis >= dayStart.timeInMillis -> "Today"
+                messageDay.timeInMillis >= yesterdayStart.timeInMillis -> "Yesterday"
+                else -> java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(date)
+            }
+        }
+        val visibleMessages = if (messageSearchQuery.isBlank()) messages else messages.filter { message ->
+            (message["text"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true) ||
+                (message["replyToText"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true)
+        }
+        if (showMessageSearch) {
+            OutlinedTextField(
+                value = messageSearchQuery,
+                onValueChange = { messageSearchQuery = it.take(120) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                singleLine = true,
+                placeholder = { Text("Search messages in this chat…") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (messageSearchQuery.isNotBlank()) {
+                        IconButton(onClick = { messageSearchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                }
+            )
+            if (messageSearchQuery.isNotBlank()) {
+                Text(
+                    "${visibleMessages.size} matching message${if (visibleMessages.size == 1) "" else "s"}",
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
+        if (callError.isNotBlank()) Text(callError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (visibleMessages.isEmpty()) {
+                item {
+                    Text(
+                        if (messageSearchQuery.isNotBlank()) "No messages match your search." else "Say hello to ${friendName} 👋",
+                        modifier = Modifier.padding(24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(visibleMessages, key = { it["id"] as String }) { msg ->
+                val msgTimestamp = msg["createdAt"] as? com.google.firebase.Timestamp
+                val msgDayKey = msgTimestamp?.let {
+                    java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(it.toDate())
+                }.orEmpty()
+                val previousIndex = visibleMessages.indexOf(msg) - 1
+                val previousTimestamp = if (previousIndex >= 0) visibleMessages[previousIndex]["createdAt"] as? com.google.firebase.Timestamp else null
+                val previousDayKey = previousTimestamp?.let {
+                    java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(it.toDate())
+                }.orEmpty()
+                if (msgTimestamp != null && msgDayKey != previousDayKey) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                            Text(chatDateHeader(msgTimestamp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                val mine = msg["uid"] == currentUid
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                    Box {
+                        Surface(
+                            color = if (mine) RoyalBlue else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.clickable { selectedMessageId = msg["id"] as String }
+                        ) {
+                            Column(Modifier.widthIn(max = 280.dp)) {
+                                if (msg["deletedForEveryone"] == true) {
+                                    Text("🚫 This message was deleted", color = if (mine) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                } else {
+                                val quoted = msg["replyToText"] as? String
+                                if (!quoted.isNullOrBlank()) {
+                                    Text("↪ $quoted", color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                                    Spacer(Modifier.height(4.dp))
+                                }
+                                val mediaUrl = msg["mediaUrl"] as? String ?: ""
+                                val mediaType = msg["mediaType"] as? String ?: ""
+                                if (mediaUrl.isNotBlank() && mediaType.startsWith("image/")) {
+                                    AsyncImage(model = mediaUrl, contentDescription = "Chat photo",
+                                        modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)),
+                                        contentScale = ContentScale.Crop)
+                                } else if (mediaUrl.isNotBlank() && mediaType.startsWith("audio/")) {
+                                    TextButton(onClick = {
+                                        val id = msg["id"] as String
+                                        if (playingAudioId == id) {
+                                            runCatching { audioPlayer?.pause() }
+                                            playingAudioId = null
+                                        } else {
+                                            runCatching { audioPlayer?.release() }
+                                            audioPlayer = MediaPlayer().apply {
+                                                setDataSource(mediaUrl)
+                                                setOnPreparedListener { it.start(); playingAudioId = id }
+                                                setOnCompletionListener { it.release(); audioPlayer = null; playingAudioId = null }
+                                                setOnErrorListener { player, _, _ ->
+                                                    player.release(); audioPlayer = null; playingAudioId = null
+                                                    error = "Could not play this voice message."
+                                                    true
+                                                }
+                                                prepareAsync()
+                                            }
+                                        }
+                                    }) { Text(if (playingAudioId == (msg["id"] as String)) "Pause voice message" else "Play voice message") }
+                                } else if (mediaUrl.isNotBlank()) {
+                                    TextButton(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                            .onFailure { error = "Cannot open this attachment." }
+                                    }) { Text(if (mediaType.startsWith("video/")) "▶ Play video" else "📎 Open attachment") }
+                                }
+                                if (msg["pinned"] == true) {
+                                    Text("📌 Pinned message", style = MaterialTheme.typography.labelSmall,
+                                        color = if (mine) Color.White.copy(alpha = 0.85f) else RoyalBlue)
+                                }
+                                Text(msg["text"] as? String ?: "",
+                                    color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                                val messageTimestamp = msgTimestamp
+                                if (messageTimestamp != null) {
+                                    Text(
+                                        chatRelativeTime(messageTimestamp) + " · " +
+                                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
+                                        modifier = Modifier.align(Alignment.End).padding(top = 3.dp, end = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                val reactions = msg["reactions"] as? Map<*, *>
+                                if (!reactions.isNullOrEmpty()) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(reactions.values.joinToString(" ") { it.toString() },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                                }
+                                }
+                            }
+                        }
+                        DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
+                            if (msg["deletedForEveryone"] != true && (msg["text"] as? String).orEmpty().isNotBlank()) {
+                                DropdownMenuItem(text = { Text("Copy message") }, onClick = {
+                                    val textToCopy = (msg["text"] as? String).orEmpty()
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PPA CONNECT message", textToCopy))
+                                    android.widget.Toast.makeText(context, "Message copied", android.widget.Toast.LENGTH_SHORT).show()
+                                    selectedMessageId = null
+                                })
+                            }
+                            DropdownMenuItem(text = { Text("Reply") }, onClick = {
+                                replyToId = msg["id"] as String
+                                replyToText = (msg["text"] as? String).orEmpty().take(120)
+                                selectedMessageId = null
+                            })
+                            DropdownMenuItem(text = { Text("React") }, onClick = {
+                                reactionMessageId = msg["id"] as String
+                                selectedMessageId = null
+                            })
+                            if (msg["deletedForEveryone"] != true) {
+                                DropdownMenuItem(text = { Text(if (msg["pinned"] == true) "Unpin message" else "Pin message") }, onClick = {
+                                    val messageId = msg["id"] as String
+                                    val shouldPin = msg["pinned"] != true
+                                    selectedMessageId = null
+                                    db.collection("chats").document(chatId).collection("messages").document(messageId)
+                                        .update(
+                                            "pinned", shouldPin,
+                                            "pinnedBy", currentUid,
+                                            "pinnedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                        ).addOnFailureListener { error = it.localizedMessage ?: "Could not update pinned message." }
+                                })
+                            }
+                            if (msg["mediaUrl"] == null && msg["deletedForEveryone"] != true) {
+                                DropdownMenuItem(text = { Text("Forward") }, onClick = {
+                                    forwardingText = (msg["text"] as? String).orEmpty()
+                                    forwardFriends = emptyList()
+                                    loadingForwardFriends = true
+                                    selectedMessageId = null
+                                    db.collection("friends").document(currentUid).collection("list").get()
+                                        .addOnSuccessListener { friendSnapshot ->
+                                            val friendIds = friendSnapshot.documents.map { it.id }.filter { it != currentUid }
+                                            if (friendIds.isEmpty()) {
+                                                loadingForwardFriends = false
+                                            } else {
+                                                val loaded = mutableListOf<Pair<String, String>>()
+                                                var completed = 0
+                                                friendIds.forEach { targetUid ->
+                                                    db.collection("publicProfiles").document(targetUid).get()
+                                                        .addOnSuccessListener { profile ->
+                                                            val name = profile.getString("displayName")
+                                                                ?.takeIf { it.isNotBlank() } ?: targetUid.take(10)
+                                                            loaded.add(targetUid to name)
+                                                        }
+                                                        .addOnCompleteListener {
+                                                            completed++
+                                                            if (completed == friendIds.size) {
+                                                                forwardFriends = loaded.sortedBy { it.second.lowercase() }
+                                                                loadingForwardFriends = false
+                                                            }
+                                                        }
+                                                }
+                                            }
+                                        }
+                                        .addOnFailureListener {
+                                            loadingForwardFriends = false
+                                            error = it.localizedMessage ?: "Could not load friends for forwarding."
+                                        }
+                                })
+                            }
+                            if (mine) DropdownMenuItem(text = { Text("Edit message") }, onClick = {
+                                editingMessageId = msg["id"] as String
+                                editMessageText = msg["text"] as? String ?: ""
+                                selectedMessageId = null
+                            })
+                            if (mine && msg["deletedForEveryone"] != true) DropdownMenuItem(text = { Text("Delete for everyone", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                deleteForEveryoneId = msg["id"] as String
+                                selectedMessageId = null
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        if (visibleMessages.isNotEmpty() &&
+            (chatListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) < chatListState.layoutInfo.totalItemsCount - 1
+        ) {
+            TextButton(
+                onClick = { chatScope.launch { chatListState.animateScrollToItem(visibleMessages.lastIndex) } },
+                modifier = Modifier.align(Alignment.End).padding(end = 12.dp)
+            ) { Text("↓ Jump to latest") }
+        }
+        if (replyToId != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Replying to: $replyToText", modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                IconButton(onClick = { replyToId = null; replyToText = "" }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel reply")
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("*/*") }) {
+                Icon(Icons.Default.AttachFile, contentDescription = "Attach photo, video or file", tint = RoyalBlue)
+            }
+            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                placeholder = { Text(if (isRecordingVoice) "Recording voice..." else "Type a message...") }, maxLines = 4)
+            if (isRecordingVoice) {
+                IconButton(onClick = { finishVoiceRecording(false) }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel voice recording", tint = MaterialTheme.colorScheme.error)
+                }
+                IconButton(onClick = { finishVoiceRecording(true) }) {
+                    Icon(Icons.Default.Send, contentDescription = "Send voice message", tint = RoyalBlue)
+                }
+            } else {
+                IconButton(enabled = !uploadingVoice, onClick = {
+                    voicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }) {
+                    Icon(Icons.Default.Mic, contentDescription = "Record voice message", tint = RoyalBlue)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            IconButton(enabled = draft.isNotBlank() && !sending, onClick = {
+                val messageText = draft.trim()
+                if (messageText.isNotBlank()) {
+                    sending = true; error = ""
+                    val chatRef = db.collection("chats").document(chatId)
+                    val messageData = hashMapOf<String, Any>(
+                        "uid" to currentUid, "text" to messageText,
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )
+                    replyToId?.let { messageData["replyToId"] = it; messageData["replyToText"] = replyToText }
+                    if (autoDeleteSeconds > 0L) {
+                        messageData["expireAt"] = com.google.firebase.Timestamp(
+                            java.util.Date(System.currentTimeMillis() + autoDeleteSeconds * 1000L)
+                        )
+                    }
+                    // Send directly to the messages subcollection; avoid rewriting participantIds.
+                    chatRef.collection("messages").add(messageData)
+                        .addOnSuccessListener {
+                            draft = ""; sending = false
+                            replyToId = null; replyToText = ""
+                            chatRef.update(
+                                "lastMessage", messageText,
+                                "lastMessageAt", com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                "lastSenderUid", currentUid,
+                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            ).addOnFailureListener { /* message is sent; metadata update is best effort */ }
+                        }
+                        .addOnFailureListener { sending = false; error = it.localizedMessage ?: "Message send failed. Check Firestore rules." }
+                }
+            }) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = RoyalBlue) }
+        }
+    }
+
+    if (showPinnedMessages) {
+        val pinnedMessages = messages.filter { it["pinned"] == true && it["deletedForEveryone"] != true }
+        AlertDialog(
+            onDismissRequest = { showPinnedMessages = false },
+            title = { Text("Pinned messages") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pinnedMessages.isEmpty()) {
+                        Text("No pinned messages in this chat.")
+                    } else {
+                        pinnedMessages.forEach { pinned ->
+                            Text(
+                                (pinned["text"] as? String).orEmpty().ifBlank { "Attachment" },
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    val targetIndex = messages.indexOfFirst { it["id"] == pinned["id"] }
+                                    showPinnedMessages = false
+                                    showMessageSearch = false
+                                    messageSearchQuery = ""
+                                    if (targetIndex >= 0) {
+                                        chatScope.launch { chatListState.animateScrollToItem(targetIndex) }
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPinnedMessages = false }) { Text("Close") } }
+        )
+    }
+
+    if (forwardingText != null) {
+        AlertDialog(
+            onDismissRequest = { forwardingText = null },
+            title = { Text("Forward message") },
+            text = {
+                Column {
+                    Text("Choose a friend to forward this text message to.")
+                    Spacer(Modifier.height(8.dp))
+                    if (loadingForwardFriends) {
+                        CircularProgressIndicator()
+                    } else if (forwardFriends.isEmpty()) {
+                        Text("No friends found. Add a friend before forwarding.")
+                    } else {
+                        forwardFriends.forEach { (targetUid, targetName) ->
+                            TextButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    val forwardedText = "↪ Forwarded message\\n" + forwardingText.orEmpty()
+                                    val targetChatId = listOf(currentUid, targetUid).sorted().joinToString("_")
+                                    forwardingText = null
+                                    db.collection("chats").document(targetChatId).collection("messages")
+                                        .add(mapOf(
+                                            "uid" to currentUid,
+                                            "text" to forwardedText,
+                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                        ))
+                                        .addOnSuccessListener {
+                                            db.collection("chats").document(targetChatId).set(
+                                                mapOf(
+                                                    "participants" to listOf(currentUid, targetUid),
+                                                    "lastMessage" to forwardedText,
+                                                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                                    "lastSenderUid" to currentUid,
+                                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                                ),
+                                                com.google.firebase.firestore.SetOptions.merge()
+                                            )
+                                        }
+                                        .addOnFailureListener {
+                                            error = it.localizedMessage ?: "Message forwarding failed."
+                                        }
+                                }
+                            ) {
+                                Text(targetName, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { forwardingText = null }) { Text("Close") }
+            }
+        )
+    }
+
+    if (deleteForEveryoneId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteForEveryoneId = null },
+            title = { Text("Delete for everyone?") },
+            text = { Text("This message will be replaced with a deleted-message notice for everyone in this chat. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val messageId = deleteForEveryoneId ?: return@TextButton
+                    deleteForEveryoneId = null
+                    db.collection("chats").document(chatId).collection("messages").document(messageId)
+                        .update(
+                            mapOf(
+                                "text" to "This message was deleted",
+                                "mediaUrl" to com.google.firebase.firestore.FieldValue.delete(),
+                                "mediaType" to com.google.firebase.firestore.FieldValue.delete(),
+                                "storagePath" to com.google.firebase.firestore.FieldValue.delete(),
+                                "replyToId" to com.google.firebase.firestore.FieldValue.delete(),
+                                "replyToText" to com.google.firebase.firestore.FieldValue.delete(),
+                                "deletedForEveryone" to true,
+                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )
+                        )
+                        .addOnFailureListener { error = it.localizedMessage ?: "Could not delete message for everyone." }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteForEveryoneId = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (reactionMessageId != null) {
+        AlertDialog(
+            onDismissRequest = { reactionMessageId = null },
+            title = { Text("React to message") },
+            text = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf("👍", "❤️", "😂", "😮", "😢", "🙏").forEach { emoji ->
+                        TextButton(onClick = {
+                            val messageId = reactionMessageId ?: return@TextButton
+                            db.collection("chats").document(chatId).collection("messages").document(messageId)
+                                .update("reactions.$currentUid", emoji)
+                                .addOnFailureListener { error = it.localizedMessage ?: "Reaction failed." }
+                            reactionMessageId = null
+                        }) { Text(emoji, fontSize = 23.sp) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val messageId = reactionMessageId
+                    if (messageId != null) {
+                        db.collection("chats").document(chatId).collection("messages").document(messageId)
+                            .update("reactions.$currentUid", com.google.firebase.firestore.FieldValue.delete())
+                            .addOnFailureListener { error = it.localizedMessage ?: "Reaction removal failed." }
+                    }
+                    reactionMessageId = null
+                }) { Text("Remove reaction") }
+            }
+        )
+    }
+
+    if (editingMessageId != null) {
+        AlertDialog(
+            onDismissRequest = { editingMessageId = null },
+            title = { Text("Edit message") },
+            text = {
+                OutlinedTextField(
+                    value = editMessageText,
+                    onValueChange = { editMessageText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 5,
+                    label = { Text("Message") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editMessageText.trim().isNotBlank() && editMessageText.trim().length <= 4000,
+                    onClick = {
+                        val messageId = editingMessageId ?: return@TextButton
+                        val updatedText = editMessageText.trim()
+                        db.collection("chats").document(chatId).collection("messages").document(messageId)
+                            .update(
+                                "text", updatedText,
+                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )
+                            .addOnSuccessListener { editingMessageId = null }
+                            .addOnFailureListener { error = it.localizedMessage ?: "Message edit failed." }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMessageId = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (selectedMessageId == "__timer__") {
+        AlertDialog(
+            onDismissRequest = { selectedMessageId = null },
+            title = { Text("Auto-delete messages") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Choose when new messages in this chat are automatically deleted.")
+                    listOf(
+                        0L to "Never",
+                        86400L to "24 hours",
+                        604800L to "7 days",
+                        1296000L to "15 days",
+                        2592000L to "30 days"
+                    ).forEach { (seconds, label) ->
+                        Row(Modifier.fillMaxWidth().clickable(enabled = !chatSettingsSaving) {
+                            chatSettingsSaving = true
+                            db.collection("chats").document(chatId).update(
+                                mapOf("autoDeleteSeconds" to seconds,
+                                    "autoDeleteLabel" to label,
+                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                            ).addOnSuccessListener {
+                                autoDeleteSeconds = seconds
+                                chatSettingsSaving = false
+                                selectedMessageId = null
+                            }.addOnFailureListener {
+                                chatSettingsSaving = false
+                                error = it.localizedMessage ?: "Could not update auto-delete setting."
+                                selectedMessageId = null
+                            }
+                        }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = autoDeleteSeconds == seconds, onClick = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedMessageId = null }) { Text("Close") } }
+        )
+    }
+
+
+    if (showAddPeopleDialog) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { if (!creatingAddedPeopleGroup) showAddPeopleDialog = false },
             properties = androidx.compose.ui.window.DialogProperties(
@@ -13228,17 +14187,12 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 decorFitsSystemWindows = false
             )
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background,
-                shape = RoundedCornerShape(0.dp)
-            ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, shape = RoundedCornerShape(0.dp)) {
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            enabled = !creatingAddedPeopleGroup,
-                            onClick = { showAddPeopleDialog = false }
-                        ) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                        IconButton(enabled = !creatingAddedPeopleGroup, onClick = { showAddPeopleDialog = false }) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        }
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Add members", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -13248,20 +14202,15 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
-                        value = addPeopleSearch,
-                        onValueChange = { addPeopleSearch = it.take(60) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
+                        value = addPeopleSearch, onValueChange = { addPeopleSearch = it.take(60) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
                         placeholder = { Text("Search friends") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search friends") },
                         trailingIcon = {
-                            if (addPeopleSearch.isNotBlank()) {
-                                IconButton(onClick = { addPeopleSearch = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
-                                }
+                            if (addPeopleSearch.isNotBlank()) IconButton(onClick = { addPeopleSearch = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
                             }
-                        },
-                        enabled = !creatingAddedPeopleGroup
+                        }, enabled = !creatingAddedPeopleGroup
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -13273,26 +14222,20 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     val filteredFriends = addPeopleFriends.filter { it.second.contains(addPeopleSearch, ignoreCase = true) }
                     when {
-                        loadingAddPeopleFriends -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
+                        loadingAddPeopleFriends -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         addPeopleFriends.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Text("No friends found yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         filteredFriends.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Text("No matching friends.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        else -> LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                        else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             items(filteredFriends, key = { it.first }) { friend ->
                                 val checked = friend.first in selectedAddPeople
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                         .clickable(enabled = !creatingAddedPeopleGroup) {
-                                            selectedAddPeople = if (checked) selectedAddPeople - friend.first
-                                                else selectedAddPeople + friend.first
+                                            selectedAddPeople = if (checked) selectedAddPeople - friend.first else selectedAddPeople + friend.first
                                         }.padding(horizontal = 8.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -13300,84 +14243,64 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(42.dp))
                                     Spacer(Modifier.width(12.dp))
                                     Text(friend.second, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                    Checkbox(
-                                        checked = checked,
-                                        enabled = !creatingAddedPeopleGroup,
-                                        onCheckedChange = { value ->
-                                            selectedAddPeople = if (value) selectedAddPeople + friend.first
-                                                else selectedAddPeople - friend.first
-                                        }
-                                    )
+                                    Checkbox(checked = checked, enabled = !creatingAddedPeopleGroup, onCheckedChange = { value ->
+                                        selectedAddPeople = if (value) selectedAddPeople + friend.first else selectedAddPeople - friend.first
+                                    })
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             }
                         }
                     }
-                    Text(
-                        "The person from this private chat and the friends you select will receive group invitations.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 10.dp)
-                    )
+                    Text("The person from this private chat and the friends you select will receive group invitations.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            enabled = !creatingAddedPeopleGroup,
-                            onClick = { showAddPeopleDialog = false }
-                        ) { Text("Cancel") }
+                        TextButton(enabled = !creatingAddedPeopleGroup, onClick = { showAddPeopleDialog = false }) { Text("Cancel") }
                         Spacer(Modifier.width(8.dp))
-                        Button(
-                            enabled = !creatingAddedPeopleGroup && !loadingAddPeopleFriends && selectedAddPeople.isNotEmpty(),
-                            onClick = {
-                                val selectedIds = selectedAddPeople.toList().distinct().filter { it != currentUid && it != friendUid }
-                                if (selectedIds.isEmpty()) return@Button
-                                creatingAddedPeopleGroup = true
-                                error = ""
-                                val groupName = "${friendName} group".take(60)
-                                val groupRef = db.collection("groups").document()
-                                val groupId = groupRef.id
-                                groupRef.set(mapOf(
-                                    "name" to groupName,
-                                    "description" to "Group chat started from a private conversation.",
-                                    "ownerUid" to currentUid,
-                                    "adminIds" to listOf(currentUid),
-                                    "memberIds" to listOf(currentUid),
-                                    "visibility" to "public",
-                                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                )).addOnSuccessListener {
-                                    val inviteIds = (listOf(friendUid) + selectedIds).distinct()
-                                    val batch = db.batch()
-                                    inviteIds.forEach { invitedUid ->
-                                        val inviteRef = db.collection("groupInvitations").document(groupId + "_" + invitedUid)
-                                        batch.set(inviteRef, mapOf(
-                                            "groupId" to groupId,
-                                            "groupName" to groupName,
-                                            "inviterUid" to currentUid,
-                                            "invitedUid" to invitedUid,
-                                            "status" to "pending",
-                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                        ))
-                                    }
-                                    batch.commit().addOnSuccessListener {
-                                        creatingAddedPeopleGroup = false
-                                        showAddPeopleDialog = false
-                                        error = "Group created. Invitations sent to ${inviteIds.size} friends. Open Communities to start chatting."
-                                        android.widget.Toast.makeText(context, "Group created; invitations sent.", android.widget.Toast.LENGTH_LONG).show()
-                                    }.addOnFailureListener { exception ->
-                                        creatingAddedPeopleGroup = false
-                                        error = "Group was created, but invitations could not be sent: ${exception.localizedMessage ?: "Please try again."}"
-                                    }
+                        Button(enabled = !creatingAddedPeopleGroup && !loadingAddPeopleFriends && selectedAddPeople.isNotEmpty(), onClick = {
+                            val selectedIds = selectedAddPeople.toList().distinct().filter { it != currentUid && it != friendUid }
+                            if (selectedIds.isEmpty()) return@Button
+                            creatingAddedPeopleGroup = true
+                            error = ""
+                            val groupName = "${friendName} group".take(60)
+                            val groupRef = db.collection("groups").document()
+                            val groupId = groupRef.id
+                            groupRef.set(mapOf(
+                                "name" to groupName, "description" to "Group chat started from a private conversation.",
+                                "ownerUid" to currentUid, "adminIds" to listOf(currentUid), "memberIds" to listOf(currentUid),
+                                "visibility" to "public",
+                                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )).addOnSuccessListener {
+                                val inviteIds = (listOf(friendUid) + selectedIds).distinct()
+                                val batch = db.batch()
+                                inviteIds.forEach { invitedUid ->
+                                    val inviteRef = db.collection("groupInvitations").document(groupId + "_" + invitedUid)
+                                    batch.set(inviteRef, mapOf(
+                                        "groupId" to groupId, "groupName" to groupName, "inviterUid" to currentUid,
+                                        "invitedUid" to invitedUid, "status" to "pending",
+                                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                    ))
+                                }
+                                batch.commit().addOnSuccessListener {
+                                    creatingAddedPeopleGroup = false
+                                    showAddPeopleDialog = false
+                                    error = "Group created. Invitations sent to ${inviteIds.size} friends. Open Communities to start chatting."
+                                    android.widget.Toast.makeText(context, "Group created; invitations sent.", android.widget.Toast.LENGTH_LONG).show()
                                 }.addOnFailureListener { exception ->
                                     creatingAddedPeopleGroup = false
-                                    error = exception.localizedMessage ?: "Could not create group."
+                                    error = "Group was created, but invitations could not be sent: ${exception.localizedMessage ?: "Please try again."}"
                                 }
+                            }.addOnFailureListener { exception ->
+                                creatingAddedPeopleGroup = false
+                                error = exception.localizedMessage ?: "Could not create group."
                             }
-                        ) { Text(if (creatingAddedPeopleGroup) "Creating…" else "Create group") }
+                        }) { Text(if (creatingAddedPeopleGroup) "Creating…" else "Create group") }
                     }
                 }
             }
         }
-    }
+    }   }
 
     if (incomingCallId != null && callController == null) {
         IncomingCallScreen(
