@@ -2692,13 +2692,8 @@ private fun ReelFullscreenViewer(
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
-    val reelCommentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val reelDensity = androidx.compose.ui.platform.LocalDensity.current
     val reelKeyboardVisible = WindowInsets.ime.getBottom(reelDensity) > 0
-    LaunchedEffect(showComments, reelKeyboardVisible) {
-        if (showComments && reelKeyboardVisible) reelCommentsSheetState.expand()
-        else if (showComments && !reelKeyboardVisible) reelCommentsSheetState.partialExpand()
-    }
     var showReelsMenu by remember { mutableStateOf(false) }
     var showCreatorReelSettings by remember { mutableStateOf(false) }
     var showDeleteReelConfirm by remember { mutableStateOf(false) }
