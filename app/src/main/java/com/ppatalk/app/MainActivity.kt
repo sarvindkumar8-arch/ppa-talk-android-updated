@@ -134,7 +134,8 @@ private data class ProfileGalleryItem(
     val securePath: String? = null,
     val createdAt: Long = 0L,
     val isPostRecord: Boolean = false,
-    val audience: String = "public"
+    val audience: String = "public",
+    val viewCount: Long = 0L
 )
 
 private data class LocationSuggestion(
@@ -9410,7 +9411,8 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                 doc.id, url, doc.getString("thumbnailUrl").orEmpty().ifBlank { url }, resolvedType, category,
                                 doc.getString("text").orEmpty(), path, createdAt,
                                 isPostRecord = true,
-                                audience = doc.getString("audience").orEmpty().ifBlank { "public" }
+                                audience = doc.getString("audience").orEmpty().ifBlank { "public" },
+                                viewCount = doc.getLong("viewCount") ?: doc.getLong("views") ?: 0L
                             )
                         }
                     } else if (url.startsWith("https://") || url.startsWith("http://")) {
@@ -9419,7 +9421,8 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                             resolvedType, category, doc.getString("text").orEmpty(),
                             firebaseStorageObjectPath(url), createdAt,
                             isPostRecord = true,
-                            audience = doc.getString("audience").orEmpty().ifBlank { "public" }
+                            audience = doc.getString("audience").orEmpty().ifBlank { "public" },
+                            viewCount = doc.getLong("viewCount") ?: doc.getLong("views") ?: 0L
                         ))
                     } else emptyList()
                 }
@@ -9967,8 +9970,25 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                 if (item.type == "video") {
                                     Icon(Icons.Default.PlayCircleFilled, contentDescription = "Open reel",
                                         tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
-                                    Text("REEL", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.align(Alignment.BottomStart).padding(5.dp))
+                                    Row(
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Color.Black.copy(alpha = 0.58f))
+                                            .padding(horizontal = 5.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(Icons.Default.Visibility, contentDescription = "Views",
+                                            tint = Color.White, modifier = Modifier.size(12.dp))
+                                        Text(
+                                            when {
+                                                item.viewCount >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", item.viewCount / 1_000_000.0)
+                                                item.viewCount >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fK", item.viewCount / 1_000.0)
+                                                else -> item.viewCount.toString()
+                                            },
+                                            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                             }
