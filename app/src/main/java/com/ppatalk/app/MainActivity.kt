@@ -13239,6 +13239,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var messengerGroupPhoto by remember(chatId) { mutableStateOf("") }
     var messengerGroupMembers by remember(chatId) { mutableStateOf(groupParticipantIds) }
     var groupMemberNames by remember(chatId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var savingGroupDetails by remember { mutableStateOf(false) }
 
     LaunchedEffect(showAddPeopleDialog, currentUid) {
         if (showAddPeopleDialog) {
