@@ -2983,6 +2983,9 @@ private fun ReelFullscreenViewer(
             }
             AndroidView(factory = { viewContext ->
                 androidx.media3.ui.PlayerView(viewContext).apply {
+                    // TextureView obeys the Compose parent bounds when the comments panel
+                    // takes space; SurfaceView can keep drawing over the resized reel area.
+                    setSurfaceType(androidx.media3.ui.PlayerView.SURFACE_TYPE_TEXTURE_VIEW)
                     player = reelPlayer
                     useController = false
                     resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
