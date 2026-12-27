@@ -7659,7 +7659,7 @@ fun CreatePostScreen(
                                         }.getOrNull()
                                         val thumbRef = thumbnailFile?.let {
                                             FirebaseStorage.getInstance().reference.child(
-                                                "reels/$uid/thumbnails/${mediaRef.nameWithoutExtension}.jpg")
+                                                "reels/$uid/thumbnails/${mediaRef.name.removeSuffix(".mp4")}.jpg")
                                         }
                                         if (thumbnailFile != null && thumbRef != null) {
                                             thumbRef.putFile(Uri.fromFile(thumbnailFile))
