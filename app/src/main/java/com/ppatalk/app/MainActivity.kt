@@ -13505,14 +13505,23 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     error = "Chat initialization denied (${exception.message ?: exception::class.java.simpleName}). Chat ID: $chatId"
                 }
             }
-            .addOnFailureListener { exception -> error = "Chat verification failed (${exception.message ?: exception::class.java.simpleName}). Chat ID: $chatId" }
+            .addOnFailureListener { exception ->
+                android.util.Log.e("PPA_CHAT_INIT", "Chat verification failed for chatId=$chatId currentUid=$currentUid friendUid=$friendUid", exception)
+                error = if (exception is com.google.firebase.firestore.FirebaseFirestoreException &&
+                    exception.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    "Chat access denied. Check that you are friends or the other profile is public, then try again."
+                } else "Chat could not be verified. Please check your connection and try again."
+            }
         onDispose { registration?.remove(); settingsRegistration?.remove() }
     }
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(modifier = Modifier.size(40.dp), onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Box(
-                Modifier.size(42.dp).clip(CircleShape).clickable { onOpenProfile() },
+                Modifier.size(36.dp).clip(CircleShape).clickable { onOpenProfile() },
                 contentAlignment = Alignment.Center
             ) {
                 if (friendPhotoUrl.isNotBlank()) {
@@ -13531,9 +13540,9 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).clickable { onOpenProfile() }) {
-                Text(friendName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(friendName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(
                     if (friendTyping) "typing..." else if (friendOnline) "Online" else "Offline",
                     style = MaterialTheme.typography.labelSmall,
@@ -13541,7 +13550,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 )
             }
             Box {
-                IconButton(onClick = { showChatSettings = true }) {
+                IconButton(modifier = Modifier.size(40.dp), onClick = { showChatSettings = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Chat settings")
                 }
                 DropdownMenu(expanded = showChatSettings, onDismissRequest = { showChatSettings = false }) {
@@ -13556,16 +13565,16 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     })
                 }
             }
-            IconButton(onClick = {
+            IconButton(modifier = Modifier.size(40.dp), onClick = {
                 showMessageSearch = !showMessageSearch
                 if (!showMessageSearch) messageSearchQuery = ""
             }) {
                 Icon(Icons.Default.Search, contentDescription = "Search messages", tint = RoyalBlue)
             }
-            IconButton(enabled = callController == null, onClick = { requestCall("audio") }) {
+            IconButton(modifier = Modifier.size(40.dp), enabled = callController == null, onClick = { requestCall("audio") }) {
                 Icon(Icons.Default.Call, contentDescription = "Voice call", tint = RoyalBlue)
             }
-            IconButton(enabled = callController == null, onClick = { requestCall("video") }) {
+            IconButton(modifier = Modifier.size(40.dp), enabled = callController == null, onClick = { requestCall("video") }) {
                 Icon(Icons.Default.VideoCall, contentDescription = "Video call", tint = Orange)
             }
         }
