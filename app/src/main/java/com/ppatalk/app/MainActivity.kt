@@ -11936,6 +11936,7 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
+    val groupKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     var lastMarkedReadMessageId by remember(groupId) { mutableStateOf("") }
     var groupReadAt by remember(groupId) { mutableStateOf<Map<String, com.google.firebase.Timestamp>>(emptyMap()) }
     var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var replyTarget by remember { mutableStateOf<Map<String, Any?>?>(null) }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var selectedGroupPhotoUrl by remember { mutableStateOf<String?>(null) }; var selectedGroupVideoUrl by remember { mutableStateOf<String?>(null) }; var deleteMessageId by remember { mutableStateOf<String?>(null) }; var memberProfiles by remember(groupId) { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }; var recordingGroupVoice by remember { mutableStateOf(false) }; var uploadingGroupVoice by remember { mutableStateOf(false) }; var groupVoiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }; var groupVoiceFile by remember { mutableStateOf<java.io.File?>(null) }; var groupAudioPlayer by remember(groupId) { mutableStateOf<MediaPlayer?>(null) }; var playingGroupAudioId by remember(groupId) { mutableStateOf<String?>(null) }; var groupAudioDurationMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPositionMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPaused by remember(groupId) { mutableStateOf(false) }; var groupAudioSpeed by remember(groupId) { mutableFloatStateOf(1f) }; var showInviteDialog by remember { mutableStateOf(false) }; var inviteUsername by remember { mutableStateOf("") }; var inviting by remember { mutableStateOf(false) }
@@ -12114,15 +12115,19 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
         )
         if (replyTarget != null) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Replying to ${if (replyTarget?.get("uid") == uid) "yourself" else "message"}", color = RoyalBlue, style = MaterialTheme.typography.labelMedium); Text(replyTarget?.get("text").toString(), maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; TextButton(onClick = { replyTarget = null }) { Text("Cancel") } }
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = !uploadingMedia && !recordingGroupVoice && !uploadingGroupVoice, onClick = { groupAttachmentPicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, contentDescription = "Attach group media") }
-            OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text(if (recordingGroupVoice) "Recording voice message…" else "Message group…") }, enabled = !recordingGroupVoice && !uploadingGroupVoice)
-            IconButton(enabled = !uploadingGroupVoice && !uploadingMedia, onClick = {
-                if (recordingGroupVoice) finishGroupVoiceRecording(true)
-                else groupVoicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-            }) {
-                Icon(if (recordingGroupVoice) Icons.Default.Stop else Icons.Default.Mic,
-                    contentDescription = if (recordingGroupVoice) "Stop and send voice message" else "Record group voice message",
-                    tint = if (recordingGroupVoice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            if (!groupKeyboardVisible) {
+                IconButton(enabled = !uploadingMedia && !recordingGroupVoice && !uploadingGroupVoice, onClick = { groupAttachmentPicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, contentDescription = "Attach group media") }
+            }
+            OutlinedTextField(draft, { draft = it.take(4000) }, Modifier.weight(1f), placeholder = { Text(if (recordingGroupVoice) "Recording voice message…" else "Message group…") }, enabled = !recordingGroupVoice && !uploadingGroupVoice, maxLines = if (groupKeyboardVisible) 1 else 4)
+            if (!groupKeyboardVisible || recordingGroupVoice) {
+                IconButton(enabled = !uploadingGroupVoice && !uploadingMedia, onClick = {
+                    if (recordingGroupVoice) finishGroupVoiceRecording(true)
+                    else groupVoicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }) {
+                    Icon(if (recordingGroupVoice) Icons.Default.Stop else Icons.Default.Mic,
+                        contentDescription = if (recordingGroupVoice) "Stop and send voice message" else "Record group voice message",
+                        tint = if (recordingGroupVoice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
             }
             IconButton(enabled = draft.isNotBlank() && !recordingGroupVoice && !uploadingGroupVoice, onClick = { val message = draft.trim(); draft = ""; val reply = replyTarget; replyTarget = null; db.collection("groups").document(groupId).collection("messages").add(mapOf("uid" to uid, "text" to message, "replyToText" to reply?.get("text")?.toString().orEmpty(), "replyToUid" to reply?.get("uid")?.toString().orEmpty(), "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnFailureListener { error = it.localizedMessage ?: "Message send failed" } }) { Icon(Icons.Default.Send, contentDescription = "Send") }
         }
@@ -13627,6 +13632,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         "storagePath" to (doc.getString("storagePath") ?: ""),
                                         "reactions" to (doc.get("reactions") as? Map<*, *>),
                                         "replyToText" to doc.getString("replyToText"),
+                                        "pinned" to (doc.getBoolean("pinned") == true),
+                                        "pinnedBy" to (doc.getString("pinnedBy") ?: ""),
                                         "deletedForEveryone" to (doc.getBoolean("deletedForEveryone") == true),
                                         "createdAt" to doc.getTimestamp("createdAt"),
                                         "expireAt" to doc.getTimestamp("expireAt"))
