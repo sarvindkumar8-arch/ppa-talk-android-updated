@@ -2845,21 +2845,33 @@ private fun ReelFullscreenViewer(
                 }
             }
             LaunchedEffect(reel.id, currentUid, reelPlayer) {
-                // A view is earned once per playback pass, only after 50% of the
-                // actual media duration has played. Replays in the same viewer session
-                // are separate views, including the creator's own views.
+                // Count only actual playback time, not opening or seeking past 50%.
+                // Each completed 50%-watch session (including a replay/loop) gets
+                // its own event ID. A retry of that event remains idempotent.
                 var countedThisPass = false
-                var lastPositionMs = 0L
+                var watchedMs = 0L
+                var lastPositionMs = -1L
                 while (true) {
                     val durationMs = reelPlayer.duration
                     val positionMs = reelPlayer.currentPosition.coerceAtLeast(0L)
-                    if (lastPositionMs > positionMs + 1000L) {
-                        countedThisPass = false
+
+                    if (lastPositionMs >= 0L && durationMs > 0L) {
+                        if (lastPositionMs > durationMs * 3L / 4L &&
+                            positionMs < durationMs / 4L) {
+                            // The Reel looped or restarted: begin a new view session.
+                            countedThisPass = false
+                            watchedMs = 0L
+                        } else {
+                            val deltaMs = positionMs - lastPositionMs
+                            if (reelPlayer.isPlaying && deltaMs in 1L..1500L) {
+                                watchedMs += deltaMs
+                            }
+                        }
                     }
                     lastPositionMs = positionMs
 
                     if (reelPlayer.isPlaying && durationMs > 0L &&
-                        positionMs * 2L >= durationMs && !countedThisPass &&
+                        watchedMs * 2L >= durationMs && !countedThisPass &&
                         currentUid.isNotBlank()) {
                         countedThisPass = true
                         val playbackEventId = java.util.UUID.randomUUID().toString()
