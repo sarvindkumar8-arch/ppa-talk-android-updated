@@ -14484,6 +14484,13 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                         Spacer(Modifier.width(8.dp))
                         Button(enabled = !creatingAddedPeopleGroup && !loadingAddPeopleFriends && selectedAddPeople.isNotEmpty(), onClick = {
                             val selectedIds = selectedAddPeople.toList().distinct().filter { it != currentUid && it != friendUid }
+                            if (isMessengerGroup) {
+                                val updatedMembers = (messengerGroupMembers + selectedIds).distinct()
+                                db.collection("chats").document(chatId).update("participantIds", updatedMembers, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                    .addOnSuccessListener { showAddPeopleDialog = false; showGroupDetails = true; selectedAddPeople = emptySet() }
+                                    .addOnFailureListener { error = it.localizedMessage ?: "Could not add group members" }
+                                return@Button
+                            }
                             if (selectedIds.isEmpty()) return@Button
                             creatingAddedPeopleGroup = true
                             error = ""
@@ -14509,7 +14516,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 creatingAddedPeopleGroup = false
                                 error = "Group creation failed: ${exception.localizedMessage ?: "Firestore permission denied"}. Deploy latest Firestore rules and retry."
                             }
-                        }) { Text(if (creatingAddedPeopleGroup) "Creating…" else "Create group") }
+                        }) { Text(if (creatingAddedPeopleGroup) "Creating…" else if (isMessengerGroup) "Add members" else "Create group") }
                     }
                 }
             }
