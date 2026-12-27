@@ -12070,7 +12070,8 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
-    val groupKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val groupDensity = androidx.compose.ui.platform.LocalDensity.current
+    val groupKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(groupDensity) > 0
     var lastMarkedReadMessageId by remember(groupId) { mutableStateOf("") }
     var groupReadAt by remember(groupId) { mutableStateOf<Map<String, com.google.firebase.Timestamp>>(emptyMap()) }
     var messages by remember(groupId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }; var draft by remember { mutableStateOf("") }; var replyTarget by remember { mutableStateOf<Map<String, Any?>?>(null) }; var error by remember { mutableStateOf("") }; var showMembers by remember { mutableStateOf(false) }; var selectedGroupPhotoUrl by remember { mutableStateOf<String?>(null) }; var selectedGroupVideoUrl by remember { mutableStateOf<String?>(null) }; var deleteMessageId by remember { mutableStateOf<String?>(null) }; var memberProfiles by remember(groupId) { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }; var confirmDeleteGroup by remember { mutableStateOf(false) }; var announcement by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var showAnnouncementEditor by remember { mutableStateOf(false) }; var announcementDraft by remember(groupId) { mutableStateOf(group["announcement"]?.toString().orEmpty()) }; var uploadingMedia by remember { mutableStateOf(false) }; var recordingGroupVoice by remember { mutableStateOf(false) }; var uploadingGroupVoice by remember { mutableStateOf(false) }; var groupVoiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }; var groupVoiceFile by remember { mutableStateOf<java.io.File?>(null) }; var groupAudioPlayer by remember(groupId) { mutableStateOf<MediaPlayer?>(null) }; var playingGroupAudioId by remember(groupId) { mutableStateOf<String?>(null) }; var groupAudioDurationMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPositionMs by remember(groupId) { mutableIntStateOf(0) }; var groupAudioPaused by remember(groupId) { mutableStateOf(false) }; var groupAudioSpeed by remember(groupId) { mutableFloatStateOf(1f) }; var showInviteDialog by remember { mutableStateOf(false) }; var inviteUsername by remember { mutableStateOf("") }; var inviting by remember { mutableStateOf(false) }
@@ -13347,7 +13348,8 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, onOpenGro
 fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit, chatIdOverride: String? = null, groupParticipantIds: List<String> = emptyList(), onGroupChatCreated: (String, String, List<String>) -> Unit = { _, _, _ -> }) {
     val db = remember { FirebaseFirestore.getInstance() }
     val context = LocalContext.current
-    val keyboardVisible = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val chatDensity = androidx.compose.ui.platform.LocalDensity.current
+    val keyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(chatDensity) > 0
     val chatListState = rememberLazyListState()
     var initialMessagesPositioned by remember(currentUid, friendUid, chatIdOverride) { mutableStateOf(false) }
     val chatScope = rememberCoroutineScope()
