@@ -3679,10 +3679,12 @@ fun StoriesStrip(uid: String, displayName: String) {
                     storyOwnerRegistrations[ownerUid] = visibleStoryQuery
                         .addSnapshotListener { snapshot, exception ->
                             if (exception != null) {
-                                storyLoadError = "Stories load nahi ho paayi: ${exception.localizedMessage ?: "Firestore read failed"}"
-                                android.util.Log.e("PPA_STORY_LOAD", "stage=own-or-visible-story-listener ownerUid=$ownerUid currentUid=$uid", exception)
+                                android.util.Log.e("PPA_STORY_LOAD", "stage=story-listener ownerUid=$ownerUid currentUid=$uid isOwnStoryQuery=${ownerUid == uid}", exception)
+                                if (ownerUid == uid) {
+                                    storyLoadError = "Your Story load failed: ${exception.localizedMessage ?: "Firestore read failed"}"
+                                }
                             } else if (snapshot != null) {
-                                storyLoadError = ""
+                                if (ownerUid == uid) storyLoadError = ""
                                 val now = System.currentTimeMillis()
                                 storyResults[ownerUid] = snapshot.documents.mapNotNull { doc ->
                                     val createdAt = doc.getTimestamp("createdAt")
