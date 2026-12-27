@@ -6969,46 +6969,53 @@ fun CreatePostScreen(
                             }
                             if (mediaType == "video" && reelShareToStory && !schedulePost) {
                                 val signedInUser = FirebaseAuth.getInstance().currentUser
+                                val storyPath = storagePath.trim()
+                                android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-story-start uid=$uid authUid=${signedInUser?.uid} pathPresent=${storyPath.isNotBlank()} pathPrefix=${storyPath.substringBefore('/')} mediaUrlPresent=${mediaUrl.isNotBlank()} region=asia-south1")
                                 if (signedInUser == null || signedInUser.uid != uid) {
-                                    message = "Reel published to Feed, but Story could not be shared because the login session expired."
-                                    android.util.Log.e("PpaReelStoryShare", "Story share skipped: authenticated user does not match Reel owner.")
+                                    message = "DIAG AUTH_MISMATCH: Reel Feed par hai, Story share nahi hui. Logout/login karein."
+                                    android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-auth-mismatch uid=$uid authUid=${signedInUser?.uid}")
                                 } else {
                                     signedInUser.getIdToken(true)
                                         .addOnSuccessListener {
+                                            android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-token-ok uid=$uid")
                                             FirebaseFunctions.getInstance("asia-south1")
                                                 .getHttpsCallable("createStoryRecord")
                                                 .call(mapOf(
                                                     "authorName" to displayName.trim().ifBlank { "PPA Talk user" }.take(80),
                                                     "mediaType" to "video",
-                                                    "storagePath" to storagePath,
+                                                    "storagePath" to storyPath,
                                                     "mediaUrl" to mediaUrl
                                                 ))
                                                 .addOnSuccessListener { result ->
                                                     val data = result.data as? Map<*, *>
                                                     val storyId = data?.get("storyId") as? String
+                                                    val diagnosticId = data?.get("diagnosticId")?.toString() ?: "not-returned"
                                                     if (storyId.isNullOrBlank()) {
-                                                        message = "Reel published to Feed, but Story could not be confirmed."
-                                                        android.util.Log.e("PpaReelStoryShare", "Story function returned no Story ID.")
+                                                        message = "DIAG FUNCTION_INVALID_RESPONSE: Reel Feed par hai, Story ID nahi mili. ID=$diagnosticId"
+                                                        android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-callable-invalid-response diagnosticId=$diagnosticId keys=${data?.keys}")
                                                     } else {
-                                                        message = "Your Reel was published to Feed and Story!"
-                                                        android.util.Log.i("PpaReelStoryShare", "Story shared successfully storyId=$storyId")
+                                                        message = "Reel Feed aur Story dono par publish hui. Diagnostic=$diagnosticId"
+                                                        android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-story-created storyId=$storyId diagnosticId=$diagnosticId")
                                                     }
                                                 }
                                                 .addOnFailureListener { error ->
                                                     val callableError = error as? com.google.firebase.functions.FirebaseFunctionsException
                                                     val details = callableError?.details as? Map<*, *>
                                                     val diagnosticId = details?.get("diagnosticId")?.toString() ?: "not-returned"
-                                                    message = "Reel published to Feed, but Story upload failed: " +
-                                                        (error.localizedMessage ?: error.javaClass.simpleName)
-                                                    android.util.Log.e("PpaReelStoryShare", "Story function failed diagnosticId=$diagnosticId", error)
+                                                    val serverStage = details?.get("stage")?.toString() ?: "client-network-or-function"
+                                                    val reason = details?.get("reason")?.toString() ?: error.localizedMessage ?: "unknown"
+                                                    message = "DIAG STORY_CREATE_FAILED: code=${callableError?.code?.name ?: "UNKNOWN"} stage=$serverStage reason=$reason id=$diagnosticId"
+                                                    android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-callable-failed code=${callableError?.code?.name ?: "UNKNOWN"} serverStage=$serverStage diagnosticId=$diagnosticId pathPrefix=${storyPath.substringBefore('/')} uid=$uid", error)
                                                 }
                                         }
                                         .addOnFailureListener { error ->
-                                            message = "Reel published to Feed, but Story login refresh failed: " +
-                                                (error.localizedMessage ?: error.javaClass.simpleName)
-                                            android.util.Log.e("PpaReelStoryShare", "Could not refresh auth token before Story share.", error)
+                                            message = "DIAG TOKEN_REFRESH_FAILED: " + (error.localizedMessage ?: error.javaClass.simpleName)
+                                            android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-token-failed uid=$uid", error)
                                         }
                                 }
+                            } else if (mediaType == "video" && reelShareToStory && schedulePost) {
+                                android.util.Log.w("PPA_STORY_DIAG", "stage=feed-reel-story-skipped reason=scheduled-post")
+                                message = "DIAG STORY_SKIPPED_SCHEDULED: Scheduled Reel abhi Story par share nahi hoti."
                             }
                             busy = false
                             postText = ""
