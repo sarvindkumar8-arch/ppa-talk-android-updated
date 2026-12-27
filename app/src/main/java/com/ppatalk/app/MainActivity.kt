@@ -2679,6 +2679,15 @@ private fun ReelFullscreenViewer(
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
     var showReelsMenu by remember { mutableStateOf(false) }
+    var showCreatorReelSettings by remember { mutableStateOf(false) }
+    var showDeleteReelConfirm by remember { mutableStateOf(false) }
+    var editingReelCaption by remember(reels.getOrNull(index)?.id) { mutableStateOf(reels.getOrNull(index)?.text.orEmpty()) }
+    var reelEditAudience by remember(reels.getOrNull(index)?.id) { mutableStateOf("Public") }
+    var reelEditAiLabel by remember(reels.getOrNull(index)?.id) { mutableStateOf(reels.getOrNull(index)?.aiLabel == true) }
+    var reelEditShareToStory by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
+    var reelEditShareToGroups by remember(reels.getOrNull(index)?.id) { mutableStateOf(true) }
+    var reelEditPlaylist by remember(reels.getOrNull(index)?.id) { mutableStateOf("") }
+    var reelEditBusy by remember { mutableStateOf(false) }
     var showReelsSearch by remember { mutableStateOf(false) }
     var reelsSearchQuery by remember { mutableStateOf("") }
     var showReelsDrawer by remember { mutableStateOf(false) }
@@ -3064,9 +3073,29 @@ private fun ReelFullscreenViewer(
                     Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                         contentDescription = "Save reel", tint = Color.White, modifier = Modifier.size(25.dp))
                 }
-                IconButton(onClick = { onHideReel(reel.id) }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.MoreHoriz, contentDescription = "More reel options", tint = Color.White,
-                        modifier = Modifier.size(25.dp))
+                Box {
+                    IconButton(onClick = { showReelsMenu = true }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Default.MoreHoriz, contentDescription = "More reel options", tint = Color.White,
+                            modifier = Modifier.size(25.dp))
+                    }
+                    DropdownMenu(expanded = showReelsMenu, onDismissRequest = { showReelsMenu = false }) {
+                        if (reel.uid == currentUid) {
+                            DropdownMenuItem(text = { Text("Edit · Reel settings") },
+                                onClick = {
+                                    showReelsMenu = false
+                                    editingReelCaption = reel.text
+                                    reelEditAudience = "Public"
+                                    reelEditAiLabel = reel.aiLabel
+                                    showCreatorReelSettings = true
+                                })
+                            DropdownMenuItem(text = { Text("Delete reel", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { showReelsMenu = false; showDeleteReelConfirm = true })
+                        } else {
+                            DropdownMenuItem(text = { Text("Not interested") },
+                                onClick = { showReelsMenu = false; onHideReel(reel.id) })
+                        }
+                    }
                 }
             }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.90f)
@@ -3304,6 +3333,82 @@ private fun ReelFullscreenViewer(
                 }
             }
         }
+    }
+    if (showCreatorReelSettings) {
+        AlertDialog(
+            onDismissRequest = { if (!reelEditBusy) showCreatorReelSettings = false },
+            title = { Text("Reel Settings") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(value = editingReelCaption, onValueChange = { editingReelCaption = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Describe your reel") }, minLines = 3)
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth().clickable { reelEditShareToGroups = !reelEditShareToGroups }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Share to groups", modifier = Modifier.weight(1f))
+                        Checkbox(checked = reelEditShareToGroups, onCheckedChange = { reelEditShareToGroups = it })
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { reelEditAiLabel = !reelEditAiLabel }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("Add AI Label"); Text("Label realistic AI content.", style = MaterialTheme.typography.bodySmall) }
+                        Switch(checked = reelEditAiLabel, onCheckedChange = { reelEditAiLabel = it })
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { reelEditShareToStory = !reelEditShareToStory }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Share to your story", modifier = Modifier.weight(1f))
+                        Checkbox(checked = reelEditShareToStory, onCheckedChange = { reelEditShareToStory = it })
+                    }
+                    Text("Who can see this?", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        listOf("Public", "Friends", "Private").forEach { audience ->
+                            FilterChip(selected = reelEditAudience == audience, onClick = { reelEditAudience = audience },
+                                label = { Text(audience) })
+                        }
+                    }
+                    OutlinedTextField(value = reelEditPlaylist, onValueChange = { reelEditPlaylist = it },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Playlist (optional)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !reelEditBusy, onClick = {
+                    reelEditBusy = true
+                    db.collection("posts").document(reel.id).update(
+                        mapOf("text" to editingReelCaption.trim(), "audience" to reelEditAudience.lowercase(),
+                            "aiLabel" to reelEditAiLabel, "shareToStory" to reelEditShareToStory,
+                            "shareToGroups" to reelEditShareToGroups, "playlist" to reelEditPlaylist.trim(),
+                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                    ).addOnSuccessListener {
+                        reelEditBusy = false
+                        showCreatorReelSettings = false
+                    }.addOnFailureListener { error ->
+                        reelEditBusy = false
+                        android.util.Log.e("PpaReelSettings", "Reel edit failed id=${reel.id}", error)
+                    }
+                }) { Text(if (reelEditBusy) "Saving…" else "Save changes") }
+            },
+            dismissButton = { TextButton(enabled = !reelEditBusy, onClick = { showCreatorReelSettings = false }) { Text("Cancel") } }
+        )
+    }
+    if (showDeleteReelConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteReelConfirm = false },
+            title = { Text("Delete this reel?") },
+            text = { Text("This reel will be removed from Reels and your profile gallery. This action cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    db.collection("posts").document(reel.id).delete()
+                        .addOnSuccessListener {
+                            showDeleteReelConfirm = false
+                            onHideReel(reel.id)
+                            if (index < reels.lastIndex) index++ else onClose()
+                        }
+                        .addOnFailureListener { error ->
+                            android.util.Log.e("PpaReelSettings", "Reel delete failed id=${reel.id}", error)
+                        }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteReelConfirm = false }) { Text("Cancel") } }
+        )
     }
     if (showComments) PostCommentsDialog(reel, currentUid) { showComments = false }
 }
