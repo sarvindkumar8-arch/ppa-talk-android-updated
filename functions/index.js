@@ -2221,8 +2221,9 @@ if (RAZORPAY_DEPLOY_ENABLED) {
 
 
 
-// Record one unique authenticated viewer per Reel. The transaction prevents retries,
-// repeated opens, and concurrent requests from inflating the count for the same viewer.
+// Record each qualified Reel playback event. The client submits a fresh eventId
+// only after playback reaches 50% of the Reel duration. Reusing an eventId is
+// idempotent, so network retries cannot duplicate a single playback event.
 exports.recordReelView = onCall(
   { region: REGION, maxInstances: 20 },
   async (request) => {
@@ -2231,12 +2232,16 @@ exports.recordReelView = onCall(
       throw new HttpsError("unauthenticated", "Sign in to view Reels.");
     }
     const reelId = request.data?.reelId;
+    const eventId = request.data?.eventId;
     if (typeof reelId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(reelId)) {
       throw new HttpsError("invalid-argument", "A valid Reel ID is required.");
     }
+    if (typeof eventId !== "string" || !/^[A-Za-z0-9_-]{16,100}$/.test(eventId)) {
+      throw new HttpsError("invalid-argument", "A valid playback event ID is required.");
+    }
 
     const postRef = db.collection("posts").doc(reelId);
-    const viewRef = postRef.collection("views").doc(viewerUid);
+    const eventRef = postRef.collection("views").doc(eventId);
     const result = await db.runTransaction(async (tx) => {
       const postSnap = await tx.get(postRef);
       if (!postSnap.exists) {
@@ -2249,32 +2254,30 @@ exports.recordReelView = onCall(
       if (!isReel) {
         throw new HttpsError("failed-precondition", "View counts are only recorded for Reels.");
       }
+
       const currentCount = Number(post.viewCount ?? post.views ?? 0);
-      if (post.uid === viewerUid) {
-        return { counted: false, viewCount: Number.isFinite(currentCount) ? currentCount : 0 };
+      const safeCount = Number.isFinite(currentCount) && currentCount >= 0 ? currentCount : 0;
+      const existingEvent = await tx.get(eventRef);
+      if (existingEvent.exists) {
+        return { counted: false, viewCount: safeCount };
       }
 
-      const existingView = await tx.get(viewRef);
-      if (!existingView.exists) {
-        const safeCount = Number.isFinite(currentCount) && currentCount >= 0 ? currentCount : 0;
-        tx.create(viewRef, {
-          viewerUid,
-          reelId,
-          creatorUid: post.uid || "",
-          viewedAt: FieldValue.serverTimestamp()
-        });
-        tx.update(postRef, {
-          viewCount: safeCount + 1,
-          updatedAt: FieldValue.serverTimestamp()
-        });
-        return { counted: true, viewCount: safeCount + 1 };
-      }
-      return { counted: false, viewCount: Number.isFinite(currentCount) ? currentCount : 0 };
+      tx.create(eventRef, {
+        eventId,
+        viewerUid,
+        reelId,
+        creatorUid: post.uid || "",
+        qualifiedAt: FieldValue.serverTimestamp()
+      });
+      tx.update(postRef, {
+        viewCount: safeCount + 1,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      return { counted: true, viewCount: safeCount + 1 };
     });
     return result;
   }
 );
-
 
 // Mint a custom token only for the identity authenticated on this callable request.
 // The Android client uses this to switch between separately persisted FirebaseAuth
