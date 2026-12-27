@@ -2705,6 +2705,14 @@ private fun ReelFullscreenViewer(
     var saved by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
     var dragAmount by remember { mutableFloatStateOf(0f) }
     var reelMuted by remember(reels.getOrNull(index)?.id) { mutableStateOf(false) }
+    var playbackSpeed by remember(reels.getOrNull(index)?.id) { mutableFloatStateOf(1f) }
+    var autoAdvanceReels by remember { mutableStateOf(false) }
+    var showReelWhyDialog by remember { mutableStateOf(false) }
+    var showReelReportDialog by remember { mutableStateOf(false) }
+    var showReelFeedbackDialog by remember { mutableStateOf(false) }
+    var reelFeedbackText by remember { mutableStateOf("") }
+    var showReelSpeedDialog by remember { mutableStateOf(false) }
+    var showReelCaptions by remember { mutableStateOf(true) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val db = remember { FirebaseFirestore.getInstance() }
@@ -2843,8 +2851,16 @@ private fun ReelFullscreenViewer(
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
+            LaunchedEffect(reelPlayer, playbackSpeed) {
+                reelPlayer.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed))
+            }
             DisposableEffect(reelPlayer) {
                 val listener = object : androidx.media3.common.Player.Listener {
+                    override fun onPlaybackStateChanged(state: Int) {
+                        if (state == androidx.media3.common.Player.STATE_ENDED && autoAdvanceReels && index < reels.lastIndex) {
+                            index++
+                        }
+                    }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         playerLoading = false
                         playerError = "Playback failed: " + (error.localizedMessage ?: error.errorCodeName)
@@ -2976,9 +2992,23 @@ private fun ReelFullscreenViewer(
                                     if (saved) ref.delete() else ref.set(mapOf("postId" to reel.id, "ownerUid" to reel.uid,
                                         "savedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                                 })
-                            if (reel.uid != currentUid) DropdownMenuItem(text = { Text("Not interested") },
-                                leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
-                                onClick = { showReelsMenu = false; onHideReel(reel.id) })
+                            DropdownMenuItem(text = { Text("Playback speed · ${playbackSpeed}x") },
+                                onClick = { showReelsMenu = false; showReelSpeedDialog = true })
+                            DropdownMenuItem(text = { Text(if (showReelCaptions) "Hide captions" else "Show captions") },
+                                onClick = { showReelsMenu = false; showReelCaptions = !showReelCaptions })
+                            DropdownMenuItem(text = { Text(if (autoAdvanceReels) "Turn off auto next reel" else "Scroll to next reel automatically") },
+                                onClick = { showReelsMenu = false; autoAdvanceReels = !autoAdvanceReels })
+                            DropdownMenuItem(text = { Text("Why am I seeing this reel?") },
+                                onClick = { showReelsMenu = false; showReelWhyDialog = true })
+                            if (reel.uid != currentUid) {
+                                DropdownMenuItem(text = { Text("Not interested") },
+                                    leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
+                                    onClick = { showReelsMenu = false; onHideReel(reel.id) })
+                                DropdownMenuItem(text = { Text("Find support or report reel") },
+                                    onClick = { showReelsMenu = false; showReelReportDialog = true })
+                                DropdownMenuItem(text = { Text("Send feedback") },
+                                    onClick = { showReelsMenu = false; showReelFeedbackDialog = true })
+                            }
                             DropdownMenuItem(text = { Text("Close Reels") },
                                 leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
                                 onClick = { showReelsMenu = false; onClose() })
@@ -3313,6 +3343,64 @@ private fun ReelFullscreenViewer(
                 }
             }
         }
+    }
+    if (showReelSpeedDialog) {
+        AlertDialog(
+            onDismissRequest = { showReelSpeedDialog = false },
+            title = { Text("Playback speed") },
+            text = {
+                Column {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            playbackSpeed = speed
+                            showReelSpeedDialog = false
+                        }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${speed}x", modifier = Modifier.weight(1f))
+                            if (playbackSpeed == speed) Icon(Icons.Default.Check, contentDescription = "Selected")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReelSpeedDialog = false }) { Text("Close") } }
+        )
+    }
+    if (showReelWhyDialog) {
+        AlertDialog(onDismissRequest = { showReelWhyDialog = false },
+            title = { Text("Why am I seeing this reel?") },
+            text = { Text("Reels may be recommended based on accounts you follow, reels you watch or interact with, and topics related to this reel. Recommendations can change as you use PPA CONNECT.") },
+            confirmButton = { TextButton(onClick = { showReelWhyDialog = false }) { Text("OK") } })
+    }
+    if (showReelReportDialog) {
+        AlertDialog(onDismissRequest = { showReelReportDialog = false },
+            title = { Text("Report reel") },
+            text = { Text("Report this reel to PPA CONNECT for review?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    db.collection("reports").add(mapOf("contentType" to "reel", "contentId" to reel.id,
+                        "reportedUid" to reel.uid, "reporterUid" to currentUid, "reason" to "User reported reel",
+                        "status" to "pending", "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    showReelReportDialog = false
+                }) { Text("Submit report") }
+            },
+            dismissButton = { TextButton(onClick = { showReelReportDialog = false }) { Text("Cancel") } })
+    }
+    if (showReelFeedbackDialog) {
+        AlertDialog(onDismissRequest = { showReelFeedbackDialog = false },
+            title = { Text("Send feedback") },
+            text = {
+                OutlinedTextField(value = reelFeedbackText, onValueChange = { reelFeedbackText = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Tell us what went wrong") }, minLines = 2)
+            },
+            confirmButton = {
+                TextButton(enabled = reelFeedbackText.isNotBlank(), onClick = {
+                    db.collection("reelFeedback").add(mapOf("reelId" to reel.id, "uid" to currentUid,
+                        "feedback" to reelFeedbackText.trim(),
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    reelFeedbackText = ""
+                    showReelFeedbackDialog = false
+                }) { Text("Send") }
+            },
+            dismissButton = { TextButton(onClick = { showReelFeedbackDialog = false }) { Text("Cancel") } })
     }
     if (showCreatorReelSettings) {
         AlertDialog(
