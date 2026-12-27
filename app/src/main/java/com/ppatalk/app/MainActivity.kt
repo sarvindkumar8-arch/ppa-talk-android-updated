@@ -2954,48 +2954,7 @@ private fun ReelFullscreenViewer(
                         IconButton(onClick = { showReelsMenu = true }, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.Default.MoreHoriz, contentDescription = "More Reels options", tint = Color.White)
                         }
-                        DropdownMenu(expanded = showReelsMenu, onDismissRequest = { showReelsMenu = false }) {
-                        if (reel.uid == currentUid) {
-                            DropdownMenuItem(text = { Text("Edit · Reel settings") }, onClick = {
-                                showReelsMenu = false
-                                editingReelCaption = reel.text
-                                reelEditAudience = "Public"
-                                reelEditAiLabel = reel.aiLabel
-                                showCreatorReelSettings = true
-                            })
-                            DropdownMenuItem(text = { Text("Delete reel", color = MaterialTheme.colorScheme.error) },
-                                onClick = { showReelsMenu = false; showDeleteReelConfirm = true })
-                        }
-                        DropdownMenuItem(text = { Text("Your library") }, onClick = {
-                            showReelsMenu = false; showReelsLibrary = true
-                        })
-                        DropdownMenuItem(text = { Text("Create reel") }, onClick = {
-                            showReelsMenu = false; onCreateReel()
-                        })
-                        DropdownMenuItem(
-                            text = { Text(if (saved) "Remove from saved" else "Save reel") },
-                            leadingIcon = { Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = null) },
-                            onClick = {
-                                showReelsMenu = false
-                                val ref = db.collection("users").document(currentUid)
-                                    .collection("savedPosts").document(reel.id)
-                                if (saved) ref.delete() else ref.set(mapOf(
-                                    "postId" to reel.id, "ownerUid" to reel.uid,
-                                    "savedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                ))
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Not interested") },
-                            leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
-                            onClick = { showReelsMenu = false; onHideReel(reel.id) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Close Reels") },
-                            leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
-                            onClick = { showReelsMenu = false; onClose() }
-                        )
-                    }
+                                            }
                 }
                 }
             }
