@@ -13208,7 +13208,7 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, onOpenGro
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit, chatIdOverride: String? = null, groupParticipantIds: List<String> = emptyList(), onGroupChatCreated: (String, String, List<String>) -> Unit = { _, _, _ -> }) {
     val db = remember { FirebaseFirestore.getInstance() }
