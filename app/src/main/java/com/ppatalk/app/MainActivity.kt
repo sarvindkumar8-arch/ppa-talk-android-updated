@@ -3662,41 +3662,53 @@ fun StoriesStrip(uid: String, displayName: String) {
     DisposableEffect(uid) {
         val storyOwnerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
         val storyResults = mutableMapOf<String, List<Map<String, Any>>>()
+        fun publishStories() {
+            stories = storyResults.values.flatten()
+                .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
+        }
+        // Always subscribe to the signed-in user's own Stories independently of the
+        // friends/public directory. This guarantees the owner's Story is not dependent
+        // on audience discovery completing first.
+        val ownStoryRegistration = db.collection("stories").whereEqualTo("uid", uid)
+            .addSnapshotListener { snapshot, exception ->
+                if (exception != null) {
+                    storyLoadError = "Your Story load failed: ${exception.localizedMessage ?: "Firestore read failed"}"
+                    android.util.Log.e("PPA_STORY_LOAD", "stage=own-story-listener uid=$uid", exception)
+                } else if (snapshot != null) {
+                    storyLoadError = ""
+                    val now = System.currentTimeMillis()
+                    storyResults[uid] = snapshot.documents.mapNotNull { doc ->
+                        val createdAt = doc.getTimestamp("createdAt")
+                        val expiresAt = doc.getTimestamp("expiresAt")
+                            ?: createdAt?.let { com.google.firebase.Timestamp(Date(it.toDate().time + 24L * 60L * 60L * 1000L)) }
+                        if ((expiresAt?.toDate()?.time ?: 0L) > now) doc.data?.plus("id" to doc.id) else null
+                    }
+                    publishStories()
+                    android.util.Log.i("PPA_STORY_LOAD", "stage=own-story-list-updated uid=$uid count=${storyResults[uid]?.size ?: 0}")
+                }
+            }
         val audienceRegistrations = observeVisibleContentOwners(db, uid) { ownerAccess ->
             (storyOwnerRegistrations.keys - ownerAccess.keys).forEach { ownerUid ->
                 storyOwnerRegistrations.remove(ownerUid)?.remove()
                 storyResults.remove(ownerUid)
             }
-            stories = storyResults.values.flatten()
-                .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
-            ownerAccess.keys.forEach { ownerUid ->
+            publishStories()
+            ownerAccess.keys.filter { it != uid }.forEach { ownerUid ->
                 if (ownerUid !in storyOwnerRegistrations) {
-                    val ownerStoryQuery = db.collection("stories").whereEqualTo("uid", ownerUid)
-                    // Firestore rules require non-owner Story queries to prove the active-story
-                    // constraint in the query itself. Owners can still load their full archive.
-                    val visibleStoryQuery = if (ownerUid == uid) ownerStoryQuery
-                        else ownerStoryQuery.whereGreaterThan("expiresAt", com.google.firebase.Timestamp.now())
+                    val visibleStoryQuery = db.collection("stories").whereEqualTo("uid", ownerUid)
+                        .whereGreaterThan("expiresAt", com.google.firebase.Timestamp.now())
                     storyOwnerRegistrations[ownerUid] = visibleStoryQuery
                         .addSnapshotListener { snapshot, exception ->
                             if (exception != null) {
-                                android.util.Log.e("PPA_STORY_LOAD", "stage=story-listener ownerUid=$ownerUid currentUid=$uid isOwnStoryQuery=${ownerUid == uid}", exception)
-                                if (ownerUid == uid) {
-                                    storyLoadError = "Your Story load failed: ${exception.localizedMessage ?: "Firestore read failed"}"
-                                }
+                                android.util.Log.e("PPA_STORY_LOAD", "stage=other-story-listener ownerUid=$ownerUid currentUid=$uid", exception)
                             } else if (snapshot != null) {
-                                if (ownerUid == uid) storyLoadError = ""
                                 val now = System.currentTimeMillis()
                                 storyResults[ownerUid] = snapshot.documents.mapNotNull { doc ->
-                                    val createdAt = doc.getTimestamp("createdAt")
-                                    // Older Story records may not have expiresAt; keep them visible for 24h from creation.
-                                    val expiresAt = doc.getTimestamp("expiresAt")
-                                        ?: createdAt?.let { com.google.firebase.Timestamp(Date(it.toDate().time + 24L * 60L * 60L * 1000L)) }
-                                    val expires = expiresAt?.toDate()?.time ?: 0L
+                                    val expires = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                                     if (expires > now) doc.data?.plus("id" to doc.id) else null
                                 }
-                                stories = storyResults.values.flatten()
-                                    .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
-                                android.util.Log.i("PPA_STORY_LOAD", "stage=story-list-updated ownerUid=$ownerUid count=${storyResults[ownerUid]?.size ?: 0} currentUid=$uid")
+                                publishStories()
+                                android.util.Log.i("PPA_STORY_LOAD", "stage=other-story-list-updated ownerUid=$ownerUid count=${storyResults[ownerUid]?.size ?: 0}")
                             }
                         }
                 }
@@ -3710,6 +3722,7 @@ fun StoriesStrip(uid: String, displayName: String) {
             .addSnapshotListener { snap, _ -> snap?.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { profilePhotoUrl = it } }
         onDispose {
             audienceRegistrations.forEach { it.remove() }
+            ownStoryRegistration.remove()
             storyOwnerRegistrations.values.forEach { it.remove() }
             directoryListener.remove()
             publicProfileListener.remove()
