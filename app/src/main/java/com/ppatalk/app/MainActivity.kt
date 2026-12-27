@@ -2834,9 +2834,8 @@ private fun ReelFullscreenViewer(
         onDispose { likeListener.remove(); commentListener.remove(); savedListener.remove() }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(if (!showComments) 1f else if (reelKeyboardVisible) 0.28f else 0.52f)
-            .align(Alignment.TopCenter).background(Color.Black).animateContentSize()
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxWidth().weight(if (!showComments) 1f else if (reelKeyboardVisible) 0.28f else 0.52f).background(Color.Black).animateContentSize()
             .pointerInput(index, reels.size) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { _, amount -> dragAmount += amount },
@@ -3217,6 +3216,22 @@ private fun ReelFullscreenViewer(
             }
 
         }
+        if (showComments) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .weight(if (reelKeyboardVisible) 0.72f else 0.48f)
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.width(38.dp).height(4.dp).background(
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape))
+                    Text("Comments", modifier = Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                ReelCommentsBottomSheet(reel, currentUid)
+            }
+        }
     }
     if (showReelsDrawer) {
         PpaConnectMenuDrawer(
@@ -3562,26 +3577,6 @@ private fun ReelFullscreenViewer(
             },
             dismissButton = { TextButton(onClick = { showDeleteReelConfirm = false }) { Text("Cancel") } }
         )
-    }
-    if (showComments) {
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(if (reelKeyboardVisible) 0.72f else 0.58f)
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .imePadding()
-            ) {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.width(38.dp).height(4.dp).background(
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape))
-                    Text("Comments", modifier = Modifier.padding(top = 10.dp),
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                ReelCommentsBottomSheet(reel, currentUid)
-            }
-        }
     }
 }
 
