@@ -13729,11 +13729,12 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                         Column(
-                            Modifier
+                            modifier = Modifier
                                 .widthIn(max = 300.dp)
                                 .clip(RoundedCornerShape(4.dp))
                                 .clickable { selectedMessageId = msg["id"] as String }
-                                .padding(horizontal = 0.dp, vertical = 2.dp)
+                                .padding(horizontal = 0.dp, vertical = 2.dp),
+                            horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                         ) {
                                 if (msg["deletedForEveryone"] == true) {
                                     Text("🚫 This message was deleted", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -13779,11 +13780,13 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 }
                                 if (msg["pinned"] == true) {
                                     Text("📌 Pinned message", style = MaterialTheme.typography.labelSmall,
-                                        color = if (mine) Color.White.copy(alpha = 0.85f) else RoyalBlue)
+                                        color = RoyalBlue)
                                 }
                                 Text(
                                     msg["text"] as? String ?: "",
-                                    color = MaterialTheme.colorScheme.onSurface.let { if (mine) Color.White else it },
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = if (mine) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp)
                                 )
                                 val messageTimestamp = msgTimestamp
@@ -13791,9 +13794,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     Text(
                                         chatRelativeTime(messageTimestamp) + " · " +
                                             java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
-                                        modifier = Modifier.align(Alignment.End).padding(top = 3.dp, end = 2.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp, end = 2.dp),
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = if (mine) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start
                                     )
                                 }
                                 val reactions = msg["reactions"] as? Map<*, *>
