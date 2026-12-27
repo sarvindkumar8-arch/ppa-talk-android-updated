@@ -5735,7 +5735,7 @@ fun PostCommentsDialog(post: FeedPost, currentUid: String, onDismiss: () -> Unit
                         Column {
                             Row(verticalAlignment = Alignment.Top) {
                                 if (authorPhoto.isNotBlank()) AsyncImage(model = authorPhoto, contentDescription = null,
-                                    modifier = Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                                    modifier = Modifier.size(34.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                                 else Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(42.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
@@ -13751,10 +13751,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     val voiceDuration = voiceDurationById[voiceId] ?: 0
                                     Row(
                                         modifier = Modifier
-                                            .widthIn(min = 260.dp, max = 300.dp)
-                                            .clip(RoundedCornerShape(22.dp))
+                                            .widthIn(min = 205.dp, max = 250.dp)
+                                            .clip(RoundedCornerShape(20.dp))
                                             .background(if (mine) Color(0xFFD9FDD3) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            .padding(horizontal = 8.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
@@ -13764,10 +13764,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Default.Person, contentDescription = "Voice message",
-                                                tint = Color(0xFF087E72), modifier = Modifier.size(27.dp))
+                                                tint = Color(0xFF087E72), modifier = Modifier.size(22.dp))
                                         }
                                         IconButton(
-                                            modifier = Modifier.size(42.dp),
+                                            modifier = Modifier.size(34.dp),
                                             onClick = {
                                                 if (isVoicePlaying) {
                                                     runCatching { audioPlayer?.pause() }
@@ -13800,15 +13800,15 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                                 if (isVoicePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                                 contentDescription = if (isVoicePlaying) "Pause voice message" else "Play voice message",
                                                 tint = Color(0xFF46545A),
-                                                modifier = Modifier.size(34.dp)
+                                                modifier = Modifier.size(28.dp)
                                             )
                                         }
                                         Row(
-                                            modifier = Modifier.weight(1f).height(38.dp),
+                                            modifier = Modifier.weight(1f).height(30.dp),
                                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            val waveformHeights = listOf(10,16,22,14,28,34,20,26,36,18,12,30,24,34,16,26,38,22,14,30,20,34,16,26)
+                                            val waveformHeights = listOf(8,12,18,10,22,26,16,20,28,14,9,23,18,25,12,20,27,15)
                                             waveformHeights.forEachIndexed { index, height ->
                                                 Box(
                                                     Modifier.weight(1f).height(height.dp)
@@ -13833,7 +13833,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     Text("📌 Pinned message", style = MaterialTheme.typography.labelSmall,
                                         color = RoyalBlue)
                                 }
-                                Text(
+                                if (!(mediaUrl.isNotBlank() && mediaType.startsWith("audio/"))) Text(
                                     msg["text"] as? String ?: "",
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.fillMaxWidth(),
