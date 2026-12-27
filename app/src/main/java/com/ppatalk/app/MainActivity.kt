@@ -13215,7 +13215,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     val context = LocalContext.current
     val keyboardVisible = androidx.compose.foundation.layout.WindowInsets.isImeVisible
     val chatListState = rememberLazyListState()
-    var initialMessagesPositioned by remember(chatId = friendUid) { mutableStateOf(false) }
+    var initialMessagesPositioned by remember(currentUid, friendUid, chatIdOverride) { mutableStateOf(false) }
     val chatScope = rememberCoroutineScope()
     val activity = context as? Activity
     val chatId = remember(currentUid, friendUid, chatIdOverride) { chatIdOverride ?: listOf(currentUid, friendUid).sorted().joinToString("_") }
