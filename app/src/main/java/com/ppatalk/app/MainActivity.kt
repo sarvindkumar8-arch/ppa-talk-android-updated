@@ -2362,6 +2362,17 @@ private fun formatFeedPostTime(createdAt: Date, nowMillis: Long = System.current
     }
 }
 
+private inline fun <T> withMediaMetadataRetriever(
+    block: (android.media.MediaMetadataRetriever) -> T
+): T {
+    val retriever = android.media.MediaMetadataRetriever()
+    return try {
+        block(retriever)
+    } finally {
+        retriever.release()
+    }
+}
+
 data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList(), val aiLabel: Boolean = false, val viewCount: Long = 0L)
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
@@ -7641,7 +7652,7 @@ fun CreatePostScreen(
                                     .addOnSuccessListener {
                                         onReelUploadProgress("Creating Reel thumbnail", 96)
                                         val thumbnailFile = runCatching {
-                                            android.media.MediaMetadataRetriever().use { retriever ->
+                                            withMediaMetadataRetriever { retriever ->
                                                 retriever.setDataSource(context, uri)
                                                 val frame = retriever.getFrameAtTime(1_000_000L,
                                                     android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
@@ -10125,7 +10136,7 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     item.thumbnailUrl.isBlank() && resolvedVideoUrl.startsWith("https://")) {
                                     generatedVideoThumbnail = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            android.media.MediaMetadataRetriever().use { retriever ->
+                                            withMediaMetadataRetriever { retriever ->
                                                 retriever.setDataSource(resolvedVideoUrl, HashMap<String, String>())
                                                 retriever.getFrameAtTime(1_000_000L,
                                                     android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
