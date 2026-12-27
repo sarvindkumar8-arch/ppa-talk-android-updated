@@ -13832,17 +13832,6 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     textAlign = if (mine) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp)
                                 )
-                                val messageTimestamp = msgTimestamp
-                                if (messageTimestamp != null) {
-                                    Text(
-                                        chatRelativeTime(messageTimestamp) + " · " +
-                                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
-                                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp, end = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = if (mine) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start
-                                    )
-                                }
                                 val reactions = msg["reactions"] as? Map<*, *>
                                 if (!reactions.isNullOrEmpty()) {
                                     Spacer(Modifier.height(5.dp))
@@ -13850,6 +13839,17 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurface)
                                 }
+                                }
+                                val messageTimestamp = msgTimestamp
+                                if (messageTimestamp != null) {
+                                    Text(
+                                        chatRelativeTime(messageTimestamp) + " · " +
+                                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
                                 }
                             }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
