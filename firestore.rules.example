@@ -91,6 +91,7 @@ service cloud.firestore {
       allow update: if owns(userId)
         && resource.data.uid == userId
         && request.resource.data.uid == userId
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['groupName', 'groupPhotoUrl']) || resource.data.createdBy == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'email', 'phoneNumber', 'updatedAt', 'dateOfBirth', 'gender',
           'hobby', 'school', 'favoritePlace', 'hometown', 'currentCity',
