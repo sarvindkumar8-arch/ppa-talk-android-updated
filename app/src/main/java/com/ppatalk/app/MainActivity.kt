@@ -1899,6 +1899,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onCreateVideo = { navigateTo("CreateReel") },
                 onSearch = { navigateTo("Search") },
                 onOpenFriends = { navigateTo("Friends") },
+                onOpenLiveArena = { navigateTo("Live") },
                 onOpenProfile = { viewedProfileUid = uid; navigateTo("Profile") },
                 onOpenUserProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") },
                 displayName = displayName,
@@ -3744,6 +3745,7 @@ fun HomeFeed(
     onCreateVideo: () -> Unit = onCreatePost,
     onSearch: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
+    onOpenLiveArena: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenUserProfile: (String) -> Unit = {},
     displayName: String = "PPA Talk user",
@@ -3761,6 +3763,45 @@ fun HomeFeed(
     var visiblePostLimit by remember(currentUid) { mutableIntStateOf(10) }
     var feedAdCampaigns by remember(currentUid) { mutableStateOf<List<PpaAdCampaign>>(emptyList()) }
     LaunchedEffect(currentUid) { loadPpaFeedCampaigns { feedAdCampaigns = it } }
+    var suggestedPeople by remember(currentUid) { mutableStateOf<List<PPAUser>>(emptyList()) }
+    var friendUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingRequestUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
+    var dismissedSuggestionUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
+    var liveFeedRooms by remember(currentUid) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var liveFeedLoading by remember(currentUid) { mutableStateOf(false) }
+    val feedDb = remember { FirebaseFirestore.getInstance() }
+    DisposableEffect(currentUid) {
+        val peopleReg = feedDb.collection("profileDirectory").addSnapshotListener { snap, _ ->
+            if (snap != null) suggestedPeople = snap.documents.mapNotNull { doc ->
+                if (doc.id == currentUid) null else PPAUser(doc.id,
+                    doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "PPA CONNECT user",
+                    doc.getString("photoUrl").orEmpty())
+            }
+        }
+        val friendsReg = feedDb.collection("friends").document(currentUid).collection("list")
+            .addSnapshotListener { snap, _ -> friendUids = snap?.documents?.map { it.id }?.toSet().orEmpty() }
+        val sentReg = feedDb.collection("friendRequests").whereEqualTo("fromUid", currentUid)
+            .addSnapshotListener { snap, _ ->
+                pendingRequestUids = snap?.documents?.filter { it.getString("status") == "pending" }
+                    ?.mapNotNull { it.getString("toUid") }?.toSet().orEmpty()
+            }
+        onDispose { peopleReg.remove(); friendsReg.remove(); sentReg.remove() }
+    }
+    LaunchedEffect(currentUid) {
+        while (true) {
+            liveFeedLoading = liveFeedRooms.isEmpty()
+            FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("listLiveArenaRooms").call()
+                .addOnSuccessListener { result ->
+                    val data = result.data as? Map<*, *>
+                    liveFeedRooms = (data?.get("rooms") as? List<*>)?.mapNotNull { it as? Map<*, *> }
+                        ?.filter { (it["status"] as? String) == "live" && (it["hostUid"] as? String) != currentUid }
+                        .orEmpty()
+                    liveFeedLoading = false
+                }
+                .addOnFailureListener { liveFeedLoading = false }
+            delay(30_000)
+        }
+    }
     DisposableEffect(currentUid) {
         val db = FirebaseFirestore.getInstance()
         val ownerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
@@ -3855,6 +3896,130 @@ fun HomeFeed(
         }
         item {
             StoriesStrip(uid = currentUid, displayName = displayName)
+        }
+        val peopleToSuggest = suggestedPeople.filter { it.uid !in friendUids &&
+            it.uid !in pendingRequestUids && it.uid !in dismissedSuggestionUids }.take(12)
+        if (peopleToSuggest.isNotEmpty()) {
+            item(key = "feed-friend-suggestions") {
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PeopleAlt, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("People you may know", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onOpenFriends) { Text("See all") }
+                        IconButton(onClick = { dismissedSuggestionUids = dismissedSuggestionUids + peopleToSuggest.map { it.uid } }) {
+                            Icon(Icons.Default.Close, contentDescription = "Hide suggestions", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(peopleToSuggest, key = { it.uid }) { person ->
+                            Card(Modifier.width(148.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.size(74.dp).clickable { onOpenUserProfile(person.uid) }) {
+                                        PPAUserAvatar(person.uid, person.photoUrl, 74.dp)
+                                    }
+                                    Text(person.name, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                        modifier = Modifier.fillMaxWidth().clickable { onOpenUserProfile(person.uid) },
+                                        textAlign = TextAlign.Center)
+                                    Text("Suggested for you", style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    Button(onClick = {
+                                        sendFriendRequestSafely(feedDb, currentUid, person.uid, displayName, person.name) { success, _ ->
+                                            if (success) pendingRequestUids = pendingRequestUids + person.uid
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp)) {
+                                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Add Friend", maxLines = 1, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { dismissedSuggestionUids = dismissedSuggestionUids + person.uid },
+                                        modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+                                        Text("Remove", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val feedReels = posts.filter { it.id !in hiddenPostIds && it.uid !in blockedUserUids &&
+            (it.postType.equals("reel", true) || it.mediaType.equals("video", true)) }.take(8)
+        if (feedReels.isNotEmpty()) {
+            item(key = "feed-reels-shelf") {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayCircleFilled, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Reels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onCreateVideo() }) { Text("Create") }
+                        IconButton(onClick = { dismissedSuggestionUids = dismissedSuggestionUids + "feed-reels-shelf" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Hide Reels shelf", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        items(feedReels, key = { "feed-reel-" + it.id }) { reelItem ->
+                            val secureReelThumb = rememberSecureMediaUrl("post", reelItem.id,
+                                reelItem.storagePath, reelItem.thumbnailUrl.ifBlank { reelItem.mediaUrl })
+                            Card(Modifier.width(132.dp).height(190.dp).clickable { selectedFeedReel = reelItem }) {
+                                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                    if (secureReelThumb.isNotBlank() && !secureReelThumb.startsWith("MEDIA_ERROR:")) {
+                                        AsyncImage(model = secureReelThumb, contentDescription = "Reel preview",
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    }
+                                    Box(Modifier.align(Alignment.Center).size(38.dp).background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Play Reel", tint = Color.White, modifier = Modifier.size(28.dp))
+                                    }
+                                    Text(reelItem.authorName, modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                        .background(Color.Black.copy(alpha = 0.55f)).padding(7.dp),
+                                        color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val visibleLiveFeedRooms = liveFeedRooms.take(8)
+        if (visibleLiveFeedRooms.isNotEmpty() || liveFeedLoading) {
+            item(key = "feed-live-arena-shelf") {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Sensors, contentDescription = null, tint = Color(0xFFE53935), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Live Arena", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onOpenLiveArena) { Text("See all") }
+                        IconButton(onClick = { liveFeedRooms = emptyList() }) {
+                            Icon(Icons.Default.Close, contentDescription = "Hide Live Arena section", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (liveFeedLoading && visibleLiveFeedRooms.isEmpty()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 14.dp))
+                    } else LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        items(visibleLiveFeedRooms, key = { "feed-live-" + (it["roomId"] as? String ?: it.hashCode().toString()) }) { room ->
+                            Card(Modifier.width(210.dp).clickable { onOpenLiveArena() }) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.FiberManualRecord, contentDescription = null, tint = Color.Red, modifier = Modifier.size(10.dp))
+                                        Text(" LIVE", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Text(" " + ((room["viewerCount"] as? Number)?.toInt() ?: 0), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(room["hostName"] as? String ?: "Creator", fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(room["title"] as? String ?: "Live room", style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                    if (room["locked"] == true) Text("🔒 " + ((room["entryCoins"] as? Number)?.toInt() ?: 0) + " coins",
+                                        style = MaterialTheme.typography.labelSmall)
+                                    Button(onClick = onOpenLiveArena, modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(vertical = 5.dp)) { Text("Watch Live") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (reelUploadStatus.isNotBlank()) {
             item {
