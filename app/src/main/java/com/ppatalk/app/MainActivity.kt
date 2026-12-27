@@ -13247,6 +13247,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             text = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = messengerGroupName, onValueChange = { messengerGroupName = it.take(60) }, label = { Text("Group name") }, singleLine = true)
+                    TextButton(onClick = { groupPhotoPicker.launch("image/*") }) { Text("Change group photo") }
                     Text("Members (" + messengerGroupMembers.size + ")", fontWeight = FontWeight.Bold)
                     messengerGroupMembers.forEach { member ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -13372,6 +13373,17 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         }.addOnFailureListener { uploadingAttachment = false; error = it.localizedMessage ?: "Attachment upload failed." }
     }
 
+    val groupPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && isMessengerGroup) {
+            val path = "group_photos/" + chatId + "/" + System.currentTimeMillis() + ".jpg"
+            val ref = FirebaseStorage.getInstance().reference.child(path)
+            ref.putFile(uri).continueWithTask { task -> if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Photo upload failed")); ref.downloadUrl }
+                .addOnSuccessListener { download ->
+                    db.collection("chats").document(chatId).update("groupPhotoUrl", download.toString(), "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                        .addOnFailureListener { error = it.localizedMessage ?: "Group photo update failed" }
+                }.addOnFailureListener { error = it.localizedMessage ?: "Group photo upload failed" }
+        }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) uploadChatMedia(uri)
     }
