@@ -6996,7 +6996,7 @@ fun CreatePostScreen(
                                             android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-direct-story-failed uid=$uid pathPrefix=${storyPath.substringBefore('/')}", error)
                                         }
                                 }
-                            }                            } else if (mediaType == "video" && reelShareToStory && schedulePost) {
+                            } else if (mediaType == "video" && reelShareToStory && schedulePost) {
                                 android.util.Log.w("PPA_STORY_DIAG", "stage=feed-reel-story-skipped reason=scheduled-post")
                                 message = "DIAG STORY_SKIPPED_SCHEDULED: Scheduled Reel abhi Story par share nahi hoti."
                             }
