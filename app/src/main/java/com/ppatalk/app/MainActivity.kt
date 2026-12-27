@@ -3569,27 +3569,27 @@ private fun ReelFullscreenViewer(
         )
     }
     if (showComments) {
-        ModalBottomSheet(
-            onDismissRequest = { showComments = false },
-            sheetState = reelCommentsSheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.width(38.dp).height(4.dp).background(
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape))
-                    Text("Comments", modifier = Modifier.padding(top = 10.dp),
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-            }
+        Column(
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(if (reelKeyboardVisible) 0.72f else 0.58f)
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                .imePadding()
         ) {
-            ReelCommentsBottomSheet(reel, currentUid, reelKeyboardVisible)
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.width(38.dp).height(4.dp).background(
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape))
+                Text("Comments", modifier = Modifier.padding(top = 10.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            ReelCommentsBottomSheet(reel, currentUid)
         }
     }
 }
 
 @Composable
-private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String, keyboardVisible: Boolean) {
+private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String) {
     var comments by remember(post.id) { mutableStateOf<List<FeedComment>>(emptyList()) }
     var commentText by remember(post.id) { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -3613,7 +3613,7 @@ private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String, keyboard
             currentName = profile.getString("displayName")?.takeIf { it.isNotBlank() } ?: currentName
         }
     }
-    Column(Modifier.fillMaxWidth().fillMaxHeight(if (keyboardVisible) 0.92f else 0.58f).imePadding()) {
+    Column(Modifier.fillMaxWidth().weight(1f)) {
         val topLevel = comments.filter { it.parentId.isBlank() }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
