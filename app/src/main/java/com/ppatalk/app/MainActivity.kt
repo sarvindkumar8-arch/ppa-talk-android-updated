@@ -14154,17 +14154,19 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                         .addOnSuccessListener {
                             draft = ""; sending = false
                             replyToId = null; replyToText = ""
-                            chatRef.get().addOnSuccessListener { chatSnapshot ->
-                                val recipients = (chatSnapshot.get("participantIds") as? List<*>)?.filterIsInstance<String>().orEmpty().filter { it != currentUid }
-                                val summary = hashMapOf<String, Any>(
-                                    "lastMessage" to messageText,
-                                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                                    "lastSenderUid" to currentUid,
-                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                )
-                                recipients.forEach { recipient -> summary["unreadCount_$recipient"] = com.google.firebase.firestore.FieldValue.increment(1) }
-                                chatRef.update(summary).addOnFailureListener { error = it.localizedMessage ?: "Message sent, but unread status could not sync." }
-                            }.addOnFailureListener { error = it.localizedMessage ?: "Message sent, but chat status could not sync." }
+                            // Keep the chat preview in sync without reading the parent chat
+                            // or writing another participant's unreadCount field. Firestore
+                            // rules intentionally allow each user to update only their own
+                            // unread counter; the old recipient-counter update caused a
+                            // PERMISSION_DENIED banner after an otherwise successful send.
+                            chatRef.update(
+                                "lastMessage", messageText,
+                                "lastMessageAt", com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                "lastSenderUid", currentUid,
+                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            ).addOnFailureListener { exception ->
+                                android.util.Log.w("PPA_CHAT_SEND", "Message sent; chat preview sync failed for chatId=$chatId", exception)
+                            }
                         }
                         .addOnFailureListener { sending = false; error = it.localizedMessage ?: "Message send failed. Check Firestore rules." }
                 }
