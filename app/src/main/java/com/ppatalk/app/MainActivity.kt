@@ -4564,43 +4564,28 @@ Button(
                                             message = "Reel Feed par publish ho gayi, lekin Story share nahi hui. Dobara sign in karein."
                                         } else {
                                             message = "Reel Feed par publish ho gayi. Story save ho rahi hai..."
-                                            signedInUser.getIdToken(true)
-                                                .addOnSuccessListener {
-                                                    FirebaseFunctions.getInstance("asia-south1")
-                                                        .getHttpsCallable("createStoryRecord")
-                                                        .call(mapOf(
-                                                            "authorName" to storyAuthorName,
-                                                            "mediaType" to "video",
-                                                            "storagePath" to storagePath,
-                                                            "mediaUrl" to url
-                                                        ))
-                                                        .addOnSuccessListener { result ->
-                                                            val data = result.data as? Map<*, *>
-                                                            val storyId = data?.get("storyId") as? String
-                                                            val diagnosticId = data?.get("diagnosticId")?.toString() ?: "not-returned"
-                                                            busy = false
-                                                            if (storyId.isNullOrBlank()) {
-                                                                android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-invalid-response diagnosticId=$diagnosticId")
-                                                                message = "Reel Feed par publish ho gayi, lekin Story ID nahi mili. Diagnostic: $diagnosticId"
-                                                            } else {
-                                                                android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-story-create-success reelId=${snapshot.id} storyId=$storyId diagnosticId=$diagnosticId")
-                                                                onDismiss()
-                                                            }
-                                                        }
-                                                        .addOnFailureListener { error ->
-                                                            busy = false
-                                                            val callableError = error as? com.google.firebase.functions.FirebaseFunctionsException
-                                                            val details = callableError?.details as? Map<*, *>
-                                                            val diagnosticId = details?.get("diagnosticId")?.toString() ?: "not-returned"
-                                                            val stage = details?.get("stage")?.toString() ?: "client-call-or-network"
-                                                            android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-create-failed code=${callableError?.code?.name ?: "UNKNOWN"} serverStage=$stage diagnosticId=$diagnosticId", error)
-                                                            message = "Reel Feed par publish ho gayi, Story save fail hui [$stage]. Diagnostic: $diagnosticId"
-                                                        }
+                                            val expiresAt = com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
+                                            val storyRecord = hashMapOf<String, Any>(
+                                                "uid" to authenticatedUid,
+                                                "authorName" to storyAuthorName,
+                                                "mediaUrl" to if (storagePath.isBlank()) url else "",
+                                                "mediaType" to "video",
+                                                "storagePath" to storagePath,
+                                                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                                "expiresAt" to expiresAt
+                                            )
+                                            FirebaseFirestore.getInstance().collection("stories").add(storyRecord)
+                                                .addOnSuccessListener { storyRef ->
+                                                    busy = false
+                                                    android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-story-direct-create-success reelId=${snapshot.id} storyId=${storyRef.id}")
+                                                    message = "Reel Feed aur Story dono par publish ho gayi."
+                                                    onDismiss()
                                                 }
                                                 .addOnFailureListener { error ->
                                                     busy = false
-                                                    android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-token-refresh-failed", error)
-                                                    message = "Reel Feed par publish ho gayi, Story login refresh fail hua: ${error.localizedMessage ?: "unknown error"}"
+                                                    val code = (error as? com.google.firebase.firestore.FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
+                                                    android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-direct-create-failed code=$code uid=$authenticatedUid path=$storagePath", error)
+                                                    message = "Reel Feed par publish ho gayi, Story save fail hui [$code]: ${error.localizedMessage ?: "Firestore error"}"
                                                 }
                                         }
                                     }
