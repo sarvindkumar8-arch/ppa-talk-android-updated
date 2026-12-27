@@ -3040,8 +3040,9 @@ private fun ReelFullscreenViewer(
                         IconButton(onClick = { showReelsMenu = true }, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.Default.MoreHoriz, contentDescription = "More Reels options", tint = Color.White)
                         }
-                        ModalBottomSheet(onDismissRequest = { showReelsMenu = false }) {
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                        if (showReelsMenu) {
+                            ModalBottomSheet(onDismissRequest = { showReelsMenu = false }) {
+                                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                             if (reel.uid == currentUid) {
                                 DropdownMenuItem(text = { Text("Edit · Reel settings") }, onClick = {
                                     showReelsMenu = false
@@ -3083,6 +3084,7 @@ private fun ReelFullscreenViewer(
                             DropdownMenuItem(text = { Text("Close Reels") },
                                 leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
                                 onClick = { showReelsMenu = false; onClose() })
+                                }
                             }
                         }
                     }
