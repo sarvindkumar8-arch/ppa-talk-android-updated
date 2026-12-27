@@ -2692,6 +2692,15 @@ private fun ReelFullscreenViewer(
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
+    val reelCommentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val reelDensity = androidx.compose.ui.platform.LocalDensity.current
+    val reelKeyboardVisible by remember(reelDensity) {
+        derivedStateOf { WindowInsets.ime.getBottom(reelDensity) > 0 }
+    }
+    LaunchedEffect(showComments, reelKeyboardVisible) {
+        if (showComments && reelKeyboardVisible) reelCommentsSheetState.expand()
+        else if (showComments && !reelKeyboardVisible) reelCommentsSheetState.partialExpand()
+    }
     var showReelsMenu by remember { mutableStateOf(false) }
     var showCreatorReelSettings by remember { mutableStateOf(false) }
     var showDeleteReelConfirm by remember { mutableStateOf(false) }
@@ -2833,7 +2842,7 @@ private fun ReelFullscreenViewer(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(if (showComments) 0.52f else 1f)
+        Box(Modifier.fillMaxWidth().fillMaxHeight(if (!showComments) 1f else if (reelKeyboardVisible) 0.28f else 0.52f)
             .align(Alignment.TopCenter).background(Color.Black).animateContentSize()
             .pointerInput(index, reels.size) {
                 detectVerticalDragGestures(
@@ -3562,7 +3571,6 @@ private fun ReelFullscreenViewer(
         )
     }
     if (showComments) {
-        val reelCommentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
         ModalBottomSheet(
             onDismissRequest = { showComments = false },
             sheetState = reelCommentsSheetState,
@@ -3577,13 +3585,13 @@ private fun ReelFullscreenViewer(
                 }
             }
         ) {
-            ReelCommentsBottomSheet(reel, currentUid)
+            ReelCommentsBottomSheet(reel, currentUid, reelKeyboardVisible)
         }
     }
 }
 
 @Composable
-private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String) {
+private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String, keyboardVisible: Boolean) {
     var comments by remember(post.id) { mutableStateOf<List<FeedComment>>(emptyList()) }
     var commentText by remember(post.id) { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -3607,7 +3615,7 @@ private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String) {
             currentName = profile.getString("displayName")?.takeIf { it.isNotBlank() } ?: currentName
         }
     }
-    Column(Modifier.fillMaxWidth().fillMaxHeight(0.58f)) {
+    Column(Modifier.fillMaxWidth().fillMaxHeight(if (keyboardVisible) 0.92f else 0.58f).imePadding()) {
         val topLevel = comments.filter { it.parentId.isBlank() }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -3649,7 +3657,7 @@ private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String) {
             }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = commentText, onValueChange = { commentText = it },
