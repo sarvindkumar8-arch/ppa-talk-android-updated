@@ -3654,6 +3654,7 @@ fun StoriesStrip(uid: String, displayName: String) {
     val shareContext = LocalContext.current
     val db = remember { FirebaseFirestore.getInstance() }
     var stories by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var storyLoadError by remember(uid) { mutableStateOf("") }
     var profilePhotoUrl by remember(uid) { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
     var viewingStory by remember { mutableStateOf<Map<String, Any>?>(null) }
@@ -3672,14 +3673,25 @@ fun StoriesStrip(uid: String, displayName: String) {
                 if (ownerUid !in storyOwnerRegistrations) {
                     storyOwnerRegistrations[ownerUid] = db.collection("stories")
                         .whereEqualTo("uid", ownerUid)
-                        .addSnapshotListener { snapshot, _ ->
-                            val now = System.currentTimeMillis()
-                            storyResults[ownerUid] = snapshot?.documents.orEmpty().mapNotNull { doc ->
-                                val expires = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                                if (expires > now) doc.data?.plus("id" to doc.id) else null
+                        .addSnapshotListener { snapshot, exception ->
+                            if (exception != null) {
+                                storyLoadError = "Stories load nahi ho paayi: ${exception.localizedMessage ?: "Firestore read failed"}"
+                                android.util.Log.e("PPA_STORY_LOAD", "stage=own-or-visible-story-listener ownerUid=$ownerUid currentUid=$uid", exception)
+                            } else if (snapshot != null) {
+                                storyLoadError = ""
+                                val now = System.currentTimeMillis()
+                                storyResults[ownerUid] = snapshot.documents.mapNotNull { doc ->
+                                    val createdAt = doc.getTimestamp("createdAt")
+                                    // Older Story records may not have expiresAt; keep them visible for 24h from creation.
+                                    val expiresAt = doc.getTimestamp("expiresAt")
+                                        ?: createdAt?.let { com.google.firebase.Timestamp(Date(it.toDate().time + 24L * 60L * 60L * 1000L)) }
+                                    val expires = expiresAt?.toDate()?.time ?: 0L
+                                    if (expires > now) doc.data?.plus("id" to doc.id) else null
+                                }
+                                stories = storyResults.values.flatten()
+                                    .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
+                                android.util.Log.i("PPA_STORY_LOAD", "stage=story-list-updated ownerUid=$ownerUid count=${storyResults[ownerUid]?.size ?: 0} currentUid=$uid")
                             }
-                            stories = storyResults.values.flatten()
-                                .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
                         }
                 }
             }
@@ -3701,6 +3713,10 @@ fun StoriesStrip(uid: String, displayName: String) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Stories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (storyLoadError.isNotBlank()) {
+            Text(storyLoadError, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+        }
         Row(
             modifier = Modifier.fillMaxWidth().height(210.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
