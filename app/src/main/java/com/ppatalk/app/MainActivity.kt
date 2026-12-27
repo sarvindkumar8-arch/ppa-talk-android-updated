@@ -7557,11 +7557,12 @@ fun CreatePostScreen(
                             reelSettingsNotice = ""
                             onReelUploadProgress("Uploading Reel to PPA Talk", 0)
                             val db = FirebaseFirestore.getInstance()
-                            fun saveReel(mediaUrl: String, storagePath: String) {
+                            fun saveReel(mediaUrl: String, storagePath: String, thumbnailUrl: String = "") {
                                 val reelAuthorName = displayName.trim().ifBlank { "PPA Talk user" }.take(80)
                                 val post = hashMapOf(
                                     "uid" to uid, "authorName" to reelAuthorName, "text" to postText.trim(),
                                     "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "", "storagePath" to storagePath, "mediaType" to "video", "postType" to "reel",
+                                    "thumbnailUrl" to thumbnailUrl,
                                     "audience" to reelAudience.lowercase(), "location" to reelLocation.trim(),
                                     "taggedUsers" to reelTags.split(",").map { it.trim().removePrefix("@") }.filter { it.isNotBlank() },
                                     "affiliateLink" to reelAffiliateLink.trim(), "playlist" to reelPlaylist,
@@ -7638,10 +7639,49 @@ fun CreatePostScreen(
                                         onReelUploadProgress("Uploading Reel to PPA Talk", percent)
                                     }
                                     .addOnSuccessListener {
-                                        onReelUploadProgress("Saving Reel to Feed", 100)
-                                        // Path-based secure media uses getSecureMediaUrl when rendering.
-                                        // A public download-token URL is not needed to publish the Reel.
-                                        saveReel("", mediaRef.path)
+                                        onReelUploadProgress("Creating Reel thumbnail", 96)
+                                        val thumbnailFile = runCatching {
+                                            android.media.MediaMetadataRetriever().use { retriever ->
+                                                retriever.setDataSource(context, uri)
+                                                val frame = retriever.getFrameAtTime(1_000_000L,
+                                                    android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                                    ?: retriever.getFrameAtTime(0L)
+                                                    ?: throw IllegalStateException("Could not extract a video frame")
+                                                val file = java.io.File(context.cacheDir,
+                                                    "reel_thumb_${System.currentTimeMillis()}.jpg")
+                                                java.io.FileOutputStream(file).use { output ->
+                                                    if (!frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 84, output)) {
+                                                        throw IllegalStateException("Could not encode Reel thumbnail")
+                                                    }
+                                                }
+                                                file
+                                            }
+                                        }.getOrNull()
+                                        val thumbRef = thumbnailFile?.let {
+                                            FirebaseStorage.getInstance().reference.child(
+                                                "reels/$uid/thumbnails/${mediaRef.nameWithoutExtension}.jpg")
+                                        }
+                                        if (thumbnailFile != null && thumbRef != null) {
+                                            thumbRef.putFile(Uri.fromFile(thumbnailFile))
+                                                .continueWithTask { task ->
+                                                    if (!task.isSuccessful) throw (task.exception
+                                                        ?: IllegalStateException("Thumbnail upload failed"))
+                                                    thumbRef.downloadUrl
+                                                }.addOnSuccessListener { thumbUrl ->
+                                                    thumbnailFile.delete()
+                                                    onReelUploadProgress("Saving Reel to Feed", 100)
+                                                    saveReel("", mediaRef.path, thumbUrl.toString())
+                                                }.addOnFailureListener { thumbError ->
+                                                    thumbnailFile.delete()
+                                                    android.util.Log.w("PpaReelThumbnail",
+                                                        "Thumbnail upload failed; publishing Reel without saved thumbnail", thumbError)
+                                                    onReelUploadProgress("Saving Reel to Feed", 100)
+                                                    saveReel("", mediaRef.path)
+                                                }
+                                        } else {
+                                            onReelUploadProgress("Saving Reel to Feed", 100)
+                                            saveReel("", mediaRef.path)
+                                        }
                                     }.addOnFailureListener { ex ->
                                         busy = false
                                         val detail = ex.localizedMessage ?: ex.message ?: "Unknown Firebase Storage error"
@@ -10074,6 +10114,26 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     }
                                 }
                             } else {
+                            val resolvedVideoUrl = if (item.type == "video") {
+                                rememberSecureMediaUrl("reel", item.id, item.securePath.orEmpty(), item.url)
+                            } else ""
+                            var generatedVideoThumbnail by remember(item.id, resolvedVideoUrl) {
+                                mutableStateOf<android.graphics.Bitmap?>(null)
+                            }
+                            LaunchedEffect(item.id, resolvedVideoUrl, item.thumbnailUrl) {
+                                if (item.type == "video" &&
+                                    item.thumbnailUrl.isBlank() && resolvedVideoUrl.startsWith("https://")) {
+                                    generatedVideoThumbnail = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            android.media.MediaMetadataRetriever().use { retriever ->
+                                                retriever.setDataSource(resolvedVideoUrl, HashMap<String, String>())
+                                                retriever.getFrameAtTime(1_000_000L,
+                                                    android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                            }
+                                        }.getOrNull()
+                                    }
+                                }
+                            }
                             val resolvedThumbnailUrl = when {
                                 item.type == "video" ->
                                     item.thumbnailUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
@@ -10088,7 +10148,10 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                             Box(Modifier.weight(1f).aspectRatio(if (isReels) 0.5625f else 1f).clip(MaterialTheme.shapes.small)
                                 .background(if (item.type == "video") Color(0xFF17243A) else MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { openGalleryItem(item) }) {
-                                if (resolvedThumbnailUrl.isNotBlank()) {
+                                if (item.type == "video" && generatedVideoThumbnail != null) {
+                                    AsyncImage(model = generatedVideoThumbnail, contentDescription = item.caption.ifBlank { "Open Reel" },
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else if (resolvedThumbnailUrl.isNotBlank()) {
                                     AsyncImage(model = resolvedThumbnailUrl, contentDescription = item.caption.ifBlank { "Open media" },
                                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 }
@@ -10096,22 +10159,25 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                                     Icon(Icons.Default.PlayCircleFilled, contentDescription = "Open reel",
                                         tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
                                     Row(
-                                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(Color.Black.copy(alpha = 0.58f))
-                                            .padding(horizontal = 5.dp, vertical = 3.dp),
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Icon(Icons.Default.Visibility, contentDescription = "Views",
-                                            tint = Color.White, modifier = Modifier.size(12.dp))
+                                            tint = Color.White, modifier = Modifier.size(15.dp))
                                         Text(
                                             when {
                                                 item.viewCount >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", item.viewCount / 1_000_000.0)
                                                 item.viewCount >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fK", item.viewCount / 1_000.0)
                                                 else -> item.viewCount.toString()
                                             },
-                                            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                            style = androidx.compose.ui.text.TextStyle(
+                                                shadow = androidx.compose.ui.graphics.Shadow(
+                                                    color = Color.Black.copy(alpha = 0.85f),
+                                                    blurRadius = 5f
+                                                )
+                                            )
                                         )
                                     }
                                 }
