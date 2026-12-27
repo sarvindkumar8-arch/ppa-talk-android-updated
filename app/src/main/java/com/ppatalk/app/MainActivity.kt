@@ -4142,7 +4142,7 @@ fun StoryAvatarButton(story: Map<String, Any>, selected: Boolean, onClick: () ->
 }
 
 @Composable
-fun CreateStoryDialog(uid: String, displayName: String, onDismiss: () -> Unit, publishAsReel: Boolean = false) {
+fun CreateStoryDialog(uid: String, displayName: String, onDismiss: () -> Unit, publishAsReel: Boolean = false, shareToStory: Boolean = false) {
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var selectedRemoteUrl by remember { mutableStateOf("") }
     var mediaType by remember { mutableStateOf("") }
@@ -4490,9 +4490,58 @@ Button(
                             android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-firestore-create uid=$authenticatedUid pathPresent=${storagePath.isNotBlank()}")
                             FirebaseFirestore.getInstance().collection("posts").add(reelData)
                                 .addOnSuccessListener { snapshot ->
-                                    android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-create-success documentId=${snapshot.id}")
-                                    busy = false
-                                    onDismiss()
+                                    android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-create-success documentId=${snapshot.id} shareToStory=$shareToStory")
+                                    if (!shareToStory) {
+                                        busy = false
+                                        onDismiss()
+                                    } else {
+                                        val signedInUser = FirebaseAuth.getInstance().currentUser
+                                        if (signedInUser == null || signedInUser.uid != authenticatedUid) {
+                                            busy = false
+                                            android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-skipped reason=auth-user-mismatch uid=$authenticatedUid")
+                                            message = "Reel Feed par publish ho gayi, lekin Story share nahi hui. Dobara sign in karein."
+                                        } else {
+                                            message = "Reel Feed par publish ho gayi. Story save ho rahi hai..."
+                                            signedInUser.getIdToken(true)
+                                                .addOnSuccessListener {
+                                                    FirebaseFunctions.getInstance("asia-south1")
+                                                        .getHttpsCallable("createStoryRecord")
+                                                        .call(mapOf(
+                                                            "authorName" to storyAuthorName,
+                                                            "mediaType" to "video",
+                                                            "storagePath" to storagePath,
+                                                            "mediaUrl" to url
+                                                        ))
+                                                        .addOnSuccessListener { result ->
+                                                            val data = result.data as? Map<*, *>
+                                                            val storyId = data?.get("storyId") as? String
+                                                            val diagnosticId = data?.get("diagnosticId")?.toString() ?: "not-returned"
+                                                            busy = false
+                                                            if (storyId.isNullOrBlank()) {
+                                                                android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-invalid-response diagnosticId=$diagnosticId")
+                                                                message = "Reel Feed par publish ho gayi, lekin Story ID nahi mili. Diagnostic: $diagnosticId"
+                                                            } else {
+                                                                android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-story-create-success reelId=${snapshot.id} storyId=$storyId diagnosticId=$diagnosticId")
+                                                                onDismiss()
+                                                            }
+                                                        }
+                                                        .addOnFailureListener { error ->
+                                                            busy = false
+                                                            val callableError = error as? com.google.firebase.functions.FirebaseFunctionsException
+                                                            val details = callableError?.details as? Map<*, *>
+                                                            val diagnosticId = details?.get("diagnosticId")?.toString() ?: "not-returned"
+                                                            val stage = details?.get("stage")?.toString() ?: "client-call-or-network"
+                                                            android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-create-failed code=${callableError?.code?.name ?: "UNKNOWN"} serverStage=$stage diagnosticId=$diagnosticId", error)
+                                                            message = "Reel Feed par publish ho gayi, Story save fail hui [$stage]. Diagnostic: $diagnosticId"
+                                                        }
+                                                }
+                                                .addOnFailureListener { error ->
+                                                    busy = false
+                                                    android.util.Log.e("PPA_STORY_PUBLISH", "stage=reel-story-token-refresh-failed", error)
+                                                    message = "Reel Feed par publish ho gayi, Story login refresh fail hua: ${error.localizedMessage ?: "unknown error"}"
+                                                }
+                                        }
+                                    }
                                 }
                                 .addOnFailureListener { e ->
                                     busy = false
@@ -8020,7 +8069,7 @@ fun CreatePostScreen(
     }
 
     if (showReelCreator) {
-        CreateStoryDialog(uid, displayName, onDismiss = { showReelCreator = false }, publishAsReel = true)
+        CreateStoryDialog(uid, displayName, onDismiss = { showReelCreator = false }, publishAsReel = true, shareToStory = reelShareToStory)
     }
     if (showPostCropDialog && selectedMedia != null && mediaType == "image") {
         PhotoCropDialog(
