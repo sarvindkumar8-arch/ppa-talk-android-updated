@@ -7358,39 +7358,82 @@ fun CreatePostScreen(
                                         if (initialPicker == "media" || initialPicker == "video") onClose()
                                     }
                                     if (reelShareToStory) {
-                                        onReelUploadProgress("Uploading Reel to Story", 100)
-                                        val story = hashMapOf(
-                                            "uid" to uid, "authorName" to displayName, "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
-                                            "mediaType" to "video", "storagePath" to storagePath,
-                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                                            "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
-                                        )
+                                        onReelUploadProgress("Saving Reel to Story", 100)
+                                        val storyAuthor = displayName.trim().ifBlank { "PPA Talk user" }.take(80)
+                                        var storyFallbackStarted = false
+                                        fun saveStoryDirectlyAfterCallableFailure(reason: String) {
+                                            if (storyFallbackStarted) return
+                                            storyFallbackStarted = true
+                                            android.util.Log.w("PPA_REEL_STORY_FALLBACK", "Callable unavailable; attempting owner-verified Firestore fallback. reason=$reason path=$storagePath")
+                                            val storiesRef = db.collection("stories")
+                                            // Reuse a recent matching record if the callable succeeded server-side
+                                            // but its response was lost, avoiding duplicate Story bubbles.
+                                            storiesRef.whereEqualTo("uid", uid)
+                                                .whereEqualTo("storagePath", storagePath)
+                                                .limit(1).get()
+                                                .addOnSuccessListener { existing ->
+                                                    if (existing.documents.any { doc ->
+                                                        val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                                                        expiry > System.currentTimeMillis()
+                                                    }) {
+                                                        android.util.Log.i("PPA_REEL_STORY_FALLBACK", "Existing Story record found; no duplicate created.")
+                                                        finishPublishing(true)
+                                                    } else {
+                                                        val expiresAt = com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
+                                                        val storyRecord = hashMapOf<String, Any>(
+                                                            "uid" to uid,
+                                                            "authorName" to storyAuthor,
+                                                            "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
+                                                            "mediaType" to "video",
+                                                            "storagePath" to storagePath,
+                                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                                            "expiresAt" to expiresAt
+                                                        )
+                                                        storiesRef.add(storyRecord)
+                                                            .addOnSuccessListener {
+                                                                android.util.Log.i("PPA_REEL_STORY_FALLBACK", "Story record created through Firestore fallback.")
+                                                                finishPublishing(true)
+                                                            }
+                                                            .addOnFailureListener { fallbackError ->
+                                                                finishPublishing(false)
+                                                                reelSettingsNotice = "error: Reel Feed par publish ho gayi, Story save nahi hui. Callable: $reason. Firestore: " +
+                                                                    (fallbackError.localizedMessage ?: "Permission denied")
+                                                                android.util.Log.e("PPA_REEL_STORY_FALLBACK", "Firestore fallback failed.", fallbackError)
+                                                            }
+                                                    }
+                                                }
+                                                .addOnFailureListener { lookupError ->
+                                                    finishPublishing(false)
+                                                    reelSettingsNotice = "error: Story verification failed: " + (lookupError.localizedMessage ?: reason)
+                                                    android.util.Log.e("PPA_REEL_STORY_FALLBACK", "Could not check for existing Story.", lookupError)
+                                                }
+                                        }
                                         val signedInUser = FirebaseAuth.getInstance().currentUser
                                         if (signedInUser == null || signedInUser.uid != uid) {
-                                            finishPublishing(false)
-                                            reelSettingsNotice = "error: Login session expired before Story publishing."
+                                            saveStoryDirectlyAfterCallableFailure("login-session-expired")
                                         } else {
                                             signedInUser.getIdToken(true)
                                                 .addOnSuccessListener {
                                                     FirebaseFunctions.getInstance("asia-south1")
                                                         .getHttpsCallable("createStoryRecord")
                                                         .call(mapOf(
-                                                            "authorName" to displayName,
+                                                            "authorName" to storyAuthor,
                                                             "mediaType" to "video",
                                                             "storagePath" to storagePath,
                                                             "mediaUrl" to mediaUrl
                                                         ))
-                                                        .addOnSuccessListener { finishPublishing(true) }
+                                                        .addOnSuccessListener { result ->
+                                                            val data = result.data as? Map<*, *>
+                                                            val storyId = data?.get("storyId") as? String
+                                                            if (storyId.isNullOrBlank()) saveStoryDirectlyAfterCallableFailure("missing-story-id")
+                                                            else finishPublishing(true)
+                                                        }
                                                         .addOnFailureListener { ex ->
-                                                            finishPublishing(false)
-                                                            reelSettingsNotice = "error: Reel is on Feed, but Story upload failed: " +
-                                                                (ex.localizedMessage ?: "Please try again.")
+                                                            saveStoryDirectlyAfterCallableFailure(ex.localizedMessage ?: "callable-failed")
                                                         }
                                                 }
                                                 .addOnFailureListener { ex ->
-                                                    finishPublishing(false)
-                                                    reelSettingsNotice = "error: Could not refresh login token: " +
-                                                        (ex.localizedMessage ?: "Please sign in again.")
+                                                    saveStoryDirectlyAfterCallableFailure("token-refresh-failed: " + (ex.localizedMessage ?: "unknown"))
                                                 }
                                         }
                                     } else {
