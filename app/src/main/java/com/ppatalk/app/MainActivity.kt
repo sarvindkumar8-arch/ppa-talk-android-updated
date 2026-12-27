@@ -11942,7 +11942,7 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
     val groupAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !uploadingMedia) {
             uploadingMedia = true; error = ""
-            val mime = mimeOverride ?: context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val ext = when { mime.startsWith("image/") -> "jpg"; mime.startsWith("video/") -> "mp4"; mime.startsWith("audio/") -> "m4a"; else -> "bin" }
             val path = "group_media/$groupId/$uid/" + System.currentTimeMillis() + ".$ext"
             val ref = FirebaseStorage.getInstance().reference.child(path)
@@ -13307,7 +13307,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         if (uploadingAttachment) return
         uploadingAttachment = true
         error = ""
-        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val mime = mimeOverride ?: context.contentResolver.getType(uri) ?: "application/octet-stream"
         val ext = when {
             mime.startsWith("image/") -> "jpg"
             mime.startsWith("video/") -> "mp4"
