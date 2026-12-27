@@ -1635,6 +1635,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var reelUploadStatus by remember { mutableStateOf("") }
     var reelUploadProgress by remember { mutableIntStateOf(0) }
     var activeChatUid by remember { mutableStateOf<String?>(null) }
+    var activeMessengerGroupId by remember { mutableStateOf<String?>(null) }
+    var activeMessengerGroupMembers by remember { mutableStateOf<List<String>>(emptyList()) }
     var isLiveRoomActive by remember { mutableStateOf(false) }
     var isLiveFullscreen by remember { mutableStateOf(false) }
     var activeChatName by remember { mutableStateOf("") }
@@ -1864,11 +1866,16 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
         if (activeChatUid != null && selected != "Profile") {
             ChatScreen(
                 currentUid = uid,
-                friendUid = activeChatUid!!,
+                friendUid = if (activeMessengerGroupId != null) uid else activeChatUid!!,
                 friendName = activeChatName,
+                chatIdOverride = activeMessengerGroupId,
+                groupParticipantIds = activeMessengerGroupMembers,
+                onGroupChatCreated = { id, name, members -> activeMessengerGroupId = id; activeMessengerGroupMembers = members; activeChatName = name; activeChatUid = uid },
                 modifier = Modifier.padding(padding),
                 onBack = {
                     activeChatUid = null
+                    activeMessengerGroupId = null
+                    activeMessengerGroupMembers = emptyList()
                     if (returnToProfileAfterChat) {
                         selected = "Profile"
                         returnToProfileAfterChat = false
@@ -1947,7 +1954,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 viewedProfileUid = profileUid
                 navigateTo("Profile")
             }, onBack = { handleBack() }, screenTitle = "Search Friends")
-            "Messenger" -> MessengerScreen(uid, onOpenChat = { friendUid, friendName -> activeChatUid = friendUid; activeChatName = friendName }, modifier = Modifier.padding(padding))
+            "Messenger" -> MessengerScreen(uid, onOpenChat = { friendUid, friendName -> activeMessengerGroupId = null; activeChatUid = friendUid; activeChatName = friendName }, onOpenGroupChat = { id, name, members -> activeChatUid = uid; activeMessengerGroupId = id; activeMessengerGroupMembers = members; activeChatName = name }, modifier = Modifier.padding(padding))
             "BusinessPages" -> BusinessPagesScreen(uid = uid, modifier = Modifier.padding(padding))
             "Groups" -> GroupsScreen(
                 uid = uid,
@@ -13048,7 +13055,7 @@ fun FriendsScreen(
 }
 
 @Composable
-fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier: Modifier = Modifier) {
+fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, onOpenGroupChat: (String, String, List<String>) -> Unit = { _, _, _ -> }, modifier: Modifier = Modifier) {
     val db = remember { FirebaseFirestore.getInstance() }
     var search by remember { mutableStateOf("") }
     var chats by remember(uid) { mutableStateOf<List<Map<String, String>>>(emptyList()) }
@@ -13060,12 +13067,17 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
                 if (snapshot != null) {
                     chats = snapshot.documents.mapNotNull { doc ->
                         val participants = doc.get("participantIds") as? List<*> ?: return@mapNotNull null
-                        val otherUid = participants.filterIsInstance<String>().firstOrNull { it != uid } ?: return@mapNotNull null
-                        val lastMessage = doc.getString("lastMessage")?.takeIf { it.isNotBlank() }
-                            ?: return@mapNotNull null
+                        val memberIds = participants.filterIsInstance<String>()
+                        val isGroup = doc.getString("chatType") == "group" || memberIds.size > 2
+                        val otherUid = memberIds.firstOrNull { it != uid } ?: return@mapNotNull null
+                        val lastMessage = doc.getString("lastMessage")?.takeIf { it.isNotBlank() } ?: if (isGroup) "Group created" else return@mapNotNull null
                         val lastMessageAt = doc.getTimestamp("lastMessageAt")?.toDate()?.time ?: 0L
                         mapOf(
-                            "uid" to otherUid,
+                            "uid" to if (isGroup) doc.id else otherUid,
+                            "chatId" to doc.id,
+                            "isGroup" to isGroup.toString(),
+                            "groupName" to (doc.getString("groupName") ?: "Group chat"),
+                            "memberIds" to memberIds.joinToString(","),
                             "lastMessage" to lastMessage,
                             "lastMessageAt" to lastMessageAt.toString(),
                             "lastReadAt" to (doc.getTimestamp("lastReadAt_$uid")?.toDate()?.time ?: 0L).toString(),
@@ -13124,7 +13136,8 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
     // Messenger shows only people with at least one sent/received message.
     // Opening an empty chat does not add a friend to the inbox.
     val visible = chats.mapNotNull { chat ->
-        people.firstOrNull { it.uid == chat["uid"] }?.let { person -> person.copy(name = person.name) }
+        if (chat["isGroup"] == "true") PPAUser(chat["uid"] ?: chat["chatId"].orEmpty(), chat["groupName"] ?: "Group chat", "")
+        else people.firstOrNull { it.uid == chat["uid"] }?.let { it.copy(name = it.name) }
     }.distinctBy { it.uid }.filter { it.name.contains(search, true) }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -13149,7 +13162,7 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
                 if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (visible.isEmpty() && !loading) item { Text("Your conversations will appear here. Add friends to start chatting.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(visible, key = { it.uid }) { person ->
-                    Row(Modifier.fillMaxWidth().clickable { onOpenChat(person.uid, person.name) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable { val chat = chats.firstOrNull { it["uid"] == person.uid }; if (chat?.get("isGroup") == "true") onOpenGroupChat(chat["chatId"].orEmpty(), chat["groupName"] ?: person.name, chat["memberIds"].orEmpty().split(",").filter { it.isNotBlank() }) else onOpenChat(person.uid, person.name) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(66.dp)) {
                             Box(Modifier.size(62.dp).align(Alignment.TopStart)) {
                                 PPAUserAvatar(person.uid, person.photoUrl, 62.dp)
@@ -13192,13 +13205,14 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit) {
+fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit, chatIdOverride: String? = null, groupParticipantIds: List<String> = emptyList(), onGroupChatCreated: (String, String, List<String>) -> Unit = { _, _, _ -> }) {
     val db = remember { FirebaseFirestore.getInstance() }
     val context = LocalContext.current
     val chatListState = rememberLazyListState()
     val chatScope = rememberCoroutineScope()
     val activity = context as? Activity
-    val chatId = remember(currentUid, friendUid) { listOf(currentUid, friendUid).sorted().joinToString("_") }
+    val chatId = remember(currentUid, friendUid, chatIdOverride) { chatIdOverride ?: listOf(currentUid, friendUid).sorted().joinToString("_") }
+    val isMessengerGroup = chatIdOverride != null
     var messages by remember(chatId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
     var draft by remember(chatId) { mutableStateOf("") }
     var sending by remember(chatId) { mutableStateOf(false) }
@@ -13500,7 +13514,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         var registration: com.google.firebase.firestore.ListenerRegistration? = null
         var settingsRegistration: com.google.firebase.firestore.ListenerRegistration? = null
         val chatRef = db.collection("chats").document(chatId)
-        val expectedParticipants = listOf(currentUid, friendUid).sorted()
+        val expectedParticipants = if (isMessengerGroup) groupParticipantIds.distinct().sorted() else listOf(currentUid, friendUid).sorted()
         chatRef.get()
             .addOnSuccessListener { existing ->
                 val initTask = if (existing.exists()) {
@@ -14390,7 +14404,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             }
                         }
                     }
-                    Text("The person from this private chat and the friends you select will receive group invitations.",
+                    Text("The person in this chat and selected friends will be added immediately. No invitations are sent.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -14402,37 +14416,26 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             creatingAddedPeopleGroup = true
                             error = ""
                             val groupName = "${friendName} group".take(60)
-                            val groupRef = db.collection("groups").document()
+                            val participants = (listOf(currentUid, friendUid) + selectedIds).distinct().sorted()
+                            val groupRef = db.collection("chats").document()
                             val groupId = groupRef.id
-                            groupRef.set(mapOf(
-                                "name" to groupName, "description" to "Group chat started from a private conversation.",
-                                "ownerUid" to currentUid, "adminIds" to listOf(currentUid), "memberIds" to listOf(currentUid),
-                                "visibility" to "public",
+                            val data = mutableMapOf<String, Any>(
+                                "chatType" to "group", "groupName" to groupName, "createdBy" to currentUid,
+                                "participantIds" to participants, "lastMessage" to "Group created",
+                                "lastSenderUid" to currentUid,
+                                "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                            )).addOnSuccessListener {
-                                val inviteIds = (listOf(friendUid) + selectedIds).distinct()
-                                val batch = db.batch()
-                                inviteIds.forEach { invitedUid ->
-                                    val inviteRef = db.collection("groupInvitations").document(groupId + "_" + invitedUid)
-                                    batch.set(inviteRef, mapOf(
-                                        "groupId" to groupId, "groupName" to groupName, "inviterUid" to currentUid,
-                                        "invitedUid" to invitedUid, "status" to "pending",
-                                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                    ))
-                                }
-                                batch.commit().addOnSuccessListener {
-                                    creatingAddedPeopleGroup = false
-                                    showAddPeopleDialog = false
-                                    error = "Group created. Invitations sent to ${inviteIds.size} friends. Open Communities to start chatting."
-                                    android.widget.Toast.makeText(context, "Group created; invitations sent.", android.widget.Toast.LENGTH_LONG).show()
-                                }.addOnFailureListener { exception ->
-                                    creatingAddedPeopleGroup = false
-                                    error = "Group was created, but invitations could not be sent: ${exception.localizedMessage ?: "Please try again."}"
-                                }
+                            )
+                            participants.forEach { member -> data["unreadCount_$member"] = if (member == currentUid) 0L else 1L }
+                            groupRef.set(data).addOnSuccessListener {
+                                creatingAddedPeopleGroup = false
+                                showAddPeopleDialog = false
+                                android.widget.Toast.makeText(context, "Group chat created. Everyone is added.", android.widget.Toast.LENGTH_SHORT).show()
+                                onGroupChatCreated(groupId, groupName, participants)
                             }.addOnFailureListener { exception ->
                                 creatingAddedPeopleGroup = false
-                                error = exception.localizedMessage ?: "Could not create group."
+                                error = exception.localizedMessage ?: "Could not create group chat."
                             }
                         }) { Text(if (creatingAddedPeopleGroup) "Creating…" else "Create group") }
                     }
