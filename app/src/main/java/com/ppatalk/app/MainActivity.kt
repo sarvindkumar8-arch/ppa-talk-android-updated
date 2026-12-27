@@ -13303,26 +13303,48 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var playingAudioId by remember { mutableStateOf<String?>(null) }
     var voiceDurationById by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    fun uploadChatMedia(uri: android.net.Uri) {
+        if (uploadingAttachment) return
+        uploadingAttachment = true
+        error = ""
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val ext = when {
+            mime.startsWith("image/") -> "jpg"
+            mime.startsWith("video/") -> "mp4"
+            else -> "bin"
+        }
+        val path = "chat_media/" + chatId + "/" + currentUid + "/" + System.currentTimeMillis() + "." + ext
+        val ref = FirebaseStorage.getInstance().reference.child(path)
+        ref.putFile(uri).continueWithTask { task ->
+            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Upload failed"))
+            ref.downloadUrl
+        }.addOnSuccessListener { download ->
+            val label = if (mime.startsWith("image/")) "📷 Photo" else if (mime.startsWith("video/")) "🎬 Video" else "📎 Attachment"
+            db.collection("chats").document(chatId).collection("messages").add(mapOf(
+                "uid" to currentUid, "text" to label, "mediaUrl" to download.toString(),
+                "mediaType" to mime, "storagePath" to path,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )).addOnSuccessListener {
+                db.collection("chats").document(chatId).set(mapOf(
+                    "lastMessage" to label, "lastSenderUid" to currentUid,
+                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                ), com.google.firebase.firestore.SetOptions.merge())
+            }.addOnFailureListener { error = it.localizedMessage ?: "Attachment message failed." }
+                .addOnCompleteListener { uploadingAttachment = false }
+        }.addOnFailureListener { uploadingAttachment = false; error = it.localizedMessage ?: "Attachment upload failed." }
+    }
+
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && !uploadingAttachment) {
-            uploadingAttachment = true
-            error = ""
-            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            val ext = if (mime.startsWith("image/")) "jpg" else if (mime.startsWith("video/")) "mp4" else "bin"
-            val path = "chat_media/" + chatId + "/" + currentUid + "/" + System.currentTimeMillis() + "." + ext
-            val ref = FirebaseStorage.getInstance().reference.child(path)
-            ref.putFile(uri).continueWithTask { task ->
-                if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Upload failed"))
-                ref.downloadUrl
-            }.addOnSuccessListener { download ->
-                val label = if (mime.startsWith("image/")) "📷 Photo" else if (mime.startsWith("video/")) "🎬 Video" else "📎 Attachment"
-                db.collection("chats").document(chatId).collection("messages").add(mapOf(
-                    "uid" to currentUid, "text" to label, "mediaUrl" to download.toString(),
-                    "mediaType" to mime, "storagePath" to path,
-                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                )).addOnFailureListener { error = it.localizedMessage ?: "Attachment message failed." }
-                    .addOnCompleteListener { uploadingAttachment = false }
-            }.addOnFailureListener { uploadingAttachment = false; error = it.localizedMessage ?: "Attachment upload failed." }
+        if (uri != null) uploadChatMedia(uri)
+    }
+    val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null && !uploadingAttachment) {
+            val file = java.io.File(context.cacheDir, "chat_camera_" + System.currentTimeMillis() + ".jpg")
+            runCatching {
+                java.io.FileOutputStream(file).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                uploadChatMedia(android.net.Uri.fromFile(file))
+            }.onFailure { error = it.localizedMessage ?: "Camera photo could not be prepared." }
         }
     }
 
@@ -14016,8 +14038,14 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
         }
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("*/*") }) {
-                Icon(Icons.Default.AttachFile, contentDescription = "Attach photo, video or file", tint = RoyalBlue)
+            IconButton(enabled = !uploadingAttachment, onClick = { cameraCapture.launch(null) }) {
+                Icon(Icons.Default.CameraAlt, contentDescription = "Take photo", tint = RoyalBlue)
+            }
+            IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("image/*") }) {
+                Icon(Icons.Default.Image, contentDescription = "Choose photo", tint = RoyalBlue)
+            }
+            IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("video/*") }) {
+                Icon(Icons.Default.VideoLibrary, contentDescription = "Choose video", tint = RoyalBlue)
             }
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text(if (isRecordingVoice) "Recording voice..." else "Type a message...") }, maxLines = 4)
@@ -14427,7 +14455,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                             )
-                            participants.forEach { member -> data["unreadCount_$member"] = if (member == currentUid) 0L else 1L }
+                            data["unreadCount_$currentUid"] = 0L
                             groupRef.set(data).addOnSuccessListener {
                                 creatingAddedPeopleGroup = false
                                 showAddPeopleDialog = false
