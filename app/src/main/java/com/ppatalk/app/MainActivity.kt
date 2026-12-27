@@ -13624,17 +13624,6 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     val isMessengerGroup = chatIdOverride != null
     var messages by remember(chatId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
 
-    LaunchedEffect(chatId, messages.size) {
-        if (!initialMessagesPositioned && messages.isNotEmpty()) {
-            // Wait until LazyColumn has measured the newly loaded message items.
-            androidx.compose.runtime.withFrameNanos { }
-            val lastItem = chatListState.layoutInfo.totalItemsCount - 1
-            if (lastItem >= 0) {
-                chatListState.scrollToItem(lastItem)
-                initialMessagesPositioned = true
-            }
-        }
-    }
     var draft by remember(chatId) { mutableStateOf("") }
     var sending by remember(chatId) { mutableStateOf(false) }
     var error by remember(chatId) { mutableStateOf("") }
@@ -14166,6 +14155,21 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         val visibleMessages = if (messageSearchQuery.isBlank()) messages else messages.filter { message ->
             (message["text"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true) ||
                 (message["replyToText"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true)
+        }
+
+        // Do not scroll against the previous/empty LazyColumn layout. Wait until
+        // the complete first message snapshot has been measured, then position
+        // the final message at the bottom of the viewport.
+        LaunchedEffect(chatId, visibleMessages.size, messageSearchQuery) {
+            if (!initialMessagesPositioned && messageSearchQuery.isBlank() && visibleMessages.isNotEmpty()) {
+                while (chatListState.layoutInfo.totalItemsCount < visibleMessages.size) {
+                    androidx.compose.runtime.withFrameNanos { }
+                }
+                chatListState.scrollToItem(visibleMessages.lastIndex)
+                androidx.compose.runtime.withFrameNanos { }
+                chatListState.scrollToItem(visibleMessages.lastIndex)
+                initialMessagesPositioned = true
+            }
         }
         if (showMessageSearch) {
             OutlinedTextField(
