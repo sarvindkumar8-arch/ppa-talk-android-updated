@@ -13268,6 +13268,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var showMessageSearch by remember { mutableStateOf(false) }
     var messageSearchQuery by remember(chatId) { mutableStateOf("") }
     var selectedMessageId by remember { mutableStateOf<String?>(null) }
+    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var deleteForEveryoneId by remember { mutableStateOf<String?>(null) }
     var forwardingText by remember { mutableStateOf<String?>(null) }
     var forwardFriends by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -13682,6 +13684,19 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
         if (callError.isNotBlank()) Text(callError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        if (selectedMessageIds.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${selectedMessageIds.size} selected", modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = { selectedMessageIds = emptySet() }) { Text("Cancel") }
+                TextButton(onClick = { showBulkDeleteConfirm = true }) {
+                    Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Delete selected", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
         LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
             contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visibleMessages.isEmpty()) {
@@ -13726,7 +13741,21 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             modifier = Modifier
                                 .widthIn(max = 300.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .clickable { selectedMessageId = msg["id"] as String }
+                                .combinedClickable(
+                                    onClick = {
+                                        val id = msg["id"] as String
+                                        if (selectedMessageIds.isNotEmpty()) {
+                                            selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id
+                                        } else selectedMessageId = id
+                                    },
+                                    onLongClick = {
+                                        val id = msg["id"] as String
+                                        selectedMessageIds = if (id in selectedMessageIds) selectedMessageIds - id else selectedMessageIds + id
+                                        selectedMessageId = null
+                                    }
+                                )
+                                .background(if ((msg["id"] as String) in selectedMessageIds) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
+                                    RoundedCornerShape(4.dp))
                                 .padding(horizontal = 0.dp, vertical = 2.dp),
                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                         ) {
@@ -13853,6 +13882,24 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 }
                             }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
+                            if (msg["deletedForEveryone"] != true) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥").forEach { emoji ->
+                                                Text(emoji, fontSize = 23.sp, modifier = Modifier.clickable {
+                                                    db.collection("chats").document(chatId).collection("messages").document(msg["id"] as String)
+                                                        .update("reactions.$currentUid", emoji)
+                                                        .addOnFailureListener { error = it.localizedMessage ?: "Reaction failed." }
+                                                    selectedMessageId = null
+                                                }.padding(vertical = 4.dp))
+                                            }
+                                        }
+                                    },
+                                    onClick = { }
+                                )
+                            }
                             if (msg["deletedForEveryone"] != true && (msg["text"] as? String).orEmpty().isNotBlank()) {
                                 DropdownMenuItem(text = { Text("Copy message") }, onClick = {
                                     val textToCopy = (msg["text"] as? String).orEmpty()
@@ -14092,6 +14139,44 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             confirmButton = {
                 TextButton(onClick = { forwardingText = null }) { Text("Close") }
             }
+        )
+    }
+
+    if (showBulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            title = { Text("Delete selected messages?") },
+            text = { Text("Only messages you sent can be deleted for everyone. Other selected messages will be skipped.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ids = selectedMessageIds.toList()
+                    showBulkDeleteConfirm = false
+                    selectedMessageIds = emptySet()
+                    val batch = db.batch()
+                    var eligibleCount = 0
+                    ids.forEach { messageId ->
+                        val message = messages.firstOrNull { it["id"] == messageId }
+                        if (message?.get("uid") == currentUid && message["deletedForEveryone"] != true) {
+                            val ref = db.collection("chats").document(chatId).collection("messages").document(messageId)
+                            batch.update(ref, mapOf(
+                                "text" to "This message was deleted",
+                                "mediaUrl" to com.google.firebase.firestore.FieldValue.delete(),
+                                "mediaType" to com.google.firebase.firestore.FieldValue.delete(),
+                                "storagePath" to com.google.firebase.firestore.FieldValue.delete(),
+                                "replyToId" to com.google.firebase.firestore.FieldValue.delete(),
+                                "replyToText" to com.google.firebase.firestore.FieldValue.delete(),
+                                "deletedForEveryone" to true,
+                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            ))
+                            eligibleCount++
+                        }
+                    }
+                    if (eligibleCount > 0) batch.commit()
+                        .addOnFailureListener { error = it.localizedMessage ?: "Could not delete selected messages." }
+                    else error = "Select messages you sent to delete them for everyone."
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showBulkDeleteConfirm = false }) { Text("Cancel") } }
         )
     }
 
