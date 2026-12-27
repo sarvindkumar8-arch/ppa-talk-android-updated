@@ -799,7 +799,23 @@ service cloud.firestore {
     }
 
     match /chats/{chatId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.participantIds;
+      // Chat IDs are deterministic: the two Firebase UIDs sorted and joined by "_".
+      // Permit a participant to read the not-yet-created document only when the
+      // ID contains their UID and the other account is eligible for a chat.
+      function canReadOrInitializeThisChat() {
+        let ids = chatId.split('_');
+        return signedIn()
+          && ids.size() == 2
+          && request.auth.uid in ids
+          && canStartChat(ids[0], ids[1]);
+      }
+      allow get: if signedIn() && (
+        (exists(/databases/$(database)/documents/chats/$(chatId))
+          && request.auth.uid in resource.data.participantIds)
+        || (!exists(/databases/$(database)/documents/chats/$(chatId))
+          && canReadOrInitializeThisChat())
+      );
+      allow list: if signedIn() && request.auth.uid in resource.data.participantIds;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'participantIds', 'updatedAt', 'lastMessage', 'lastMessageAt', 'lastSenderUid',
