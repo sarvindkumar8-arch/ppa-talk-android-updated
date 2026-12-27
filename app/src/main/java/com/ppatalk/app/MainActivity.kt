@@ -13758,14 +13758,6 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Box(
-                                            Modifier.size(42.dp).clip(CircleShape)
-                                                .background(if (mine) Color(0xFFB7E9E2) else MaterialTheme.colorScheme.surface),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Default.Person, contentDescription = "Voice message",
-                                                tint = Color(0xFF087E72), modifier = Modifier.size(22.dp))
-                                        }
                                         IconButton(
                                             modifier = Modifier.size(34.dp),
                                             onClick = {
