@@ -2759,27 +2759,51 @@ private fun ReelFullscreenViewer(
         onDispose { viewRegistration.remove() }
     }
 
-    LaunchedEffect(reel.id, currentUid) {
-        if (currentUid.isNotBlank() && currentUid != reel.uid) {
-            kotlinx.coroutines.delay(3000)
-            FirebaseFunctions.getInstance("asia-south1")
-                .getHttpsCallable("recordReelView")
-                .call(mapOf("reelId" to reel.id))
-                .addOnFailureListener { error ->
-                    android.util.Log.w("PpaReelViews", "Could not record reel view id=${reel.id}", error)
-                }
+    LaunchedEffect(reel.id, currentUid, reelPlayer) {
+        // A view is earned once per playback pass, only after 50% of the
+        // actual media duration has played. Replays in the same viewer session
+        // are separate views, including the creator's own views.
+        var countedThisPass = false
+        var lastPositionMs = 0L
+        while (true) {
+            val durationMs = reelPlayer.duration
+            val positionMs = reelPlayer.currentPosition.coerceAtLeast(0L)
+            if (lastPositionMs > positionMs + 1000L) {
+                countedThisPass = false
+            }
+            lastPositionMs = positionMs
+
+            if (reelPlayer.isPlaying && durationMs > 0L &&
+                positionMs * 2L >= durationMs && !countedThisPass &&
+                currentUid.isNotBlank()) {
+                countedThisPass = true
+                val playbackEventId = java.util.UUID.randomUUID().toString()
+                FirebaseFunctions.getInstance("asia-south1")
+                    .getHttpsCallable("recordReelView")
+                    .call(mapOf("reelId" to reel.id, "eventId" to playbackEventId))
+                    .addOnFailureListener { error ->
+                        android.util.Log.w("PpaReelViews",
+                            "Could not record qualified playback id=${reel.id} event=$playbackEventId", error)
+                    }
+            }
+            kotlinx.coroutines.delay(250)
         }
+    }
+
+    LaunchedEffect(reel.id, currentUid) {
         val tags = Regex("#[\\p{L}\\p{N}_]+|[\\p{L}\\p{N}]{3,}")
             .findAll(reel.text.lowercase())
             .map { it.value.removePrefix("#") }
             .filter { it !in setOf("the", "and", "for", "with", "this", "that", "hai", "aur", "you", "your", "are", "from") }
             .distinct().take(12).toList()
-        db.collection("users").document(currentUid).collection("reelInteractions")
-            .document(reel.id).set(mapOf(
-                "reelId" to reel.id, "creatorUid" to reel.uid, "tags" to tags,
-                "weight" to 1,
-                "watchedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-            ), com.google.firebase.firestore.SetOptions.merge())
+        if (currentUid.isNotBlank()) {
+            db.collection("users").document(currentUid).collection("reelInteractions")
+                .document(reel.id).set(mapOf(
+                    "reelId" to reel.id, "creatorUid" to reel.uid, "tags" to tags,
+                    "weight" to 1,
+                    "watchedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                ), com.google.firebase.firestore.SetOptions.merge())
+        }
     }
 
     DisposableEffect(showReelsLibrary, currentUid) {
