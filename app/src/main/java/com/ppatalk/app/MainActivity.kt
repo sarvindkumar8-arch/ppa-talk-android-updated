@@ -2857,22 +2857,24 @@ private fun ReelFullscreenViewer(
             DisposableEffect(reelPlayer) {
                 val listener = object : androidx.media3.common.Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {
-                        if (state == androidx.media3.common.Player.STATE_ENDED && autoAdvanceReels && index < reels.lastIndex) {
-                            index++
+                        when (state) {
+                            androidx.media3.common.Player.STATE_ENDED -> {
+                                playerLoading = false
+                                if (autoAdvanceReels && index < reels.lastIndex) index++
+                            }
+                            androidx.media3.common.Player.STATE_READY -> {
+                                playerLoading = false
+                                playerError = ""
+                            }
+                            androidx.media3.common.Player.STATE_BUFFERING -> {
+                                playerLoading = true
+                            }
                         }
                     }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         playerLoading = false
                         playerError = "Playback failed: " + (error.localizedMessage ?: error.errorCodeName)
                         android.util.Log.e("PpaReelPlayer", "Reel playback error id=${reel.id} code=${error.errorCodeName}", error)
-                    }
-                    override fun onPlaybackStateChanged(state: Int) {
-                        if (state == androidx.media3.common.Player.STATE_READY) {
-                            playerLoading = false
-                            playerError = ""
-                        } else if (state == androidx.media3.common.Player.STATE_BUFFERING) {
-                            playerLoading = true
-                        }
                     }
                 }
                 reelPlayer.addListener(listener)
