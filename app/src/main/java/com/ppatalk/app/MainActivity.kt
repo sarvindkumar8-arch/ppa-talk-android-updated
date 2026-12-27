@@ -13262,7 +13262,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             }
                         }
                     }
-                    TextButton(onClick = { addPeopleSearch = ""; selectedAddPeople = emptySet(); showAddPeopleDialog = true }) { Text("Add people") }
+                    TextButton(onClick = { addPeopleSearch = ""; selectedAddPeople = emptySet(); showGroupDetails = false; showAddPeopleDialog = true }) { Text("Add people") }
                 }
             },
             confirmButton = { TextButton(enabled = !savingGroupDetails, onClick = {
