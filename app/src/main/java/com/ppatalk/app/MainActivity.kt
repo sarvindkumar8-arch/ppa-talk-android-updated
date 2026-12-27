@@ -13213,8 +13213,9 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, onOpenGro
 fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit, chatIdOverride: String? = null, groupParticipantIds: List<String> = emptyList(), onGroupChatCreated: (String, String, List<String>) -> Unit = { _, _, _ -> }) {
     val db = remember { FirebaseFirestore.getInstance() }
     val context = LocalContext.current
-    val keyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val keyboardVisible = androidx.compose.foundation.layout.WindowInsets.isImeVisible
     val chatListState = rememberLazyListState()
+    var initialMessagesPositioned by remember(chatId = friendUid) { mutableStateOf(false) }
     val chatScope = rememberCoroutineScope()
     val activity = context as? Activity
     val chatId = remember(currentUid, friendUid, chatIdOverride) { chatIdOverride ?: listOf(currentUid, friendUid).sorted().joinToString("_") }
@@ -13624,7 +13625,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                         .addSnapshotListener { snap, exception ->
                             if (exception != null) error = "Messages couldn't load. Check your connection or chat access."
                             else if (snap != null) {
-                                messages = snap.documents.map { doc ->
+                                val loadedMessages = snap.documents.map { doc ->
                                     mapOf("id" to doc.id, "uid" to (doc.getString("uid") ?: ""),
                                         "text" to (doc.getString("text") ?: ""),
                                         "mediaUrl" to (doc.getString("mediaUrl") ?: ""),
@@ -13637,6 +13638,18 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         "deletedForEveryone" to (doc.getBoolean("deletedForEveryone") == true),
                                         "createdAt" to doc.getTimestamp("createdAt"),
                                         "expireAt" to doc.getTimestamp("expireAt"))
+                                }
+                                messages = loadedMessages
+                                // Position the first chat load at the newest message, not
+                                // at the start/middle of the conversation.
+                                if (!initialMessagesPositioned) {
+                                    initialMessagesPositioned = true
+                                    chatScope.launch {
+                                        kotlinx.coroutines.yield()
+                                        if (loadedMessages.isNotEmpty()) {
+                                            chatListState.scrollToItem(loadedMessages.lastIndex)
+                                        }
+                                    }
                                 }
                                 // Best-effort read receipt; do not block displaying messages.
                                 chatRef.update(
