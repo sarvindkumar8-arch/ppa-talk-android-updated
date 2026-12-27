@@ -13324,6 +13324,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var replyToText by remember { mutableStateOf("") }
     var chatSettingsSaving by remember { mutableStateOf(false) }
     var uploadingAttachment by remember { mutableStateOf(false) }
+    var peerLastReadAt by remember(chatId) { mutableStateOf<com.google.firebase.Timestamp?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var uploadingVoice by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
@@ -13353,11 +13354,17 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 "mediaType" to mime, "storagePath" to path,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )).addOnSuccessListener {
-                db.collection("chats").document(chatId).set(mapOf(
-                    "lastMessage" to label, "lastSenderUid" to currentUid,
-                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                ), com.google.firebase.firestore.SetOptions.merge())
+                val chatRef = db.collection("chats").document(chatId)
+                chatRef.get().addOnSuccessListener { chatSnapshot ->
+                    val recipients = (chatSnapshot.get("participantIds") as? List<*>)?.filterIsInstance<String>().orEmpty().filter { it != currentUid }
+                    val summary = hashMapOf<String, Any>(
+                        "lastMessage" to label, "lastSenderUid" to currentUid,
+                        "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )
+                    recipients.forEach { recipient -> summary["unreadCount_$recipient"] = com.google.firebase.firestore.FieldValue.increment(1) }
+                    chatRef.update(summary).addOnFailureListener { error = it.localizedMessage ?: "Attachment sent, unread status could not sync." }
+                }.addOnFailureListener { error = it.localizedMessage ?: "Attachment sent, chat status could not sync." }
             }.addOnFailureListener { error = it.localizedMessage ?: "Attachment message failed." }
                 .addOnCompleteListener { uploadingAttachment = false }
         }.addOnFailureListener { uploadingAttachment = false; error = it.localizedMessage ?: "Attachment upload failed." }
@@ -13603,6 +13610,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                             autoDeleteSeconds = chatSnapshot?.getLong("autoDeleteSeconds") ?: 0L
                             friendTyping = chatSnapshot?.getBoolean("typing_$friendUid") == true
                             friendOnline = chatSnapshot?.getBoolean("online_$friendUid") == true
+                            val readByPeer = if (isMessengerGroup) (chatSnapshot?.get("participantIds") as? List<*>)?.filterIsInstance<String>()?.firstOrNull { it != currentUid } else friendUid
+                            peerLastReadAt = readByPeer?.let { chatSnapshot?.getTimestamp("lastReadAt_$it") }
                         }
                     }
                     registration = chatRef.collection("messages")
@@ -13956,6 +13965,14 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                     )
                                 }
+                                if (mine && msgTimestamp != null) {
+                                    val peerReadTime = peerLastReadAt?.toDate()?.time ?: 0L
+                                    Text(if (peerReadTime >= msgTimestamp.toDate().time) "✓✓ Seen" else "✓ Sent",
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = if (peerReadTime >= msgTimestamp.toDate().time) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                }
                             }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
                             if (msg["deletedForEveryone"] != true) {
@@ -14130,12 +14147,17 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                         .addOnSuccessListener {
                             draft = ""; sending = false
                             replyToId = null; replyToText = ""
-                            chatRef.update(
-                                "lastMessage", messageText,
-                                "lastMessageAt", com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                                "lastSenderUid", currentUid,
-                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
-                            ).addOnFailureListener { /* message is sent; metadata update is best effort */ }
+                            chatRef.get().addOnSuccessListener { chatSnapshot ->
+                                val recipients = (chatSnapshot.get("participantIds") as? List<*>)?.filterIsInstance<String>().orEmpty().filter { it != currentUid }
+                                val summary = hashMapOf<String, Any>(
+                                    "lastMessage" to messageText,
+                                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                    "lastSenderUid" to currentUid,
+                                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                )
+                                recipients.forEach { recipient -> summary["unreadCount_$recipient"] = com.google.firebase.firestore.FieldValue.increment(1) }
+                                chatRef.update(summary).addOnFailureListener { error = it.localizedMessage ?: "Message sent, but unread status could not sync." }
+                            }.addOnFailureListener { error = it.localizedMessage ?: "Message sent, but chat status could not sync." }
                         }
                         .addOnFailureListener { sending = false; error = it.localizedMessage ?: "Message send failed. Check Firestore rules." }
                 }
