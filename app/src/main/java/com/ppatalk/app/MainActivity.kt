@@ -13728,26 +13728,19 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                        Surface(
-                            color = if (mine) RoyalBlue else Color.Transparent,
-                            shape = MaterialTheme.shapes.large,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
+                        Column(
+                            Modifier
                                 .widthIn(max = 300.dp)
+                                .clip(RoundedCornerShape(4.dp))
                                 .clickable { selectedMessageId = msg["id"] as String }
+                                .padding(horizontal = 0.dp, vertical = 2.dp)
                         ) {
-                            Column(
-                                Modifier
-                                    .widthIn(max = 300.dp)
-                                    .padding(horizontal = if (mine) 12.dp else 0.dp, vertical = if (mine) 8.dp else 2.dp)
-                            ) {
                                 if (msg["deletedForEveryone"] == true) {
-                                    Text("🚫 This message was deleted", color = if (mine) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                    Text("🚫 This message was deleted", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                 val quoted = msg["replyToText"] as? String
                                 if (!quoted.isNullOrBlank()) {
-                                    Text("↪ $quoted", color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.primary,
+                                    Text("↪ $quoted", color = MaterialTheme.colorScheme.primary,
                                         style = MaterialTheme.typography.labelSmall, maxLines = 2)
                                     Spacer(Modifier.height(4.dp))
                                 }
@@ -13799,8 +13792,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         chatRelativeTime(messageTimestamp) + " · " +
                                             java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
                                         modifier = Modifier.align(Alignment.End).padding(top = 3.dp, end = 2.dp),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
-                                        color = if (mine) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 val reactions = msg["reactions"] as? Map<*, *>
@@ -13808,7 +13801,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     Spacer(Modifier.height(5.dp))
                                     Text(reactions.values.joinToString(" ") { it.toString() },
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                                        color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 }
                             }
