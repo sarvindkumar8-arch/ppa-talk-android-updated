@@ -2694,9 +2694,7 @@ private fun ReelFullscreenViewer(
     var showComments by remember { mutableStateOf(false) }
     val reelCommentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val reelDensity = androidx.compose.ui.platform.LocalDensity.current
-    val reelKeyboardVisible by remember(reelDensity) {
-        derivedStateOf { WindowInsets.ime.getBottom(reelDensity) > 0 }
-    }
+    val reelKeyboardVisible = WindowInsets.ime.getBottom(reelDensity) > 0
     LaunchedEffect(showComments, reelKeyboardVisible) {
         if (showComments && reelKeyboardVisible) reelCommentsSheetState.expand()
         else if (showComments && !reelKeyboardVisible) reelCommentsSheetState.partialExpand()
