@@ -13285,6 +13285,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var voiceFile by remember { mutableStateOf<java.io.File?>(null) }
     var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var playingAudioId by remember { mutableStateOf<String?>(null) }
+    var voiceDurationById by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !uploadingAttachment) {
             uploadingAttachment = true
@@ -13752,26 +13753,83 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)),
                                         contentScale = ContentScale.Crop)
                                 } else if (mediaUrl.isNotBlank() && mediaType.startsWith("audio/")) {
-                                    TextButton(onClick = {
-                                        val id = msg["id"] as String
-                                        if (playingAudioId == id) {
-                                            runCatching { audioPlayer?.pause() }
-                                            playingAudioId = null
-                                        } else {
-                                            runCatching { audioPlayer?.release() }
-                                            audioPlayer = MediaPlayer().apply {
-                                                setDataSource(mediaUrl)
-                                                setOnPreparedListener { it.start(); playingAudioId = id }
-                                                setOnCompletionListener { it.release(); audioPlayer = null; playingAudioId = null }
-                                                setOnErrorListener { player, _, _ ->
-                                                    player.release(); audioPlayer = null; playingAudioId = null
-                                                    error = "Could not play this voice message."
-                                                    true
+                                    val voiceId = msg["id"] as String
+                                    val isVoicePlaying = playingAudioId == voiceId
+                                    val voiceDuration = voiceDurationById[voiceId] ?: 0
+                                    Row(
+                                        modifier = Modifier
+                                            .widthIn(min = 260.dp, max = 300.dp)
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(if (mine) Color(0xFFD9FDD3) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            Modifier.size(42.dp).clip(CircleShape)
+                                                .background(if (mine) Color(0xFFB7E9E2) else MaterialTheme.colorScheme.surface),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.Person, contentDescription = "Voice message",
+                                                tint = Color(0xFF087E72), modifier = Modifier.size(27.dp))
+                                        }
+                                        IconButton(
+                                            modifier = Modifier.size(42.dp),
+                                            onClick = {
+                                                if (isVoicePlaying) {
+                                                    runCatching { audioPlayer?.pause() }
+                                                    playingAudioId = null
+                                                } else {
+                                                    runCatching { audioPlayer?.release() }
+                                                    audioPlayer = MediaPlayer().apply {
+                                                        setDataSource(mediaUrl)
+                                                        setOnPreparedListener { player ->
+                                                            voiceDurationById = voiceDurationById + (voiceId to player.duration.coerceAtLeast(0))
+                                                            player.start()
+                                                            playingAudioId = voiceId
+                                                        }
+                                                        setOnCompletionListener { player ->
+                                                            player.release()
+                                                            audioPlayer = null
+                                                            playingAudioId = null
+                                                        }
+                                                        setOnErrorListener { player, _, _ ->
+                                                            player.release(); audioPlayer = null; playingAudioId = null
+                                                            error = "Could not play this voice message."
+                                                            true
+                                                        }
+                                                        prepareAsync()
+                                                    }
                                                 }
-                                                prepareAsync()
+                                            }
+                                        ) {
+                                            Icon(
+                                                if (isVoicePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                contentDescription = if (isVoicePlaying) "Pause voice message" else "Play voice message",
+                                                tint = Color(0xFF46545A),
+                                                modifier = Modifier.size(34.dp)
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.weight(1f).height(38.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val waveformHeights = listOf(10,16,22,14,28,34,20,26,36,18,12,30,24,34,16,26,38,22,14,30,20,34,16,26)
+                                            waveformHeights.forEachIndexed { index, height ->
+                                                Box(
+                                                    Modifier.weight(1f).height(height.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(if (isVoicePlaying) RoyalBlue else Color(0xFF9CB8A3))
+                                                )
                                             }
                                         }
-                                    }) { Text(if (playingAudioId == (msg["id"] as String)) "Pause voice message" else "Play voice message") }
+                                        Text(
+                                            if (voiceDuration > 0) String.format(java.util.Locale.getDefault(), "%d:%02d", voiceDuration / 60000, (voiceDuration / 1000) % 60) else "Voice",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color(0xFF46545A)
+                                        )
+                                    }
                                 } else if (mediaUrl.isNotBlank()) {
                                     TextButton(onClick = {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
