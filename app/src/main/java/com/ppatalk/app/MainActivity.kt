@@ -10427,7 +10427,6 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         }
                     }
                 }
-                }
             }
         }
         if (showPhotoTagView) {
