@@ -13208,6 +13208,7 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, onOpenGro
 fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit, chatIdOverride: String? = null, groupParticipantIds: List<String> = emptyList(), onGroupChatCreated: (String, String, List<String>) -> Unit = { _, _, _ -> }) {
     val db = remember { FirebaseFirestore.getInstance() }
     val context = LocalContext.current
+    val keyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     val chatListState = rememberLazyListState()
     val chatScope = rememberCoroutineScope()
     val activity = context as? Activity
@@ -14037,33 +14038,40 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = !uploadingAttachment, onClick = { cameraCapture.launch(null) }) {
-                Icon(Icons.Default.CameraAlt, contentDescription = "Take photo", tint = RoyalBlue)
-            }
-            IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("image/*") }) {
-                Icon(Icons.Default.Image, contentDescription = "Choose photo", tint = RoyalBlue)
-            }
-            IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("video/*") }) {
-                Icon(Icons.Default.VideoLibrary, contentDescription = "Choose video", tint = RoyalBlue)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (keyboardVisible) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!keyboardVisible) {
+                IconButton(enabled = !uploadingAttachment, onClick = { cameraCapture.launch(null) }) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = "Take photo", tint = RoyalBlue)
+                }
+                IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("image/*") }) {
+                    Icon(Icons.Default.Image, contentDescription = "Choose photo", tint = RoyalBlue)
+                }
+                IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("video/*") }) {
+                    Icon(Icons.Default.VideoLibrary, contentDescription = "Choose video", tint = RoyalBlue)
+                }
             }
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text(if (isRecordingVoice) "Recording voice..." else "Type a message...") }, maxLines = 4)
+                placeholder = { Text(if (isRecordingVoice) "Recording voice..." else "Type a message...") },
+                maxLines = if (keyboardVisible) 1 else 4)
             if (isRecordingVoice) {
-                IconButton(onClick = { finishVoiceRecording(false) }) {
-                    Icon(Icons.Default.Close, contentDescription = "Cancel voice recording", tint = MaterialTheme.colorScheme.error)
+                if (!keyboardVisible) {
+                    IconButton(onClick = { finishVoiceRecording(false) }) {
+                        Icon(Icons.Default.Close, contentDescription = "Cancel voice recording", tint = MaterialTheme.colorScheme.error)
+                    }
                 }
                 IconButton(onClick = { finishVoiceRecording(true) }) {
                     Icon(Icons.Default.Send, contentDescription = "Send voice message", tint = RoyalBlue)
                 }
             } else {
-                IconButton(enabled = !uploadingVoice, onClick = {
-                    voicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                }) {
-                    Icon(Icons.Default.Mic, contentDescription = "Record voice message", tint = RoyalBlue)
+                if (!keyboardVisible) {
+                    IconButton(enabled = !uploadingVoice, onClick = {
+                        voicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }) {
+                        Icon(Icons.Default.Mic, contentDescription = "Record voice message", tint = RoyalBlue)
+                    }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             IconButton(enabled = draft.isNotBlank() && !sending, onClick = {
                 val messageText = draft.trim()
                 if (messageText.isNotBlank()) {
