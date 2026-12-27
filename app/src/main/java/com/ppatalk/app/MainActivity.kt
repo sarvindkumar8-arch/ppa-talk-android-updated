@@ -3671,8 +3671,12 @@ fun StoriesStrip(uid: String, displayName: String) {
                 .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
             ownerAccess.keys.forEach { ownerUid ->
                 if (ownerUid !in storyOwnerRegistrations) {
-                    storyOwnerRegistrations[ownerUid] = db.collection("stories")
-                        .whereEqualTo("uid", ownerUid)
+                    val ownerStoryQuery = db.collection("stories").whereEqualTo("uid", ownerUid)
+                    // Firestore rules require non-owner Story queries to prove the active-story
+                    // constraint in the query itself. Owners can still load their full archive.
+                    val visibleStoryQuery = if (ownerUid == uid) ownerStoryQuery
+                        else ownerStoryQuery.whereGreaterThan("expiresAt", com.google.firebase.Timestamp.now())
+                    storyOwnerRegistrations[ownerUid] = visibleStoryQuery
                         .addSnapshotListener { snapshot, exception ->
                             if (exception != null) {
                                 storyLoadError = "Stories load nahi ho paayi: ${exception.localizedMessage ?: "Firestore read failed"}"
