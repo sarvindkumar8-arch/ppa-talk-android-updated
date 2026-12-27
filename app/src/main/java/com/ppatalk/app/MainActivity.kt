@@ -4168,7 +4168,7 @@ fun StoryAvatarButton(story: Map<String, Any>, selected: Boolean, onClick: () ->
 }
 
 @Composable
-fun CreateStoryDialog(uid: String, displayName: String, onDismiss: () -> Unit, publishAsReel: Boolean = false, shareToStory: Boolean = false) {
+fun CreateStoryDialog(uid: String, displayName: String, onDismiss: () -> Unit, publishAsReel: Boolean = false, shareToStory: Boolean = false, reelAudience: String = "Public") {
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var selectedRemoteUrl by remember { mutableStateOf("") }
     var mediaType by remember { mutableStateOf("") }
@@ -4511,6 +4511,7 @@ Button(
                                 "storagePath" to storagePath,
                                 "mediaType" to mediaType,
                                 "postType" to "reel",
+                                "audience" to reelAudience.trim().lowercase().takeIf { it in listOf("public", "friends", "private") } .orEmpty().ifBlank { "public" },
                                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                             )
                             android.util.Log.i("PPA_STORY_PUBLISH", "stage=reel-firestore-create uid=$authenticatedUid pathPresent=${storagePath.isNotBlank()}")
@@ -8095,7 +8096,7 @@ fun CreatePostScreen(
     }
 
     if (showReelCreator) {
-        CreateStoryDialog(uid, displayName, onDismiss = { showReelCreator = false }, publishAsReel = true, shareToStory = reelShareToStory)
+        CreateStoryDialog(uid, displayName, onDismiss = { showReelCreator = false }, publishAsReel = true, shareToStory = reelShareToStory, reelAudience = reelAudience)
     }
     if (showPostCropDialog && selectedMedia != null && mediaType == "image") {
         PhotoCropDialog(
