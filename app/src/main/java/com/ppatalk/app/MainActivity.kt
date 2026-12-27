@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 // PPA Talk launcher branding: supplied logo icon and white-orange-yellow slogan.
 package com.ppatalk.app
 
