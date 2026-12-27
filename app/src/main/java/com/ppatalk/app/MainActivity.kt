@@ -11942,7 +11942,7 @@ private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Mod
     val groupAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !uploadingMedia) {
             uploadingMedia = true; error = ""
-            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val mime = mimeOverride ?: context.contentResolver.getType(uri) ?: "application/octet-stream"
             val ext = when { mime.startsWith("image/") -> "jpg"; mime.startsWith("video/") -> "mp4"; mime.startsWith("audio/") -> "m4a"; else -> "bin" }
             val path = "group_media/$groupId/$uid/" + System.currentTimeMillis() + ".$ext"
             val ref = FirebaseStorage.getInstance().reference.child(path)
@@ -13303,7 +13303,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var playingAudioId by remember { mutableStateOf<String?>(null) }
     var voiceDurationById by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    fun uploadChatMedia(uri: android.net.Uri) {
+    fun uploadChatMedia(uri: android.net.Uri, mimeOverride: String? = null) {
         if (uploadingAttachment) return
         uploadingAttachment = true
         error = ""
@@ -13343,7 +13343,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             val file = java.io.File(context.cacheDir, "chat_camera_" + System.currentTimeMillis() + ".jpg")
             runCatching {
                 java.io.FileOutputStream(file).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
-                uploadChatMedia(android.net.Uri.fromFile(file))
+                uploadChatMedia(android.net.Uri.fromFile(file), "image/jpeg")
             }.onFailure { error = it.localizedMessage ?: "Camera photo could not be prepared." }
         }
     }
