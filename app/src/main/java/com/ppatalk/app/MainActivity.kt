@@ -13243,37 +13243,6 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var savingGroupDetails by remember { mutableStateOf(false) }
 
     LaunchedEffect(showAddPeopleDialog, currentUid) {
-        if (showGroupDetails && isMessengerGroup) {
-        AlertDialog(onDismissRequest = { showGroupDetails = false }, title = { Text("Group information") },
-            text = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = messengerGroupName, onValueChange = { messengerGroupName = it.take(60) }, label = { Text("Group name") }, singleLine = true)
-                    TextButton(onClick = { groupPhotoPicker.launch("image/*") }) { Text("Change group photo") }
-                    Text("Members (" + messengerGroupMembers.size + ")", fontWeight = FontWeight.Bold)
-                    messengerGroupMembers.forEach { member ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(groupMemberNames[member] ?: if (member == currentUid) "You" else "Member", modifier = Modifier.weight(1f))
-                            if (member != currentUid && currentUid == messengerGroupCreatedBy) {
-                                TextButton(onClick = {
-                                    val updated = messengerGroupMembers - member
-                                    db.collection("chats").document(chatId).update("participantIds", updated, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                        .addOnFailureListener { error = it.localizedMessage ?: "Member remove failed" }
-                                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-                            }
-                        }
-                    }
-                    TextButton(onClick = { addPeopleSearch = ""; selectedAddPeople = emptySet(); showGroupDetails = false; showAddPeopleDialog = true }) { Text("Add people") }
-                }
-            },
-            confirmButton = { TextButton(enabled = !savingGroupDetails, onClick = {
-                savingGroupDetails = true
-                db.collection("chats").document(chatId).update("groupName", messengerGroupName.trim().ifBlank { "Group chat" }, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                    .addOnSuccessListener { savingGroupDetails = false; showGroupDetails = false }
-                    .addOnFailureListener { savingGroupDetails = false; error = it.localizedMessage ?: "Group update failed" }
-            }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { showGroupDetails = false }) { Text("Close") } }
-        )
-    }
     if (showAddPeopleDialog) {
             addPeopleSearch = ""
             selectedAddPeople = emptySet()
@@ -14437,6 +14406,37 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     }
 
 
+        if (showGroupDetails && isMessengerGroup) {
+        AlertDialog(onDismissRequest = { showGroupDetails = false }, title = { Text("Group information") },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = messengerGroupName, onValueChange = { messengerGroupName = it.take(60) }, label = { Text("Group name") }, singleLine = true)
+                    TextButton(onClick = { groupPhotoPicker.launch("image/*") }) { Text("Change group photo") }
+                    Text("Members (" + messengerGroupMembers.size + ")", fontWeight = FontWeight.Bold)
+                    messengerGroupMembers.forEach { member ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(groupMemberNames[member] ?: if (member == currentUid) "You" else "Member", modifier = Modifier.weight(1f))
+                            if (member != currentUid && currentUid == messengerGroupCreatedBy) {
+                                TextButton(onClick = {
+                                    val updated = messengerGroupMembers - member
+                                    db.collection("chats").document(chatId).update("participantIds", updated, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                        .addOnFailureListener { error = it.localizedMessage ?: "Member remove failed" }
+                                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { addPeopleSearch = ""; selectedAddPeople = emptySet(); showGroupDetails = false; showAddPeopleDialog = true }) { Text("Add people") }
+                }
+            },
+            confirmButton = { TextButton(enabled = !savingGroupDetails, onClick = {
+                savingGroupDetails = true
+                db.collection("chats").document(chatId).update("groupName", messengerGroupName.trim().ifBlank { "Group chat" }, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                    .addOnSuccessListener { savingGroupDetails = false; showGroupDetails = false }
+                    .addOnFailureListener { savingGroupDetails = false; error = it.localizedMessage ?: "Group update failed" }
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { showGroupDetails = false }) { Text("Close") } }
+        )
+    }
     if (showAddPeopleDialog) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { if (!creatingAddedPeopleGroup) showAddPeopleDialog = false },
