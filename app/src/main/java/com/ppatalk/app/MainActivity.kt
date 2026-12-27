@@ -10342,7 +10342,25 @@ fun ProfileScreen(uid: String, email: String, initialName: String, modifier: Mod
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        if (item.type == "video") {
+                        if (item.type == "video" && item.isPostRecord) {
+                            ReelFullscreenViewer(
+                                reels = listOf(FeedPost(
+                                    id = item.id, uid = uid,
+                                    authorName = displayName.ifBlank { username.ifBlank { "PPA CONNECT user" } },
+                                    text = item.caption, createdAt = if (item.createdAt > 0L) java.util.Date(item.createdAt) else null,
+                                    mediaUrl = item.url, mediaType = "video", postType = "reel",
+                                    storagePath = item.securePath.orEmpty()
+                                )),
+                                initialIndex = 0,
+                                currentUid = viewerUid,
+                                onClose = { selectedGalleryItem = null },
+                                onOpenUserProfile = { selectedGalleryItem = null },
+                                onHideReel = { },
+                                onCreateReel = { },
+                                onSearch = { },
+                                onOpenFriends = { }
+                            )
+                        } else if (item.type == "video") {
                             AndroidView(factory = { viewContext ->
                                 VideoView(viewContext).apply {
                                     setVideoURI(Uri.parse(item.url))
