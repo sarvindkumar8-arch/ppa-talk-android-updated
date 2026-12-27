@@ -13593,6 +13593,18 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     val chatId = remember(currentUid, friendUid, chatIdOverride) { chatIdOverride ?: listOf(currentUid, friendUid).sorted().joinToString("_") }
     val isMessengerGroup = chatIdOverride != null
     var messages by remember(chatId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+
+    LaunchedEffect(chatId, messages.size) {
+        if (!initialMessagesPositioned && messages.isNotEmpty()) {
+            // Wait until LazyColumn has measured the newly loaded message items.
+            androidx.compose.runtime.withFrameNanos { }
+            val lastItem = chatListState.layoutInfo.totalItemsCount - 1
+            if (lastItem >= 0) {
+                chatListState.scrollToItem(lastItem)
+                initialMessagesPositioned = true
+            }
+        }
+    }
     var draft by remember(chatId) { mutableStateOf("") }
     var sending by remember(chatId) { mutableStateOf(false) }
     var error by remember(chatId) { mutableStateOf("") }
@@ -14012,17 +14024,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         "expireAt" to doc.getTimestamp("expireAt"))
                                 }
                                 messages = loadedMessages
-                                // Position the first chat load at the newest message, not
-                                // at the start/middle of the conversation.
-                                if (!initialMessagesPositioned) {
-                                    initialMessagesPositioned = true
-                                    chatScope.launch {
-                                        kotlinx.coroutines.yield()
-                                        if (loadedMessages.isNotEmpty()) {
-                                            chatListState.scrollToItem(loadedMessages.lastIndex)
-                                        }
-                                    }
-                                }
+                                // Initial positioning is handled after Compose has
+                                // committed the new LazyColumn items (see LaunchedEffect below).
                                 // Best-effort read receipt; do not block displaying messages.
                                 chatRef.update(
                                     "lastReadAt_$currentUid", com.google.firebase.firestore.FieldValue.serverTimestamp(),
