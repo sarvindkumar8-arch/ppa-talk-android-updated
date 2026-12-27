@@ -13234,6 +13234,11 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var selectedAddPeople by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loadingAddPeopleFriends by remember { mutableStateOf(false) }
     var creatingAddedPeopleGroup by remember { mutableStateOf(false) }
+    var showGroupDetails by remember { mutableStateOf(false) }
+    var messengerGroupName by remember(chatId) { mutableStateOf(friendName) }
+    var messengerGroupPhoto by remember(chatId) { mutableStateOf("") }
+    var messengerGroupMembers by remember(chatId) { mutableStateOf(groupParticipantIds) }
+    var groupMemberNames by remember(chatId) { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     LaunchedEffect(showAddPeopleDialog, currentUid) {
         if (showAddPeopleDialog) {
@@ -13611,7 +13616,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
         ) {
             IconButton(modifier = Modifier.size(40.dp), onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Box(
-                Modifier.size(36.dp).clip(CircleShape).clickable { onOpenProfile() },
+                Modifier.size(42.dp).clip(CircleShape).clickable { if (isMessengerGroup) showGroupDetails = true else onOpenProfile() },
                 contentAlignment = Alignment.Center
             ) {
                 if (friendPhotoUrl.isNotBlank()) {
@@ -13631,10 +13636,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f).clickable { onOpenProfile() }) {
-                Text(friendName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).clickable { if (isMessengerGroup) showGroupDetails = true else onOpenProfile() }) {
+                Text(if (isMessengerGroup) messengerGroupName else friendName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(
-                    if (friendTyping) "typing..." else if (friendOnline) "Online" else "Offline",
+                    if (isMessengerGroup) "${messengerGroupMembers.size} members" else if (friendTyping) "typing..." else if (friendOnline) "Online" else "Offline",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (friendTyping || friendOnline) Color(0xFF269B62) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
