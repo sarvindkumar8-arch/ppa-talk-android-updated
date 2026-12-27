@@ -13723,14 +13723,25 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     }
                 }
                 val mine = msg["uid"] == currentUid
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                    Box {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                ) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                         Surface(
-                            color = if (mine) RoyalBlue else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (mine) RoyalBlue else Color.Transparent,
                             shape = MaterialTheme.shapes.large,
-                            modifier = Modifier.clickable { selectedMessageId = msg["id"] as String }
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .widthIn(max = 300.dp)
+                                .clickable { selectedMessageId = msg["id"] as String }
                         ) {
-                            Column(Modifier.widthIn(max = 280.dp)) {
+                            Column(
+                                Modifier
+                                    .widthIn(max = 300.dp)
+                                    .padding(horizontal = if (mine) 12.dp else 0.dp, vertical = if (mine) 8.dp else 2.dp)
+                            ) {
                                 if (msg["deletedForEveryone"] == true) {
                                     Text("🚫 This message was deleted", color = if (mine) Color.White.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 } else {
@@ -13777,16 +13788,19 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     Text("📌 Pinned message", style = MaterialTheme.typography.labelSmall,
                                         color = if (mine) Color.White.copy(alpha = 0.85f) else RoyalBlue)
                                 }
-                                Text(msg["text"] as? String ?: "",
-                                    color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    msg["text"] as? String ?: "",
+                                    color = MaterialTheme.colorScheme.onSurface.let { if (mine) Color.White else it },
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp)
+                                )
                                 val messageTimestamp = msgTimestamp
                                 if (messageTimestamp != null) {
                                     Text(
                                         chatRelativeTime(messageTimestamp) + " · " +
                                             java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
                                         modifier = Modifier.align(Alignment.End).padding(top = 3.dp, end = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                                        color = if (mine) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 val reactions = msg["reactions"] as? Map<*, *>
