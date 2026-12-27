@@ -6968,52 +6968,35 @@ fun CreatePostScreen(
                                     }
                             }
                             if (mediaType == "video" && reelShareToStory && !schedulePost) {
-                                val signedInUser = FirebaseAuth.getInstance().currentUser
                                 val storyPath = storagePath.trim()
-                                android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-story-start uid=$uid authUid=${signedInUser?.uid} pathPresent=${storyPath.isNotBlank()} pathPrefix=${storyPath.substringBefore('/')} mediaUrlPresent=${mediaUrl.isNotBlank()} region=asia-south1")
-                                if (signedInUser == null || signedInUser.uid != uid) {
-                                    message = "DIAG AUTH_MISMATCH: Reel Feed par hai, Story share nahi hui. Logout/login karein."
-                                    android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-auth-mismatch uid=$uid authUid=${signedInUser?.uid}")
+                                val storyUid = FirebaseAuth.getInstance().currentUser?.uid
+                                val storyAuthor = displayName.trim().ifBlank { "PPA Talk user" }.take(80)
+                                android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-direct-story-start uid=$uid authUid=$storyUid pathPresent=${storyPath.isNotBlank()} pathPrefix=${storyPath.substringBefore('/')}")
+                                if (storyUid == null || storyUid != uid) {
+                                    message = "Story save failed: login session does not match this account."
+                                    android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-auth-mismatch uid=$uid authUid=$storyUid")
                                 } else {
-                                    signedInUser.getIdToken(true)
-                                        .addOnSuccessListener {
-                                            android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-token-ok uid=$uid")
-                                            FirebaseFunctions.getInstance("asia-south1")
-                                                .getHttpsCallable("createStoryRecord")
-                                                .call(mapOf(
-                                                    "authorName" to displayName.trim().ifBlank { "PPA Talk user" }.take(80),
-                                                    "mediaType" to "video",
-                                                    "storagePath" to storyPath,
-                                                    "mediaUrl" to mediaUrl
-                                                ))
-                                                .addOnSuccessListener { result ->
-                                                    val data = result.data as? Map<*, *>
-                                                    val storyId = data?.get("storyId") as? String
-                                                    val diagnosticId = data?.get("diagnosticId")?.toString() ?: "not-returned"
-                                                    if (storyId.isNullOrBlank()) {
-                                                        message = "DIAG FUNCTION_INVALID_RESPONSE: Reel Feed par hai, Story ID nahi mili. ID=$diagnosticId"
-                                                        android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-callable-invalid-response diagnosticId=$diagnosticId keys=${data?.keys}")
-                                                    } else {
-                                                        message = "Reel Feed aur Story dono par publish hui. Diagnostic=$diagnosticId"
-                                                        android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-story-created storyId=$storyId diagnosticId=$diagnosticId")
-                                                    }
-                                                }
-                                                .addOnFailureListener { error ->
-                                                    val callableError = error as? com.google.firebase.functions.FirebaseFunctionsException
-                                                    val details = callableError?.details as? Map<*, *>
-                                                    val diagnosticId = details?.get("diagnosticId")?.toString() ?: "not-returned"
-                                                    val serverStage = details?.get("stage")?.toString() ?: "client-network-or-function"
-                                                    val reason = details?.get("reason")?.toString() ?: error.localizedMessage ?: "unknown"
-                                                    message = "DIAG STORY_CREATE_FAILED: code=${callableError?.code?.name ?: "UNKNOWN"} stage=$serverStage reason=$reason id=$diagnosticId"
-                                                    android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-callable-failed code=${callableError?.code?.name ?: "UNKNOWN"} serverStage=$serverStage diagnosticId=$diagnosticId pathPrefix=${storyPath.substringBefore('/')} uid=$uid", error)
-                                                }
+                                    val expiresAt = com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
+                                    val storyRecord = hashMapOf<String, Any>(
+                                        "uid" to uid,
+                                        "authorName" to storyAuthor,
+                                        "mediaUrl" to if (storyPath.isBlank()) mediaUrl else "",
+                                        "mediaType" to "video",
+                                        "storagePath" to storyPath,
+                                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                        "expiresAt" to expiresAt
+                                    )
+                                    db.collection("stories").add(storyRecord)
+                                        .addOnSuccessListener { storyRef ->
+                                            message = "Reel Feed aur Story dono par publish hui."
+                                            android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-direct-story-created storyId=${storyRef.id}")
                                         }
                                         .addOnFailureListener { error ->
-                                            message = "DIAG TOKEN_REFRESH_FAILED: " + (error.localizedMessage ?: error.javaClass.simpleName)
-                                            android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-token-failed uid=$uid", error)
+                                            message = "Reel Feed par publish hui, lekin Story save nahi hui: ${error.localizedMessage ?: "Firestore permission/error"}"
+                                            android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-direct-story-failed uid=$uid pathPrefix=${storyPath.substringBefore('/')}", error)
                                         }
                                 }
-                            } else if (mediaType == "video" && reelShareToStory && schedulePost) {
+                            }                            } else if (mediaType == "video" && reelShareToStory && schedulePost) {
                                 android.util.Log.w("PPA_STORY_DIAG", "stage=feed-reel-story-skipped reason=scheduled-post")
                                 message = "DIAG STORY_SKIPPED_SCHEDULED: Scheduled Reel abhi Story par share nahi hoti."
                             }
@@ -7415,34 +7398,10 @@ fun CreatePostScreen(
                                                     android.util.Log.e("PPA_REEL_STORY_FALLBACK", "Could not check for existing Story.", lookupError)
                                                 }
                                         }
-                                        val signedInUser = FirebaseAuth.getInstance().currentUser
-                                        if (signedInUser == null || signedInUser.uid != uid) {
-                                            saveStoryDirectlyAfterCallableFailure("login-session-expired")
-                                        } else {
-                                            signedInUser.getIdToken(true)
-                                                .addOnSuccessListener {
-                                                    FirebaseFunctions.getInstance("asia-south1")
-                                                        .getHttpsCallable("createStoryRecord")
-                                                        .call(mapOf(
-                                                            "authorName" to storyAuthor,
-                                                            "mediaType" to "video",
-                                                            "storagePath" to storagePath,
-                                                            "mediaUrl" to mediaUrl
-                                                        ))
-                                                        .addOnSuccessListener { result ->
-                                                            val data = result.data as? Map<*, *>
-                                                            val storyId = data?.get("storyId") as? String
-                                                            if (storyId.isNullOrBlank()) saveStoryDirectlyAfterCallableFailure("missing-story-id")
-                                                            else finishPublishing(true)
-                                                        }
-                                                        .addOnFailureListener { ex ->
-                                                            saveStoryDirectlyAfterCallableFailure(ex.localizedMessage ?: "callable-failed")
-                                                        }
-                                                }
-                                                .addOnFailureListener { ex ->
-                                                    saveStoryDirectlyAfterCallableFailure("token-refresh-failed: " + (ex.localizedMessage ?: "unknown"))
-                                                }
-                                        }
+                                        // Create the Reel Story record directly in Firestore.
+                                        // This removes the Cloud Function deployment/call dependency.
+                                        saveStoryDirectlyAfterCallableFailure("direct-firestore-primary")
+
                                     } else {
                                         finishPublishing(true)
                                     }
