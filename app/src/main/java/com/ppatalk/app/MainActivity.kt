@@ -3846,8 +3846,23 @@ fun StoriesStrip(uid: String, displayName: String) {
                     AndroidView(
                         factory = { viewContext ->
                             VideoView(viewContext).apply {
-                                setVideoURI(Uri.parse(secureStoryUrl))
-                                setOnPreparedListener { player -> player.isLooping = true; start() }
+                                setOnPreparedListener { player ->
+                                    player.isLooping = true
+                                    start()
+                                }
+                                setOnErrorListener { _, what, extra ->
+                                    android.util.Log.e("PpaStoryPlayback", "VideoView playback failed storyId=$storyId what=$what extra=$extra")
+                                    actionMessage = "Story video play nahi ho paaya. Dobara open karke dekhein."
+                                    true
+                                }
+                            }
+                        },
+                        update = { videoView ->
+                            // Secure Story URLs resolve asynchronously. AndroidView's factory
+                            // runs only once, so update the VideoView when the signed URL arrives.
+                            if (secureStoryUrl.startsWith("https://") && videoView.tag != secureStoryUrl) {
+                                videoView.tag = secureStoryUrl
+                                videoView.setVideoURI(Uri.parse(secureStoryUrl))
                             }
                         },
                         modifier = Modifier.fillMaxSize()
@@ -4088,8 +4103,19 @@ fun StoryPreviewCard(story: Map<String, Any>, onClick: () -> Unit) {
     }
     Card(onClick = onClick, modifier = Modifier.width(116.dp).fillMaxHeight()) {
         Box(Modifier.fillMaxSize()) {
-            AsyncImage(model = secureStoryUrl, contentDescription = "Story",
-                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (story["mediaType"] == "video") {
+                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.PlayCircleFilled, contentDescription = "Play Story video",
+                        tint = Color.White, modifier = Modifier.size(48.dp))
+                    if (secureStoryUrl.startsWith("MEDIA_ERROR:")) {
+                        Text("Video unavailable", color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            } else {
+                AsyncImage(model = secureStoryUrl, contentDescription = "Story",
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
             Surface(
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(42.dp),
                 shape = CircleShape, color = RoyalBlue, border = BorderStroke(2.dp, Color.White)
