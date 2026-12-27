@@ -2362,7 +2362,7 @@ private fun formatFeedPostTime(createdAt: Date, nowMillis: Long = System.current
     }
 }
 
-data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList(), val aiLabel: Boolean = false)
+data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList(), val aiLabel: Boolean = false, val viewCount: Long = 0L)
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
     "sunset" -> Brush.linearGradient(listOf(Color(0xFF6A00F4), Color(0xFFE100FF), Color(0xFFFF6A00)))
@@ -2745,10 +2745,30 @@ private fun ReelFullscreenViewer(
         }
     }
     val reel = reels.getOrNull(index) ?: return
+    var reelViewCount by remember(reel.id) { mutableLongStateOf(reel.viewCount) }
     val secureMediaUrl = rememberSecureMediaUrl("reel", reel.id, reel.storagePath, reel.mediaUrl)
 
+    DisposableEffect(reel.id) {
+        val viewRegistration = db.collection("posts").document(reel.id).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                android.util.Log.w("PpaReelViews", "Live view-count listener failed for reel=${reel.id}", error)
+            } else if (snapshot != null && snapshot.exists()) {
+                reelViewCount = snapshot.getLong("viewCount") ?: snapshot.getLong("views") ?: 0L
+            }
+        }
+        onDispose { viewRegistration.remove() }
+    }
+
     LaunchedEffect(reel.id, currentUid) {
-        kotlinx.coroutines.delay(3000)
+        if (currentUid.isNotBlank() && currentUid != reel.uid) {
+            kotlinx.coroutines.delay(3000)
+            FirebaseFunctions.getInstance("asia-south1")
+                .getHttpsCallable("recordReelView")
+                .call(mapOf("reelId" to reel.id))
+                .addOnFailureListener { error ->
+                    android.util.Log.w("PpaReelViews", "Could not record reel view id=${reel.id}", error)
+                }
+        }
         val tags = Regex("#[\\p{L}\\p{N}_]+|[\\p{L}\\p{N}]{3,}")
             .findAll(reel.text.lowercase())
             .map { it.value.removePrefix("#") }
@@ -3087,6 +3107,18 @@ private fun ReelFullscreenViewer(
                             tint = Color.White, modifier = Modifier.size(25.dp))
                     }
                     Text(commentCount.toString(), color = Color.White, fontSize = 11.sp, lineHeight = 12.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Icon(Icons.Default.Visibility, contentDescription = "Reel views",
+                        tint = Color.White, modifier = Modifier.size(25.dp))
+                    Text(
+                        when {
+                            reelViewCount >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", reelViewCount / 1_000_000.0)
+                            reelViewCount >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fK", reelViewCount / 1_000.0)
+                            else -> reelViewCount.toString()
+                        },
+                        color = Color.White, fontSize = 11.sp, lineHeight = 12.sp
+                    )
                 }
                 IconButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
@@ -11273,7 +11305,8 @@ fun PublicProfileScreen(
                             location = doc.getString("location").orEmpty(),
                             thumbnailUrl = doc.getString("thumbnailUrl").orEmpty(),
                             mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty())
-                                .ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) }
+                                .ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) },
+                            viewCount = doc.getLong("viewCount") ?: doc.getLong("views") ?: 0L
                         )
                     }.sortedByDescending { it.createdAt?.time ?: 0L }
                     profilePostsLoading = false
@@ -11769,8 +11802,25 @@ fun PublicProfileScreen(
                                     if (isVideo) {
                                         Icon(Icons.Default.PlayCircleFilled, contentDescription = "Reel",
                                             tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
-                                        Text("REEL", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.align(Alignment.BottomStart).padding(5.dp))
+                                        Row(
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(Color.Black.copy(alpha = 0.62f))
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Default.Visibility, contentDescription = "Views",
+                                                tint = Color.White, modifier = Modifier.size(12.dp))
+                                            Text(
+                                                when {
+                                                    post.viewCount >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", post.viewCount / 1_000_000.0)
+                                                    post.viewCount >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fK", post.viewCount / 1_000.0)
+                                                    else -> post.viewCount.toString()
+                                                },
+                                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
