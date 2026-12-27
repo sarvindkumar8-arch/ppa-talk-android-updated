@@ -14463,7 +14463,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 onGroupChatCreated(groupId, groupName, participants)
                             }.addOnFailureListener { exception ->
                                 creatingAddedPeopleGroup = false
-                                error = exception.localizedMessage ?: "Could not create group chat."
+                                error = "Group creation failed: ${exception.localizedMessage ?: "Firestore permission denied"}. Deploy latest Firestore rules and retry."
                             }
                         }) { Text(if (creatingAddedPeopleGroup) "Creating…" else "Create group") }
                     }
