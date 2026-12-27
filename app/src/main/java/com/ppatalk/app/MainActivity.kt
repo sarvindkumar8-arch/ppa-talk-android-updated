@@ -6952,14 +6952,26 @@ fun CreatePostScreen(
                                         message = "Post published, but groups could not be loaded."
                                     }
                             }
+                            fun finishPostPublish(finalMessage: String) {
+                                busy = false
+                                postText = ""
+                                selectedFeeling = ""
+                                selectedStatusTag = null
+                                selectedMedia = null
+                                selectedPostPhotos = emptyList()
+                                mediaType = ""
+                                success = true
+                                message = finalMessage
+                                onPublished()
+                            }
                             if (mediaType == "video" && reelShareToStory && !schedulePost) {
                                 val storyPath = storagePath.trim()
                                 val storyUid = FirebaseAuth.getInstance().currentUser?.uid
                                 val storyAuthor = displayName.trim().ifBlank { "PPA Talk user" }.take(80)
                                 android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-direct-story-start uid=$uid authUid=$storyUid pathPresent=${storyPath.isNotBlank()} pathPrefix=${storyPath.substringBefore('/')}")
                                 if (storyUid == null || storyUid != uid) {
-                                    message = "Story save failed: login session does not match this account."
                                     android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-auth-mismatch uid=$uid authUid=$storyUid")
+                                    finishPostPublish("Reel Feed par publish hui, lekin Story save nahi hui: login session mismatch.")
                                 } else {
                                     val expiresAt = com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
                                     val storyRecord = hashMapOf<String, Any>(
@@ -6973,28 +6985,20 @@ fun CreatePostScreen(
                                     )
                                     db.collection("stories").add(storyRecord)
                                         .addOnSuccessListener { storyRef ->
-                                            message = "Reel Feed aur Story dono par publish hui."
                                             android.util.Log.i("PPA_STORY_DIAG", "stage=feed-reel-direct-story-created storyId=${storyRef.id}")
+                                            finishPostPublish("Reel Feed aur Story dono par publish hui.")
                                         }
                                         .addOnFailureListener { error ->
-                                            message = "Reel Feed par publish hui, lekin Story save nahi hui: ${error.localizedMessage ?: "Firestore permission/error"}"
                                             android.util.Log.e("PPA_STORY_DIAG", "stage=feed-reel-direct-story-failed uid=$uid pathPrefix=${storyPath.substringBefore('/')}", error)
+                                            finishPostPublish("Reel Feed par publish hui, lekin Story save nahi hui: ${error.localizedMessage ?: "Firestore permission/error"}")
                                         }
                                 }
                             } else if (mediaType == "video" && reelShareToStory && schedulePost) {
                                 android.util.Log.w("PPA_STORY_DIAG", "stage=feed-reel-story-skipped reason=scheduled-post")
-                                message = "DIAG STORY_SKIPPED_SCHEDULED: Scheduled Reel abhi Story par share nahi hoti."
+                                finishPostPublish("Reel scheduled hui; scheduled publishing ke waqt Story par share hogi.")
+                            } else {
+                                finishPostPublish(if (schedulePost) "Post scheduled (automatic publishing requires scheduled backend support)." else "Your post was published!")
                             }
-                            busy = false
-                            postText = ""
-                            selectedFeeling = ""
-                            selectedStatusTag = null
-                            selectedMedia = null
-                            selectedPostPhotos = emptyList()
-                            mediaType = ""
-                            success = true
-                            message = if (schedulePost) "Post scheduled (automatic publishing requires scheduled backend support)." else "Your post was published!"
-                            onPublished()
                         }
                         .addOnFailureListener { ex ->
                             android.util.Log.e("PpaFeedUpload", "Firestore post document create failed", ex)
@@ -7335,57 +7339,28 @@ fun CreatePostScreen(
                                     if (reelShareToStory) {
                                         onReelUploadProgress("Saving Reel to Story", 100)
                                         val storyAuthor = displayName.trim().ifBlank { "PPA Talk user" }.take(80)
-                                        var storyFallbackStarted = false
-                                        fun saveStoryDirectlyAfterCallableFailure(reason: String) {
-                                            if (storyFallbackStarted) return
-                                            storyFallbackStarted = true
-                                            android.util.Log.w("PPA_REEL_STORY_FALLBACK", "Callable unavailable; attempting owner-verified Firestore fallback. reason=$reason path=$storagePath")
-                                            val storiesRef = db.collection("stories")
-                                            // Reuse a recent matching record if the callable succeeded server-side
-                                            // but its response was lost, avoiding duplicate Story bubbles.
-                                            storiesRef.whereEqualTo("uid", uid)
-                                                .whereEqualTo("storagePath", storagePath)
-                                                .limit(1).get()
-                                                .addOnSuccessListener { existing ->
-                                                    if (existing.documents.any { doc ->
-                                                        val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                                                        expiry > System.currentTimeMillis()
-                                                    }) {
-                                                        android.util.Log.i("PPA_REEL_STORY_FALLBACK", "Existing Story record found; no duplicate created.")
-                                                        finishPublishing(true)
-                                                    } else {
-                                                        val expiresAt = com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
-                                                        val storyRecord = hashMapOf<String, Any>(
-                                                            "uid" to uid,
-                                                            "authorName" to storyAuthor,
-                                                            "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
-                                                            "mediaType" to "video",
-                                                            "storagePath" to storagePath,
-                                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                                                            "expiresAt" to expiresAt
-                                                        )
-                                                        storiesRef.add(storyRecord)
-                                                            .addOnSuccessListener {
-                                                                android.util.Log.i("PPA_REEL_STORY_FALLBACK", "Story record created through Firestore fallback.")
-                                                                finishPublishing(true)
-                                                            }
-                                                            .addOnFailureListener { fallbackError ->
-                                                                finishPublishing(false)
-                                                                reelSettingsNotice = "error: Reel Feed par publish ho gayi, Story save nahi hui. Callable: $reason. Firestore: " +
-                                                                    (fallbackError.localizedMessage ?: "Permission denied")
-                                                                android.util.Log.e("PPA_REEL_STORY_FALLBACK", "Firestore fallback failed.", fallbackError)
-                                                            }
-                                                    }
-                                                }
-                                                .addOnFailureListener { lookupError ->
-                                                    finishPublishing(false)
-                                                    reelSettingsNotice = "error: Story verification failed: " + (lookupError.localizedMessage ?: reason)
-                                                    android.util.Log.e("PPA_REEL_STORY_FALLBACK", "Could not check for existing Story.", lookupError)
-                                                }
-                                        }
-                                        // Create the Reel Story record directly in Firestore.
-                                        // This removes the Cloud Function deployment/call dependency.
-                                        saveStoryDirectlyAfterCallableFailure("direct-firestore-primary")
+                                        // Publish the same uploaded Reel directly as a Story.
+                                        // Do not gate Story creation on a secondary lookup query/index.
+                                        val storyRecord = hashMapOf<String, Any>(
+                                            "uid" to uid,
+                                            "authorName" to storyAuthor,
+                                            "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "",
+                                            "mediaType" to "video",
+                                            "storagePath" to storagePath,
+                                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                            "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 24L * 60L * 60L * 1000L))
+                                        )
+                                        db.collection("stories").add(storyRecord)
+                                            .addOnSuccessListener { storyRef ->
+                                                android.util.Log.i("PPA_REEL_STORY_FALLBACK", "Story record created directly. id=${storyRef.id}")
+                                                finishPublishing(true)
+                                            }
+                                            .addOnFailureListener { storyError ->
+                                                finishPublishing(false)
+                                                reelSettingsNotice = "error: Reel Feed par publish ho gayi, Story save nahi hui: " +
+                                                    (storyError.localizedMessage ?: "Firestore permission denied")
+                                                android.util.Log.e("PPA_REEL_STORY_FALLBACK", "Direct Story creation failed.", storyError)
+                                            }
 
                                     } else {
                                         finishPublishing(true)
