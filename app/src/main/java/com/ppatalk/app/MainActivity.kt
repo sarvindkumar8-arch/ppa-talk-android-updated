@@ -13805,7 +13805,6 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 }
                                 }
                             }
-                        }
                         DropdownMenu(expanded = selectedMessageId == msg["id"], onDismissRequest = { selectedMessageId = null }) {
                             if (msg["deletedForEveryone"] != true && (msg["text"] as? String).orEmpty().isNotBlank()) {
                                 DropdownMenuItem(text = { Text("Copy message") }, onClick = {
