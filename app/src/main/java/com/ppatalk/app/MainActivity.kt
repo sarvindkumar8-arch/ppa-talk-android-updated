@@ -13190,6 +13190,7 @@ fun MessengerScreen(uid: String, onOpenChat: (String, String) -> Unit, modifier:
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifier: Modifier = Modifier, onBack: () -> Unit, onOpenProfile: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }
