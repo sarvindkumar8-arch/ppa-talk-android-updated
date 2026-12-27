@@ -13238,6 +13238,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var messengerGroupName by remember(chatId) { mutableStateOf(friendName) }
     var messengerGroupPhoto by remember(chatId) { mutableStateOf("") }
     var messengerGroupMembers by remember(chatId) { mutableStateOf(groupParticipantIds) }
+    var messengerGroupCreatedBy by remember(chatId) { mutableStateOf("") }
     var groupMemberNames by remember(chatId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var savingGroupDetails by remember { mutableStateOf(false) }
 
@@ -13252,7 +13253,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     messengerGroupMembers.forEach { member ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(groupMemberNames[member] ?: if (member == currentUid) "You" else "Member", modifier = Modifier.weight(1f))
-                            if (member != currentUid && currentUid == groupParticipantIds.firstOrNull()) {
+                            if (member != currentUid && currentUid == messengerGroupCreatedBy) {
                                 TextButton(onClick = {
                                     val updated = messengerGroupMembers - member
                                     db.collection("chats").document(chatId).update("participantIds", updated, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
@@ -13315,6 +13316,26 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     loadingAddPeopleFriends = false
                     error = "Friends list load nahi hui: ${exception.localizedMessage ?: "Please try again."}"
                 }
+        }
+    }
+    LaunchedEffect(chatId, isMessengerGroup) {
+        if (isMessengerGroup) {
+            db.collection("chats").document(chatId).addSnapshotListener { snap, _ ->
+                if (snap != null && snap.exists()) {
+                    messengerGroupName = snap.getString("groupName") ?: friendName
+                    messengerGroupPhoto = snap.getString("groupPhotoUrl").orEmpty()
+                    messengerGroupCreatedBy = snap.getString("createdBy").orEmpty()
+                    messengerGroupMembers = (snap.get("participantIds") as? List<*>)?.filterIsInstance<String>() ?: groupParticipantIds
+                }
+            }
+        }
+    }
+    LaunchedEffect(messengerGroupMembers, isMessengerGroup) {
+        if (isMessengerGroup) messengerGroupMembers.forEach { member ->
+            db.collection("profileDirectory").document(member).get().addOnSuccessListener { profile ->
+                val name = profile.getString("displayName") ?: profile.getString("username") ?: "PPA CONNECT user"
+                groupMemberNames = groupMemberNames + (member to name)
+            }
         }
     }
     var showPinnedMessages by remember { mutableStateOf(false) }
