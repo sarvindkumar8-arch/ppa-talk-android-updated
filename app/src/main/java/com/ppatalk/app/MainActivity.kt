@@ -11893,8 +11893,28 @@ fun PublicProfileScreen(
                                 } else {
                                     rememberSecureMediaUrl("image", post.id, post.mediaPaths.firstOrNull() ?: post.storagePath, post.mediaUrl)
                                 }
+                                var generatedFriendReelThumbnail by remember(post.id, mediaUrl, post.thumbnailUrl) {
+                                    mutableStateOf<android.graphics.Bitmap?>(null)
+                                }
+                                LaunchedEffect(post.id, mediaUrl, post.thumbnailUrl, isVideo) {
+                                    if (isVideo && post.thumbnailUrl.isBlank() && mediaUrl.startsWith("https://")) {
+                                        generatedFriendReelThumbnail = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                withMediaMetadataRetriever { retriever ->
+                                                    retriever.setDataSource(mediaUrl, HashMap<String, String>())
+                                                    retriever.getFrameAtTime(
+                                                        1_000_000L,
+                                                        android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                                                    )
+                                                }
+                                            }.onFailure { error ->
+                                                android.util.Log.w("PpaPublicProfile", "Friend Reel thumbnail extraction failed id=${post.id}", error)
+                                            }.getOrNull()
+                                        }
+                                    }
+                                }
                                 val thumbnail = post.thumbnailUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                                    ?: mediaUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
+                                    ?: if (isVideo) "" else mediaUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
                                 Box(
                                     Modifier.weight(1f).aspectRatio(if (isVideo) 0.5625f else 1f)
                                         .clip(MaterialTheme.shapes.small)
@@ -11904,7 +11924,14 @@ fun PublicProfileScreen(
                                             else selectedProfileMediaPost = post
                                         }
                                 ) {
-                                    if (thumbnail.isNotBlank()) {
+                                    if (isVideo && generatedFriendReelThumbnail != null) {
+                                        AsyncImage(
+                                            model = generatedFriendReelThumbnail,
+                                            contentDescription = "Friend reel thumbnail",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else if (thumbnail.isNotBlank()) {
                                         AsyncImage(
                                             model = thumbnail,
                                             contentDescription = if (isVideo) "Friend reel thumbnail" else "Friend photo",
@@ -11916,10 +11943,7 @@ fun PublicProfileScreen(
                                         Icon(Icons.Default.PlayCircleFilled, contentDescription = "Reel",
                                             tint = Color.White, modifier = Modifier.align(Alignment.Center).size(42.dp))
                                         Row(
-                                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(Color.Black.copy(alpha = 0.62f))
-                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
@@ -11931,7 +11955,13 @@ fun PublicProfileScreen(
                                                     post.viewCount >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fK", post.viewCount / 1_000.0)
                                                     else -> post.viewCount.toString()
                                                 },
-                                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                style = androidx.compose.ui.text.TextStyle(
+                                                    shadow = androidx.compose.ui.graphics.Shadow(
+                                                        color = Color.Black.copy(alpha = 0.85f),
+                                                        blurRadius = 5f
+                                                    )
+                                                )
                                             )
                                         }
                                     }
