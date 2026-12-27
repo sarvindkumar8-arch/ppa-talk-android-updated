@@ -14300,7 +14300,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }
         }
-    }   }
+    }
 
     if (incomingCallId != null && callController == null) {
         IncomingCallScreen(
