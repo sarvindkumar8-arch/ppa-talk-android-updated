@@ -13648,20 +13648,8 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
         }
         fun chatDateHeader(timestamp: com.google.firebase.Timestamp): String {
-            val date = timestamp.toDate()
-            val today = java.util.Calendar.getInstance()
-            val messageDay = java.util.Calendar.getInstance().apply { time = date }
-            val dayStart = today.clone() as java.util.Calendar
-            dayStart.set(java.util.Calendar.HOUR_OF_DAY, 0)
-            dayStart.set(java.util.Calendar.MINUTE, 0)
-            dayStart.set(java.util.Calendar.SECOND, 0)
-            dayStart.set(java.util.Calendar.MILLISECOND, 0)
-            val yesterdayStart = (dayStart.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
-            return when {
-                messageDay.timeInMillis >= dayStart.timeInMillis -> "Today"
-                messageDay.timeInMillis >= yesterdayStart.timeInMillis -> "Yesterday"
-                else -> java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(date)
-            }
+            return java.text.SimpleDateFormat("d MMM 'AT' HH:mm", java.util.Locale.ENGLISH)
+                .format(timestamp.toDate()).uppercase(java.util.Locale.ENGLISH)
         }
         val visibleMessages = if (messageSearchQuery.isBlank()) messages else messages.filter { message ->
             (message["text"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true) ||
@@ -13716,11 +13704,16 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                     java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(it.toDate())
                 }.orEmpty()
                 if (msgTimestamp != null && msgDayKey != previousDayKey) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
-                            Text(chatDateHeader(msgTimestamp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            chatDateHeader(msgTimestamp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                     }
                 }
                 val mine = msg["uid"] == currentUid
