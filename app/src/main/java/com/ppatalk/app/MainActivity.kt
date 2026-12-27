@@ -13492,6 +13492,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         "reactions" to (doc.get("reactions") as? Map<*, *>),
                                         "replyToText" to doc.getString("replyToText"),
                                         "deletedForEveryone" to (doc.getBoolean("deletedForEveryone") == true),
+                                        "createdAt" to doc.getTimestamp("createdAt"),
                                         "expireAt" to doc.getTimestamp("expireAt"))
                                 }
                                 // Best-effort read receipt; do not block displaying messages.
@@ -13579,6 +13580,40 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
         }
         HorizontalDivider()
+        var chatClockNow by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                chatClockNow = System.currentTimeMillis()
+            }
+        }
+        fun chatRelativeTime(timestamp: com.google.firebase.Timestamp): String {
+            val elapsed = (chatClockNow - timestamp.toDate().time).coerceAtLeast(0L)
+            val minutes = elapsed / 60_000L
+            val hours = elapsed / 3_600_000L
+            return when {
+                elapsed < 60_000L -> "Just now"
+                minutes < 60L -> "$minutes min ago"
+                hours < 24L -> "$hours h ago"
+                else -> java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(timestamp.toDate())
+            }
+        }
+        fun chatDateHeader(timestamp: com.google.firebase.Timestamp): String {
+            val date = timestamp.toDate()
+            val today = java.util.Calendar.getInstance()
+            val messageDay = java.util.Calendar.getInstance().apply { time = date }
+            val dayStart = today.clone() as java.util.Calendar
+            dayStart.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            dayStart.set(java.util.Calendar.MINUTE, 0)
+            dayStart.set(java.util.Calendar.SECOND, 0)
+            dayStart.set(java.util.Calendar.MILLISECOND, 0)
+            val yesterdayStart = (dayStart.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+            return when {
+                messageDay.timeInMillis >= dayStart.timeInMillis -> "Today"
+                messageDay.timeInMillis >= yesterdayStart.timeInMillis -> "Yesterday"
+                else -> java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(date)
+            }
+        }
         val visibleMessages = if (messageSearchQuery.isBlank()) messages else messages.filter { message ->
             (message["text"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true) ||
                 (message["replyToText"] as? String).orEmpty().contains(messageSearchQuery, ignoreCase = true)
@@ -13622,6 +13657,23 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 }
             }
             items(visibleMessages, key = { it["id"] as String }) { msg ->
+                val msgTimestamp = msg["createdAt"] as? com.google.firebase.Timestamp
+                val msgDayKey = msgTimestamp?.let {
+                    java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(it.toDate())
+                }.orEmpty()
+                val previousIndex = visibleMessages.indexOf(msg) - 1
+                val previousTimestamp = if (previousIndex >= 0) visibleMessages[previousIndex]["createdAt"] as? com.google.firebase.Timestamp else null
+                val previousDayKey = previousTimestamp?.let {
+                    java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(it.toDate())
+                }.orEmpty()
+                if (msgTimestamp != null && msgDayKey != previousDayKey) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                            Text(chatDateHeader(msgTimestamp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 val mine = msg["uid"] == currentUid
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Box {
@@ -13679,10 +13731,11 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 }
                                 Text(msg["text"] as? String ?: "",
                                     color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface)
-                                val messageTimestamp = msg["createdAt"] as? com.google.firebase.Timestamp
+                                val messageTimestamp = msgTimestamp
                                 if (messageTimestamp != null) {
                                     Text(
-                                        java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
+                                        chatRelativeTime(messageTimestamp) + " · " +
+                                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
                                         modifier = Modifier.align(Alignment.End).padding(top = 3.dp, end = 2.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (mine) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
