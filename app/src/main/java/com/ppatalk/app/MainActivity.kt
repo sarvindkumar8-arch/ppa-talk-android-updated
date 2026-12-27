@@ -3127,7 +3127,7 @@ private fun ReelFullscreenViewer(
                         }
                     }
                 }
-                if (reel.text.isNotBlank()) Text(reel.text, color = Color.White,
+                if (showReelCaptions && reel.text.isNotBlank()) Text(reel.text, color = Color.White,
                     modifier = Modifier.padding(top = 9.dp), maxLines = 3)
             }
 
