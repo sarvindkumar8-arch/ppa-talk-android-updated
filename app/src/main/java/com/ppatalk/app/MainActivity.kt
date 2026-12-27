@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Canvas
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -2831,7 +2832,8 @@ private fun ReelFullscreenViewer(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)
+        Box(Modifier.fillMaxWidth().fillMaxHeight(if (showComments) 0.52f else 1f)
+            .align(Alignment.TopCenter).background(Color.Black).animateContentSize()
             .pointerInput(index, reels.size) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { _, amount -> dragAmount += amount },
@@ -3558,7 +3560,121 @@ private fun ReelFullscreenViewer(
             dismissButton = { TextButton(onClick = { showDeleteReelConfirm = false }) { Text("Cancel") } }
         )
     }
-    if (showComments) PostCommentsDialog(reel, currentUid) { showComments = false }
+    if (showComments) {
+        val reelCommentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        ModalBottomSheet(
+            onDismissRequest = { showComments = false },
+            sheetState = reelCommentsSheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            dragHandle = {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.width(38.dp).height(4.dp).background(
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape))
+                    Text("Comments", modifier = Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        ) {
+            ReelCommentsBottomSheet(reel, currentUid)
+        }
+    }
+}
+
+@Composable
+private fun ReelCommentsBottomSheet(post: FeedPost, currentUid: String) {
+    var comments by remember(post.id) { mutableStateOf<List<FeedComment>>(emptyList()) }
+    var commentText by remember(post.id) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var currentName by remember(currentUid) { mutableStateOf("PPA CONNECT user") }
+    val db = remember { FirebaseFirestore.getInstance() }
+    DisposableEffect(post.id) {
+        val registration = db.collection("posts").document(post.id).collection("comments")
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .addSnapshotListener { snapshot, _ ->
+                if (snapshot != null) comments = snapshot.documents.map { doc ->
+                    FeedComment(doc.id, doc.getString("uid").orEmpty(),
+                        doc.getString("authorName") ?: "PPA CONNECT user",
+                        doc.getString("text").orEmpty(), doc.getString("parentId").orEmpty(),
+                        doc.getTimestamp("createdAt")?.toDate())
+                }
+            }
+        onDispose { registration.remove() }
+    }
+    LaunchedEffect(currentUid) {
+        db.collection("publicProfiles").document(currentUid).get().addOnSuccessListener { profile ->
+            currentName = profile.getString("displayName")?.takeIf { it.isNotBlank() } ?: currentName
+        }
+    }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.58f)) {
+        val topLevel = comments.filter { it.parentId.isBlank() }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (topLevel.isEmpty()) item {
+                Text("No comments yet. Be the first to comment!",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(topLevel, key = { it.id }) { comment ->
+                Column(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        UserProfileAvatar(comment.uid, 36.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(comment.authorName, fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge)
+                            Text(comment.text, style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 3.dp))
+                            val replies = comments.filter { it.parentId == comment.id }
+                            replies.forEach { reply ->
+                                Row(Modifier.padding(start = 8.dp, top = 8.dp),
+                                    verticalAlignment = Alignment.Top) {
+                                    Icon(Icons.Default.SubdirectoryArrowRight, contentDescription = null,
+                                        tint = Orange, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Column {
+                                        Text(reply.authorName, fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.labelMedium)
+                                        Text(reply.text, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = commentText, onValueChange = { commentText = it },
+                modifier = Modifier.weight(1f), singleLine = false, maxLines = 3,
+                placeholder = { Text("Comment as $currentName") },
+                shape = RoundedCornerShape(24.dp)
+            )
+            IconButton(enabled = !sending && commentText.isNotBlank() && commentText.trim().length <= 1000,
+                onClick = {
+                    sending = true
+                    val payload = hashMapOf(
+                        "uid" to currentUid, "authorName" to currentName,
+                        "text" to commentText.trim(), "parentId" to "",
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )
+                    db.collection("posts").document(post.id).collection("comments").add(payload)
+                        .addOnSuccessListener { commentText = ""; sending = false }
+                        .addOnFailureListener { error ->
+                            sending = false
+                            android.util.Log.e("PpaReelComments", "Comment send failed", error)
+                        }
+                }) {
+                Icon(Icons.Default.Send, contentDescription = "Send comment", tint = RoyalBlue)
+            }
+        }
+    }
 }
 
 private data class PpaAdCampaign(val id: String, val name: String, val advertiser: String, val destinationUrl: String)
