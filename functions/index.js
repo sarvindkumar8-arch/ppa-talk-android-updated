@@ -465,7 +465,6 @@ exports.getActiveStoriesPage = onCall({
   if (cursor) query = query.startAfter(Number(cursor.expiresAtMs), cursor.storyId);
   const indexPage = await query.get();
 
-  const { canViewerReadStory } = require("./story-access");
   const ownerAccessCache = new Map();
   async function getOwnerAccess(ownerUid) {
     if (!ownerAccessCache.has(ownerUid)) {
