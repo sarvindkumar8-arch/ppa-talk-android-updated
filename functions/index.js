@@ -560,7 +560,6 @@ exports.getFeedPage = onCall({
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > session.orderedIds.length) {
     throw new HttpsError("invalid-argument", "Feed cursor is out of range.");
   }
-  const ids = session.orderedIds.slice(offset, offset + pageSize);
   const ownerAccessCache = new Map();
   async function canReadOwner(ownerUid, audience) {
     if (ownerUid === viewerUid) return true;
@@ -584,49 +583,73 @@ exports.getFeedPage = onCall({
     }
     return canViewerReadPost({ viewerUid, ownerUid, audience, ...(await ownerAccessCache.get(ownerUid)) });
   }
+
+  // Skip deleted or newly private entries without returning a short/empty page
+  // whenever more ranked IDs are available. Bound work to five page sizes so
+  // a single callable cannot scan the entire session on every request.
   const posts = [];
-  for (const id of ids) {
-    const snap = await db.collection("posts").doc(id).get();
-    if (!snap.exists) continue;
-    const post = snap.data() || {};
-    const ownerUid = post.uid;
-    if (typeof ownerUid !== "string" || !ownerUid) continue;
-    const audience = ["public", "friends", "private"].includes(post.audience) ? post.audience : "public";
-    if (!await canReadOwner(ownerUid, audience)) continue;
-    const createdAt = post.createdAt || snap.createTime;
-    // Return only fields consumed by Android; never expose the full Firestore document.
-    const postData = {
-      uid: post.uid,
-      authorName: post.authorName || "",
-      text: post.text || "",
-      createdAtMillis: createdAt?.toMillis?.() || null,
-      mediaUrl: post.mediaUrl || "",
-      mediaType: post.mediaType || "",
-      postType: post.postType || "post",
-      storagePath: post.storagePath || "",
-      textBackgroundStyle: post.textBackgroundStyle || "",
-      textFontFamily: post.textFontFamily || "Sans",
-      textFontColor: post.textFontColor || "AUTO",
-      textShadowColor: post.textShadowColor || "00000000",
-      textBold: post.textBold === true,
-      textItalic: post.textItalic === true,
-      textSizeStyle: post.textSizeStyle || "Normal",
-      statusType: post.statusType || "",
-      statusEmoji: post.statusEmoji || "",
-      statusLabel: post.statusLabel || "",
-      statusDetail: post.statusDetail || "",
-      location: post.location || "",
-      thumbnailUrl: post.thumbnailUrl || "",
-      mediaPaths: Array.isArray(post.mediaPaths) ? post.mediaPaths.filter((path) => typeof path === "string") : [],
-      aiLabel: post.aiLabel === true,
-      viewCount: Number.isFinite(Number(post.viewCount)) ? Number(post.viewCount) : 0
-    };
-    posts.push({ id, post: postData });
+  const returnedIds = new Set();
+  const maxScan = Math.min(session.orderedIds.length - offset, pageSize * 5);
+  let nextOffset = offset;
+  while (nextOffset < session.orderedIds.length &&
+      nextOffset - offset < maxScan && posts.length < pageSize) {
+    const chunkEnd = Math.min(
+      session.orderedIds.length,
+      offset + maxScan,
+      nextOffset + Math.min(30, pageSize * 2)
+    );
+    const ids = session.orderedIds.slice(nextOffset, chunkEnd);
+    const rows = await Promise.all(ids.map(async (id) => {
+      const snap = await db.collection("posts").doc(id).get();
+      if (!snap.exists) return null;
+      const post = snap.data() || {};
+      const ownerUid = post.uid;
+      if (typeof ownerUid !== "string" || !ownerUid) return null;
+      const audience = ["public", "friends", "private"].includes(post.audience) ? post.audience : "public";
+      if (!await canReadOwner(ownerUid, audience)) return null;
+      const createdAt = post.createdAt || snap.createTime;
+      // Return only fields consumed by Android; never expose the full Firestore document.
+      const postData = {
+        uid: post.uid,
+        authorName: post.authorName || "",
+        text: post.text || "",
+        createdAtMillis: createdAt?.toMillis?.() || null,
+        mediaUrl: post.mediaUrl || "",
+        mediaType: post.mediaType || "",
+        postType: post.postType || "post",
+        storagePath: post.storagePath || "",
+        textBackgroundStyle: post.textBackgroundStyle || "",
+        textFontFamily: post.textFontFamily || "Sans",
+        textFontColor: post.textFontColor || "AUTO",
+        textShadowColor: post.textShadowColor || "00000000",
+        textBold: post.textBold === true,
+        textItalic: post.textItalic === true,
+        textSizeStyle: post.textSizeStyle || "Normal",
+        statusType: post.statusType || "",
+        statusEmoji: post.statusEmoji || "",
+        statusLabel: post.statusLabel || "",
+        statusDetail: post.statusDetail || "",
+        location: post.location || "",
+        thumbnailUrl: post.thumbnailUrl || "",
+        mediaPaths: Array.isArray(post.mediaPaths) ? post.mediaPaths.filter((path) => typeof path === "string") : [],
+        aiLabel: post.aiLabel === true,
+        viewCount: Number.isFinite(Number(post.viewCount)) ? Number(post.viewCount) : 0
+      };
+      return { id, post: postData };
+    }));
+    rows.forEach((row) => {
+      if (row && posts.length < pageSize && !returnedIds.has(row.id)) {
+        posts.push(row);
+        returnedIds.add(row.id);
+      }
+    });
+    nextOffset = chunkEnd;
   }
-  if (ids.length) {
+
+  if (returnedIds.size) {
     const seenBatch = db.batch();
     const seenAt = FieldValue.serverTimestamp();
-    posts.forEach(({ id }) => {
+    returnedIds.forEach((id) => {
       seenBatch.set(
         db.collection("users").doc(viewerUid).collection("recentFeedSeen").doc(id),
         { seenAt },
@@ -635,7 +658,6 @@ exports.getFeedPage = onCall({
     });
     await seenBatch.commit();
   }
-  const nextOffset = offset + ids.length;
   return { posts, sessionId, nextCursor: nextOffset < session.orderedIds.length
     ? { offset: nextOffset } : null, scanned: session.orderedIds.length };
 });
