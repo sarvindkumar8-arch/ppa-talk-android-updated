@@ -3830,6 +3830,7 @@ fun HomeFeed(
             delay(60_000)
         }
     }
+    val feedListState = rememberLazyListState()
     var feedSessionId by remember(currentUid) { mutableStateOf("") }
     var feedCursor by remember(currentUid) { mutableStateOf<Map<String, Any>?>(null) }
     var feedHasMore by remember(currentUid) { mutableStateOf(false) }
@@ -3911,6 +3912,18 @@ fun HomeFeed(
     LaunchedEffect(currentUid) {
         loadPersonalizedFeedPage(true)
     }
+    // Prefetch the next ranked page shortly before the current list ends.
+    LaunchedEffect(feedListState, feedHasMore, feedPageLoading, loading, posts.size) {
+        androidx.compose.runtime.snapshotFlow {
+            val layout = feedListState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+            layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - 5
+        }.collect { nearEnd ->
+            if (nearEnd && feedHasMore && !feedPageLoading && !loading) {
+                loadPersonalizedFeedPage(false)
+            }
+        }
+    }
     DisposableEffect(currentUid) {
         val registration = FirebaseFirestore.getInstance().collection("users").document(currentUid)
             .collection("blockedUsers").addSnapshotListener { snapshot, _ ->
@@ -3919,7 +3932,8 @@ fun HomeFeed(
         onDispose { registration.remove() }
     }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+    LazyColumn(state = feedListState, modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         item {
             HomeComposerCard(
                 uid = currentUid,
