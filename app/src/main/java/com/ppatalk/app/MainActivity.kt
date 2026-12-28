@@ -4081,31 +4081,71 @@ fun HomeFeed(
                             Icon(Icons.Default.Close, contentDescription = "Hide suggestions", modifier = Modifier.size(18.dp))
                         }
                     }
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(peopleToSuggest, key = { it.uid }) { person ->
-                            Card(Modifier.width(148.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.size(74.dp).clickable { onOpenUserProfile(person.uid) }) {
-                                        PPAUserAvatar(person.uid, person.photoUrl, 74.dp)
+                            var mutualFriendIds by remember(person.uid) { mutableStateOf<List<String>>(emptyList()) }
+                            DisposableEffect(person.uid, friendUids) {
+                                val mutualReg = feedDb.collection("friends").document(person.uid).collection("list")
+                                    .addSnapshotListener { snap, _ ->
+                                        mutualFriendIds = snap?.documents?.map { it.id }
+                                            ?.filter { it in friendUids }?.distinct().orEmpty()
                                     }
-                                    Text(person.name, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                        modifier = Modifier.fillMaxWidth().clickable { onOpenUserProfile(person.uid) },
-                                        textAlign = TextAlign.Center)
-                                    Text("Suggested for you", style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    Button(onClick = {
-                                        sendFriendRequestSafely(feedDb, currentUid, person.uid, displayName, person.name) { success, _ ->
-                                            if (success) pendingRequestUids = pendingRequestUids + person.uid
+                                onDispose { mutualReg.remove() }
+                            }
+                            Card(Modifier.width(230.dp), shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                    Box(Modifier.fillMaxWidth().height(190.dp).clickable { onOpenUserProfile(person.uid) }
+                                        .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                                        if (person.photoUrl.isNotBlank()) {
+                                            AsyncImage(model = person.photoUrl, contentDescription = "Profile photo of ${person.name}",
+                                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        } else {
+                                            Icon(Icons.Default.AccountCircle, contentDescription = null,
+                                                modifier = Modifier.size(100.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                    }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp)) {
-                                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Add Friend", maxLines = 1, fontSize = 12.sp)
                                     }
-                                    TextButton(onClick = { dismissedSuggestionUids = dismissedSuggestionUids + person.uid },
-                                        modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
-                                        Text("Remove", fontSize = 12.sp)
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text(person.name, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.fillMaxWidth().clickable { onOpenUserProfile(person.uid) })
+                                        if (mutualFriendIds.isNotEmpty()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Row {
+                                                    mutualFriendIds.take(3).forEach { mutualUid ->
+                                                        Box(Modifier.padding(end = 3.dp).size(24.dp)) {
+                                                            PPAUserAvatar(mutualUid, "", 24.dp)
+                                                        }
+                                                    }
+                                                }
+                                                Text("${mutualFriendIds.size} mutual friend${if (mutualFriendIds.size == 1) "" else "s"}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                            }
+                                        } else {
+                                            Text("Suggested for you", style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Button(onClick = {
+                                                sendFriendRequestSafely(feedDb, currentUid, person.uid, displayName, person.name) { success, _ ->
+                                                    if (success) pendingRequestUids = pendingRequestUids + person.uid
+                                                }
+                                            }, modifier = Modifier.weight(1f).height(42.dp),
+                                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Add friend", maxLines = 1, fontSize = 12.sp)
+                                            }
+                                            OutlinedButton(onClick = {
+                                                dismissedSuggestionUids = dismissedSuggestionUids + person.uid
+                                            }, modifier = Modifier.weight(1f).height(42.dp),
+                                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                                                Text("Remove", maxLines = 1, fontSize = 12.sp)
+                                            }
+                                        }
                                     }
                                 }
                             }
