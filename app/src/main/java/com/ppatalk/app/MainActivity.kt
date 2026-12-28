@@ -3854,8 +3854,13 @@ fun HomeFeed(
     reelUploadProgress: Int = 0,
     onDismissReelUploadStatus: () -> Unit = {}
 ) {
-    var posts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    val feedContext = LocalContext.current.applicationContext
+    var posts by remember(currentUid) {
+        mutableStateOf(OfflineFeedSnapshotCache.read(feedContext, currentUid))
+    }
+    var loading by remember(currentUid) {
+        mutableStateOf(OfflineFeedSnapshotCache.read(feedContext, currentUid).isEmpty())
+    }
     var error by remember { mutableStateOf("") }
     var selectedPost by remember { mutableStateOf<FeedPost?>(null) }
     var selectedFeedReel by remember { mutableStateOf<FeedPost?>(null) }
@@ -3870,10 +3875,6 @@ fun HomeFeed(
     var dismissedSuggestionUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var liveFeedRooms by remember(currentUid) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var liveFeedLoading by remember(currentUid) { mutableStateOf(false) }
-    val feedContext = LocalContext.current.applicationContext
-    val cachedFeedPosts = remember(currentUid) { OfflineFeedSnapshotCache.read(feedContext, currentUid) }
-    if (posts.isEmpty() && cachedFeedPosts.isNotEmpty()) posts = cachedFeedPosts
-    if (cachedFeedPosts.isNotEmpty() && loading) loading = false
     val feedDb = remember { FirebaseFirestore.getInstance() }
     DisposableEffect(currentUid) {
         // Friend suggestions only need a small candidate pool; avoid downloading the
