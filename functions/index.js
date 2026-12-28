@@ -2448,8 +2448,18 @@ exports.recordReelView = onCall(
       throw new HttpsError("invalid-argument", "A valid playback event ID is required.");
     }
 
+    const watchedMs = Number(request.data?.watchedMs || 0);
+    const durationMs = Number(request.data?.durationMs || 0);
+    if (!Number.isFinite(watchedMs) || !Number.isFinite(durationMs) ||
+        watchedMs < 0 || durationMs < 0 || watchedMs > 60 * 60 * 1000 ||
+        durationMs > 60 * 60 * 1000 || (durationMs > 0 && watchedMs > durationMs * 1.5)) {
+      throw new HttpsError("invalid-argument", "Invalid Reel watch duration.");
+    }
+
     const postRef = db.collection("posts").doc(reelId);
     const eventRef = postRef.collection("views").doc(eventId);
+    const interactionRef = db.collection("users").doc(viewerUid)
+      .collection("reelInteractions").doc(reelId);
     const result = await db.runTransaction(async (tx) => {
       const postSnap = await tx.get(postRef);
       if (!postSnap.exists) {
@@ -2466,8 +2476,28 @@ exports.recordReelView = onCall(
       const currentCount = Number(post.viewCount ?? post.views ?? 0);
       const safeCount = Number.isFinite(currentCount) && currentCount >= 0 ? currentCount : 0;
       const existingEvent = await tx.get(eventRef);
+      const interactionSnap = await tx.get(interactionRef);
       if (existingEvent.exists) {
         return { counted: false, viewCount: safeCount };
+      }
+
+      const tags = Array.isArray(post.tags) ? post.tags :
+        (Array.isArray(post.hashtags) ? post.hashtags : []);
+      const normalizedTags = tags.filter((tag) => typeof tag === "string")
+        .map((tag) => tag.trim().toLowerCase().replace(/^#/, "").slice(0, 40))
+        .filter(Boolean).slice(0, 20);
+      const qualifiedWatch = durationMs >= 1000 && watchedMs >= Math.min(3000, durationMs * 0.5);
+      if (qualifiedWatch) {
+        const previousWeight = Number(interactionSnap.get("weight") || 0);
+        tx.set(interactionRef, {
+          reelId,
+          creatorUid: post.uid || "",
+          tags: normalizedTags,
+          weight: Math.min(5, Math.max(1, previousWeight + 1)),
+          watchedMs: Math.min(watchedMs, durationMs),
+          durationMs,
+          watchedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
       }
 
       tx.create(eventRef, {
