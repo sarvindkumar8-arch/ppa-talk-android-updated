@@ -306,7 +306,7 @@ fun MarketplaceScreen(
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.DeleteOutline, null); Text("Remove listing") }
                     } else {
                         if (p.fulfillmentOptions.isEmpty()) {
-                            Text("Contact the seller to agree on handover. This older listing cannot use test checkout yet.",
+                            Text("Contact the seller to agree on payment and handover.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedButton(onClick = { selected = null; onOpenChat(p.sellerId, p.sellerName) }, modifier = Modifier.fillMaxWidth()) {
