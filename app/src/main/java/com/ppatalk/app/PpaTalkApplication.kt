@@ -25,7 +25,7 @@ internal class SecureStorageUrlKeyer : Keyer<String> {
             segments.contains("o") -> {
                 val marker = segments.indexOf("o")
                 if (marker >= 0 && marker + 1 < segments.size) {
-                    Uri.decode(segments.drop(marker + 1).joinToString("/"))
+                    segments.drop(marker + 1).joinToString("/")
                 } else ""
             }
             // Google Cloud Storage signed URL: /<bucket>/<object-path>
