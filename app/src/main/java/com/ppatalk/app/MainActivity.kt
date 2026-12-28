@@ -2895,7 +2895,12 @@ private fun ReelFullscreenViewer(
                         val playbackEventId = java.util.UUID.randomUUID().toString()
                         FirebaseFunctions.getInstance("asia-south1")
                             .getHttpsCallable("recordReelView")
-                            .call(mapOf("reelId" to reel.id, "eventId" to playbackEventId))
+                            .call(mapOf(
+                                "reelId" to reel.id,
+                                "eventId" to playbackEventId,
+                                "watchedMs" to watchedMs,
+                                "durationMs" to durationMs
+                            ))
                             .addOnFailureListener { error ->
                                 android.util.Log.w("PpaReelViews",
                                     "Could not record qualified playback id=${reel.id} event=$playbackEventId", error)
