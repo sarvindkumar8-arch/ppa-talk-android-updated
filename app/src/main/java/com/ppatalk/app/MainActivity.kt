@@ -5794,11 +5794,11 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
             }
         }
         val likesRef = db.collection("posts").document(post.id).collection("likes")
-        likesRef.get().addOnSuccessListener { snapshot ->
-            likeCount = snapshot.size()
-        }
-        db.collection("posts").document(post.id).collection("comments").get()
-            .addOnSuccessListener { snapshot -> commentCount = snapshot.size() }
+        likesRef.count().get(com.google.firebase.firestore.AggregateSource.SERVER)
+            .addOnSuccessListener { snapshot -> likeCount = snapshot.count.toInt() }
+        db.collection("posts").document(post.id).collection("comments").count()
+            .get(com.google.firebase.firestore.AggregateSource.SERVER)
+            .addOnSuccessListener { snapshot -> commentCount = snapshot.count.toInt() }
     }
 
     DisposableEffect(post.id, currentUid) {
