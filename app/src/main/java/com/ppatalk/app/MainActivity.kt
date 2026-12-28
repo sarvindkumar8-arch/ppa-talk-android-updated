@@ -337,8 +337,10 @@ private fun rememberSecureMediaUrl(
             if (authUser == null) {
                 resolvedUrl = "MEDIA_ERROR:No signed-in Firebase user."
             } else {
-                // Force refresh before callable invocation to ensure the callable receives a current ID token.
-                authUser.getIdToken(true)
+                // Reuse Firebase's cached ID token while it is valid. Firebase refreshes it
+                // automatically when expired; forcing a refresh for every image/video caused
+                // an extra network round-trip per media item and made the whole feed feel slow.
+                authUser.getIdToken(false)
                     .addOnSuccessListener {
                         FirebaseFunctions.getInstance("asia-south1")
                             .getHttpsCallable("getSecureMediaUrl")
