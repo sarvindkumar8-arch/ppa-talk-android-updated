@@ -41,7 +41,12 @@ android {
             if (hasCustomSigning) signingConfig = signingConfigs.getByName("custom")
         }
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             if (hasCustomSigning) signingConfig = signingConfigs.getByName("custom")
         }
     }
