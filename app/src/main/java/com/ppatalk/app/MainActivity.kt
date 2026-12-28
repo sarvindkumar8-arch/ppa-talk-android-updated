@@ -3918,13 +3918,20 @@ fun HomeFeed(
     DisposableEffect(currentUid) {
         // Friend suggestions only need a small candidate pool; avoid downloading the
         // entire profile directory every time any user directory entry changes.
-        val peopleReg = feedDb.collection("profileDirectory").limit(40).addSnapshotListener { snap, _ ->
-            if (snap != null) suggestedPeople = snap.documents.mapNotNull { doc ->
-                if (doc.id == currentUid) null else PPAUser(doc.id,
-                    doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "PPA CONNECT user",
-                    doc.getString("photoUrl").orEmpty())
+        // Suggestions are a lightweight candidate shelf, not live presence data.
+        // Fetch the small candidate pool once per HomeFeed entry instead of keeping
+        // a 40-document directory listener active for the whole visit.
+        feedDb.collection("profileDirectory").limit(40).get()
+            .addOnSuccessListener { snap ->
+                suggestedPeople = snap.documents.mapNotNull { doc ->
+                    if (doc.id == currentUid) null else PPAUser(doc.id,
+                        doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "PPA CONNECT user",
+                        doc.getString("photoUrl").orEmpty())
+                }
             }
-        }
+            .addOnFailureListener { error ->
+                android.util.Log.w("PpaFeed", "Friend suggestions load failed", error)
+            }
         val friendsReg = feedDb.collection("friends").document(currentUid).collection("list")
             .addSnapshotListener { snap, _ -> friendUids = snap?.documents?.map { it.id }?.toSet().orEmpty() }
         val sentReg = feedDb.collection("friendRequests").whereEqualTo("fromUid", currentUid)
@@ -3932,7 +3939,7 @@ fun HomeFeed(
                 pendingRequestUids = snap?.documents?.filter { it.getString("status") == "pending" }
                     ?.mapNotNull { it.getString("toUid") }?.toSet().orEmpty()
             }
-        onDispose { peopleReg.remove(); friendsReg.remove(); sentReg.remove() }
+        onDispose { friendsReg.remove(); sentReg.remove() }
     }
     val feedLifecycleOwner = LocalLifecycleOwner.current
     var feedIsForeground by remember {
