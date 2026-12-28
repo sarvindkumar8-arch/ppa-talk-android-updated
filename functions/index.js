@@ -448,7 +448,7 @@ exports.getFeedPage = onCall({
   }
   await consumeRateLimit("feed-page", viewerUid, 90, 15 * 60 * 1000);
   const { rankFeedCandidates } = require("./feed-ranking");
-  const sessionId = request.data?.sessionId;
+  let sessionId = request.data?.sessionId;
   const cursor = request.data?.cursor || null;
   let sessionRef;
   let session;
