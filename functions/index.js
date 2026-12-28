@@ -428,6 +428,131 @@ exports.syncActiveStoryIndex = onDocumentWritten({
 });
 
 /**
+ * Returns a privacy-checked page of active Story metadata.
+ * Media URLs and Storage paths are deliberately omitted; Android must still
+ * obtain media through getSecureMediaUrl, which independently checks access.
+ */
+exports.getActiveStoriesPage = onCall({
+  region: REGION,
+  enforceAppCheck: false,
+  maxInstances: 20,
+  timeoutSeconds: 60
+}, async (request) => {
+  const viewerUid = request.auth?.uid;
+  if (!viewerUid) throw new HttpsError("unauthenticated", "Sign in to view Stories.");
+  const pageSize = Number(request.data?.pageSize || 20);
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 30) {
+    throw new HttpsError("invalid-argument", "Story page size must be between 1 and 30.");
+  }
+  await consumeRateLimit("active-stories-page", viewerUid, 90, 15 * 60 * 1000);
+
+  const cursor = request.data?.cursor || null;
+  if (cursor !== null && (
+      typeof cursor !== "object" ||
+      !Number.isFinite(Number(cursor.expiresAtMs)) ||
+      !Number.isSafeInteger(Number(cursor.expiresAtMs)) ||
+      typeof cursor.storyId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,150}$/.test(cursor.storyId)
+  )) {
+    throw new HttpsError("invalid-argument", "Invalid Story page cursor.");
+  }
+
+  const scanLimit = Math.min(150, Math.max(50, pageSize * 5));
+  let query = db.collection("activeStoryIndex")
+    .orderBy("expiresAtMs", "desc")
+    .orderBy(FieldPath.documentId(), "desc")
+    .limit(scanLimit);
+  if (cursor) query = query.startAfter(Number(cursor.expiresAtMs), cursor.storyId);
+  const indexPage = await query.get();
+
+  const { canViewerReadStory } = require("./story-access");
+  const ownerAccessCache = new Map();
+  async function getOwnerAccess(ownerUid) {
+    if (!ownerAccessCache.has(ownerUid)) {
+      ownerAccessCache.set(ownerUid, (async () => {
+        const refs = [
+          db.collection("publicProfiles").doc(ownerUid),
+          db.collection("friends").doc(ownerUid).collection("list").doc(viewerUid),
+          db.collection("friendRequests").doc(ownerUid + "_" + viewerUid),
+          db.collection("friendRequests").doc(viewerUid + "_" + ownerUid),
+          db.collection("users").doc(viewerUid).collection("blockedUsers").doc(ownerUid),
+          db.collection("users").doc(ownerUid).collection("blockedUsers").doc(viewerUid)
+        ];
+        const [profile, friendLink, forward, reverse, viewerBlocked, ownerBlocked] =
+          await db.getAll(...refs);
+        const accepted = friendLink.exists &&
+          ((forward.exists && forward.get("status") === "accepted") ||
+           (reverse.exists && reverse.get("status") === "accepted"));
+        return {
+          profileIsPublic: profile.exists && profile.get("profileVisibility") === "public",
+          isAcceptedFriend: accepted,
+          isBlocked: viewerBlocked.exists || ownerBlocked.exists
+        };
+      })());
+    }
+    return ownerAccessCache.get(ownerUid);
+  }
+
+  const nowMs = Date.now();
+  const evaluated = await Promise.all(indexPage.docs.map(async (indexDoc) => {
+    const indexed = indexDoc.data() || {};
+    const ownerUid = typeof indexed.ownerUid === "string" ? indexed.ownerUid : "";
+    if (!ownerUid || indexed.storyId !== indexDoc.id) return null;
+    const source = await db.collection("stories").doc(indexDoc.id).get();
+    if (!source.exists) return null;
+    const story = source.data() || {};
+    if (story.uid !== ownerUid) return null;
+
+    const createdAtMs = story.createdAt?.toMillis?.() ??
+      (story.createdAt instanceof Date ? story.createdAt.getTime() : null);
+    const explicitExpiryMs = story.expiresAt?.toMillis?.() ??
+      (story.expiresAt instanceof Date ? story.expiresAt.getTime() : null);
+    const expiresAtMs = explicitExpiryMs ??
+      (Number.isFinite(createdAtMs) ? createdAtMs + 24 * 60 * 60 * 1000 : null);
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) return null;
+
+    const access = await getOwnerAccess(ownerUid);
+    if (!canViewerReadStory({
+      viewerUid,
+      ownerUid,
+      ...access,
+      audience: story.audience || ""
+    })) return null;
+
+    return {
+      indexDoc,
+      story: {
+        storyId: indexDoc.id,
+        ownerUid,
+        authorName: typeof story.authorName === "string" ? story.authorName : "",
+        mediaType: story.mediaType === "video" ? "video" : "image",
+        createdAtMs: Number.isFinite(createdAtMs) ? createdAtMs : null,
+        expiresAtMs
+      }
+    };
+  }));
+
+  const visible = evaluated.filter(Boolean);
+  const stories = visible.slice(0, pageSize).map((item) => item.story);
+  let nextCursor = null;
+  if (visible.length > pageSize) {
+    const lastReturned = visible[pageSize - 1].indexDoc;
+    nextCursor = {
+      expiresAtMs: Number(lastReturned.get("expiresAtMs")),
+      storyId: lastReturned.id
+    };
+  } else if (indexPage.size === scanLimit) {
+    const lastScanned = indexPage.docs[indexPage.docs.length - 1];
+    nextCursor = {
+      expiresAtMs: Number(lastScanned.get("expiresAtMs")),
+      storyId: lastScanned.id
+    };
+  }
+
+  return { stories, nextCursor };
+});
+
+/**
  * Maintains a server-only, minimal index for paginated Feed/Reels reads.
  * The index deliberately contains no media URLs or profile details; callers
  * must still authorize against the source post before returning its content.
