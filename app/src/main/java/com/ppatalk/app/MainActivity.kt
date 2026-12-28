@@ -3791,8 +3791,24 @@ fun HomeFeed(
             }
         onDispose { peopleReg.remove(); friendsReg.remove(); sentReg.remove() }
     }
-    LaunchedEffect(currentUid) {
-        while (true) {
+    val feedLifecycleOwner = LocalLifecycleOwner.current
+    var feedIsForeground by remember {
+        mutableStateOf(feedLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(feedLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> feedIsForeground = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> feedIsForeground = false
+                else -> Unit
+            }
+        }
+        feedLifecycleOwner.lifecycle.addObserver(observer)
+        feedIsForeground = feedLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose { feedLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(currentUid, feedIsForeground) {
+        while (feedIsForeground) {
             liveFeedLoading = liveFeedRooms.isEmpty()
             FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("listLiveArenaRooms").call()
                 .addOnSuccessListener { result ->
@@ -3803,7 +3819,9 @@ fun HomeFeed(
                     liveFeedLoading = false
                 }
                 .addOnFailureListener { liveFeedLoading = false }
-            delay(30_000)
+            // Live room discovery is not latency-critical; reduce callable traffic and
+            // stop polling entirely while the app is backgrounded or the feed is inactive.
+            delay(60_000)
         }
     }
     DisposableEffect(currentUid) {
