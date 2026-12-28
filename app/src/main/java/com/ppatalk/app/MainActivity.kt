@@ -13993,6 +13993,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
     var messages by remember(chatId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
 
     var draft by remember(chatId) { mutableStateOf("") }
+    var showChatEmojiPicker by remember { mutableStateOf(false) }
     var sending by remember(chatId) { mutableStateOf(false) }
     var error by remember(chatId) { mutableStateOf("") }
     var callController by remember { mutableStateOf<PpaCallController?>(null) }
@@ -14616,13 +14617,25 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 val mine = msg["uid"] == currentUid
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                    if (!mine) {
+                        Box(Modifier.padding(end = 7.dp).size(34.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                            if (friendPhotoUrl.isNotBlank()) {
+                                AsyncImage(model = friendPhotoUrl, contentDescription = "$friendName profile photo",
+                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            } else {
+                                Icon(Icons.Default.AccountCircle, contentDescription = "Profile photo",
+                                    modifier = Modifier.fillMaxSize(), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                         Column(
                             modifier = Modifier
                                 .widthIn(max = 300.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(topStart = if (mine) 18.dp else 5.dp, topEnd = if (mine) 5.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
                                 .combinedClickable(
                                     onClick = {
                                         val id = msg["id"] as String
@@ -14636,9 +14649,12 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         selectedMessageId = null
                                     }
                                 )
-                                .background(if ((msg["id"] as String) in selectedMessageIds) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
-                                    RoundedCornerShape(4.dp))
-                                .padding(horizontal = 0.dp, vertical = 2.dp),
+                                .background(
+                                    if ((msg["id"] as String) in selectedMessageIds) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                    else if (mine) Color(0xFF1118B8) else Color(0xFFF0F1F4),
+                                    RoundedCornerShape(topStart = if (mine) 18.dp else 5.dp, topEnd = if (mine) 5.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                                )
+                                .padding(horizontal = 13.dp, vertical = 9.dp),
                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                         ) {
                                 if (msg["deletedForEveryone"] == true) {
@@ -14738,7 +14754,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 }
                                 if (!(mediaUrl.isNotBlank() && mediaType.startsWith("audio/"))) Text(
                                     msg["text"] as? String ?: "",
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = if (mine) Color.White else Color(0xFF171717),
                                     modifier = Modifier.fillMaxWidth(),
                                     textAlign = if (mine) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp)
@@ -14895,72 +14911,90 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 IconButton(enabled = !uploadingAttachment, onClick = { cameraCapture.launch(null) }) {
                     Icon(Icons.Default.CameraAlt, contentDescription = "Take photo", tint = RoyalBlue)
                 }
-                IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("image/*") }) {
-                    Icon(Icons.Default.Image, contentDescription = "Choose photo", tint = RoyalBlue)
-                }
-                IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("video/*") }) {
-                    Icon(Icons.Default.VideoLibrary, contentDescription = "Choose video", tint = RoyalBlue)
+                IconButton(enabled = !uploadingAttachment, onClick = { attachmentPicker.launch("*/*") }) {
+                    Icon(Icons.Default.Image, contentDescription = "Choose photo or video", tint = RoyalBlue)
                 }
             }
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text(if (isRecordingVoice) "Recording voice..." else "Type a message...") },
-                maxLines = if (keyboardVisible) 1 else 4)
-            if (isRecordingVoice) {
-                if (!keyboardVisible) {
-                    IconButton(onClick = { finishVoiceRecording(false) }) {
-                        Icon(Icons.Default.Close, contentDescription = "Cancel voice recording", tint = MaterialTheme.colorScheme.error)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(if (isRecordingVoice) "Recording voice..." else "Message") },
+                singleLine = keyboardVisible,
+                maxLines = if (keyboardVisible) 1 else 3,
+                shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = Color(0xFFF1F2F6),
+                    focusedContainerColor = Color(0xFFF1F2F6),
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = Color.Transparent
+                ),
+                trailingIcon = {
+                    Box {
+                        IconButton(onClick = { showChatEmojiPicker = true }) {
+                            Icon(Icons.Default.EmojiEmotions, contentDescription = "Choose emoji", tint = Color(0xFF1019A8))
+                        }
+                        DropdownMenu(expanded = showChatEmojiPicker, onDismissRequest = { showChatEmojiPicker = false }) {
+                            listOf("😀", "😂", "🥰", "😍", "😊", "😭", "👍", "❤️", "🙏", "🔥").forEach { emoji ->
+                                DropdownMenuItem(text = { Text(emoji, fontSize = 22.sp) }, onClick = {
+                                    draft += emoji
+                                    showChatEmojiPicker = false
+                                })
+                            }
+                        }
                     }
+                }
+            )
+            if (isRecordingVoice) {
+                IconButton(onClick = { finishVoiceRecording(false) }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel voice recording", tint = MaterialTheme.colorScheme.error)
                 }
                 IconButton(onClick = { finishVoiceRecording(true) }) {
                     Icon(Icons.Default.Send, contentDescription = "Send voice message", tint = RoyalBlue)
                 }
-            } else {
-                if (!keyboardVisible) {
-                    IconButton(enabled = !uploadingVoice, onClick = {
-                        voicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                    }) {
-                        Icon(Icons.Default.Mic, contentDescription = "Record voice message", tint = RoyalBlue)
-                    }
+            } else if (!keyboardVisible && draft.isBlank()) {
+                IconButton(enabled = !uploadingVoice, onClick = {
+                    voicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }) {
+                    Icon(Icons.Default.Mic, contentDescription = "Record voice message", tint = RoyalBlue)
                 }
             }
-            Spacer(Modifier.width(4.dp))
-            IconButton(enabled = draft.isNotBlank() && !sending, onClick = {
-                val messageText = draft.trim()
-                if (messageText.isNotBlank()) {
-                    sending = true; error = ""
-                    val chatRef = db.collection("chats").document(chatId)
-                    val messageData = hashMapOf<String, Any>(
-                        "uid" to currentUid, "text" to messageText,
-                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            IconButton(enabled = !sending && (draft.isNotBlank() || !isRecordingVoice), onClick = {
+                val messageText = draft.trim().ifBlank { "👍" }
+                sending = true
+                error = ""
+                val chatRef = db.collection("chats").document(chatId)
+                val messageData = hashMapOf<String, Any>(
+                    "uid" to currentUid, "text" to messageText,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                replyToId?.let { messageData["replyToId"] = it; messageData["replyToText"] = replyToText }
+                if (autoDeleteSeconds > 0L) {
+                    messageData["expireAt"] = com.google.firebase.Timestamp(
+                        java.util.Date(System.currentTimeMillis() + autoDeleteSeconds * 1000L)
                     )
-                    replyToId?.let { messageData["replyToId"] = it; messageData["replyToText"] = replyToText }
-                    if (autoDeleteSeconds > 0L) {
-                        messageData["expireAt"] = com.google.firebase.Timestamp(
-                            java.util.Date(System.currentTimeMillis() + autoDeleteSeconds * 1000L)
-                        )
-                    }
-                    // Send directly to the messages subcollection; avoid rewriting participantIds.
-                    chatRef.collection("messages").add(messageData)
-                        .addOnSuccessListener {
-                            draft = ""; sending = false
-                            replyToId = null; replyToText = ""
-                            // Keep the chat preview in sync without reading the parent chat
-                            // or writing another participant's unreadCount field. Firestore
-                            // rules intentionally allow each user to update only their own
-                            // unread counter; the old recipient-counter update caused a
-                            // PERMISSION_DENIED banner after an otherwise successful send.
-                            chatRef.update(
-                                "lastMessage", messageText,
-                                "lastMessageAt", com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                                "lastSenderUid", currentUid,
-                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
-                            ).addOnFailureListener { exception ->
-                                android.util.Log.w("PPA_CHAT_SEND", "Message sent; chat preview sync failed for chatId=$chatId", exception)
-                            }
-                        }
-                        .addOnFailureListener { sending = false; error = it.localizedMessage ?: "Message send failed. Check Firestore rules." }
                 }
-            }) { Icon(Icons.Default.Send, contentDescription = "Send message", tint = RoyalBlue) }
+                chatRef.collection("messages").add(messageData)
+                    .addOnSuccessListener {
+                        draft = ""; sending = false
+                        replyToId = null; replyToText = ""
+                        chatRef.update(
+                            "lastMessage", messageText,
+                            "lastMessageAt", com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                            "lastSenderUid", currentUid,
+                            "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        ).addOnFailureListener { exception ->
+                            android.util.Log.w("PPA_CHAT_SEND", "Message sent; chat preview sync failed for chatId=$chatId", exception)
+                        }
+                    }
+                    .addOnFailureListener { sending = false; error = it.localizedMessage ?: "Message send failed. Check Firestore rules." }
+            }) {
+                Icon(
+                    if (draft.isBlank() && !isRecordingVoice) Icons.Default.ThumbUp else Icons.Default.Send,
+                    contentDescription = if (draft.isBlank() && !isRecordingVoice) "Send like" else "Send message",
+                    tint = RoyalBlue
+                )
+            }
         }
     }
 
