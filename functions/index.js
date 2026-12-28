@@ -440,31 +440,119 @@ exports.getFeedPage = onCall({
 }, async (request) => {
   const viewerUid = request.auth?.uid;
   if (!viewerUid) throw new HttpsError("unauthenticated", "Sign in to view the feed.");
-
   const kind = request.data?.kind || "feed";
-  if (!["feed", "reels"].includes(kind)) {
-    throw new HttpsError("invalid-argument", "Feed kind must be feed or reels.");
-  }
-  const requestedSize = Number(request.data?.pageSize || 20);
-  if (!Number.isInteger(requestedSize) || requestedSize < 1 || requestedSize > 30) {
+  if (!["feed", "reels"].includes(kind)) throw new HttpsError("invalid-argument", "Feed kind must be feed or reels.");
+  const pageSize = Number(request.data?.pageSize || 20);
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 30) {
     throw new HttpsError("invalid-argument", "Page size must be between 1 and 30.");
   }
-
-  const cursor = request.data?.cursor || null;
-  let cursorTimestamp = null;
-  let cursorPostId = null;
-  if (cursor !== null) {
-    const millis = Number(cursor.createdAtMillis);
-    if (!Number.isFinite(millis) || millis <= 0 ||
-        typeof cursor.postId !== "string" || !cursor.postId.trim()) {
-      throw new HttpsError("invalid-argument", "Invalid feed cursor.");
-    }
-    cursorTimestamp = require("firebase-admin/firestore").Timestamp.fromMillis(millis);
-    cursorPostId = cursor.postId;
-  }
-
   await consumeRateLimit("feed-page", viewerUid, 90, 15 * 60 * 1000);
-
+  const { rankFeedCandidates } = require("./feed-ranking");
+  const sessionId = request.data?.sessionId;
+  const cursor = request.data?.cursor || null;
+  let sessionRef;
+  let session;
+  if (cursor !== null || sessionId) {
+    if (typeof sessionId !== "string" || !/^[A-Za-z0-9_-]{20,80}$/.test(sessionId) ||
+        !cursor || !Number.isInteger(Number(cursor.offset)) || Number(cursor.offset) < 0) {
+      throw new HttpsError("invalid-argument", "A valid feed session cursor is required.");
+    }
+    sessionRef = db.collection("users").doc(viewerUid).collection("feedSessions").doc(sessionId);
+    const snap = await sessionRef.get();
+    if (!snap.exists || snap.get("kind") !== kind || snap.get("expiresAt")?.toMillis?.() <= Date.now()) {
+      throw new HttpsError("failed-precondition", "Feed session expired. Refresh to load a new feed.");
+    }
+    session = snap.data();
+  } else {
+    const now = Date.now();
+    const [viewer, friendSnap, interactionSnap, seenSnap] = await Promise.all([
+      db.collection("users").doc(viewerUid).get(),
+      db.collection("friends").doc(viewerUid).collection("list").get(),
+      db.collection("users").doc(viewerUid).collection("reelInteractions").get(),
+      db.collection("users").doc(viewerUid).collection("recentFeedSeen")
+        .where("seenAt", ">", new Date(now - 30 * 24 * 60 * 60 * 1000)).limit(1000).get()
+    ]);
+    const watchedTagWeights = {};
+    const creatorWeights = {};
+    interactionSnap.docs.forEach((doc) => {
+      const weight = Math.max(1, Math.min(5, Number(doc.get("weight") || 1)));
+      (Array.isArray(doc.get("tags")) ? doc.get("tags") : []).forEach((tag) => {
+        const key = String(tag).toLowerCase();
+        watchedTagWeights[key] = Math.min(25, (watchedTagWeights[key] || 0) + weight);
+      });
+      const creator = doc.get("creatorUid");
+      if (typeof creator === "string") creatorWeights[creator] = Math.min(25, (creatorWeights[creator] || 0) + weight);
+    });
+    const friendUids = new Set(friendSnap.docs.map((doc) => doc.id));
+    const recentlySeenIds = new Set(seenSnap.docs.map((doc) => doc.id));
+    const ownerAccessCache = new Map();
+    async function canReadOwner(ownerUid, audience) {
+      if (ownerUid === viewerUid) return true;
+      if (!ownerAccessCache.has(ownerUid)) {
+        ownerAccessCache.set(ownerUid, (async () => {
+          const refs = [
+            db.collection("publicProfiles").doc(ownerUid),
+            db.collection("friends").doc(ownerUid).collection("list").doc(viewerUid),
+            db.collection("friendRequests").doc(ownerUid + "_" + viewerUid),
+            db.collection("friendRequests").doc(viewerUid + "_" + ownerUid),
+            db.collection("users").doc(viewerUid).collection("blockedUsers").doc(ownerUid),
+            db.collection("users").doc(ownerUid).collection("blockedUsers").doc(viewerUid)
+          ];
+          const [profile, friendLink, forward, reverse, viewerBlocked, ownerBlocked] = await db.getAll(...refs);
+          const accepted = friendLink.exists &&
+            ((forward.exists && forward.get("status") === "accepted") ||
+             (reverse.exists && reverse.get("status") === "accepted"));
+          return { profileIsPublic: profile.exists && profile.get("profileVisibility") === "public",
+            isAcceptedFriend: accepted, isBlocked: viewerBlocked.exists || ownerBlocked.exists };
+        })());
+      }
+      const access = await ownerAccessCache.get(ownerUid);
+      return canViewerReadPost({ viewerUid, ownerUid, audience, ...access });
+    }
+    const candidates = [];
+    let last = null;
+    let scanned = 0;
+    while (scanned < 1000 && candidates.length < 1000) {
+      let query = db.collection("feedPostIndex").orderBy("createdAt", "desc")
+        .orderBy(FieldPath.documentId(), "desc").limit(100);
+      if (last) query = query.startAfter(last.get("createdAt"), last.id);
+      const page = await query.get();
+      if (page.empty) break;
+      const rows = await Promise.all(page.docs.map(async (doc) => {
+        const idx = doc.data() || {};
+        if (typeof idx.ownerUid !== "string" || !idx.ownerUid) return null;
+        const postSnap = await db.collection("posts").doc(doc.id).get();
+        if (!postSnap.exists) return null;
+        const post = postSnap.data() || {};
+        if (post.uid !== idx.ownerUid) return null;
+        const audience = ["public", "friends", "private"].includes(post.audience) ? post.audience : "public";
+        if (!await canReadOwner(idx.ownerUid, audience)) return null;
+        const video = post.mediaType === "video" || post.postType === "reel" || post.postType === "reels";
+        if (kind === "reels" && !video) return null;
+        const createdAt = idx.createdAt || post.createdAt || postSnap.createTime;
+        return { id: doc.id, ownerUid: idx.ownerUid, tags: post.tags || post.hashtags || [],
+          caption: post.caption || "", createdAtMillis: createdAt?.toMillis?.() || now,
+          postType: post.postType || "", mediaType: post.mediaType || "" };
+      }));
+      rows.forEach((row) => { if (row) candidates.push(row); });
+      scanned += page.size;
+      last = page.docs[page.docs.length - 1];
+      if (page.size < 100) break;
+    }
+    const ranked = rankFeedCandidates(candidates, {
+      interests: viewer.get("interests") || "",
+      watchedTagWeights, creatorWeights, friendUids, recentlySeenIds
+    }, { nowMs: now, seed: createHash("sha256").update(viewerUid + ":" + now + ":" + Math.random()).digest("hex") });
+    const id = createHash("sha256").update(viewerUid + ":" + now + ":" + Math.random()).digest("hex").slice(0, 32);
+    sessionRef = db.collection("users").doc(viewerUid).collection("feedSessions").doc(id);
+    session = { ownerUid: viewerUid, kind, orderedIds: ranked.map((item) => item.id),
+      createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(now + 2 * 60 * 60 * 1000) };
+    await sessionRef.create(session);
+    sessionId = id;
+  }
+  const offset = Number(cursor?.offset || 0);
+  if (offset > session.orderedIds.length) throw new HttpsError("invalid-argument", "Feed cursor is out of range.");
+  const ids = session.orderedIds.slice(offset, offset + pageSize);
   const ownerAccessCache = new Map();
   async function canReadOwner(ownerUid, audience) {
     if (ownerUid === viewerUid) return true;
@@ -478,87 +566,34 @@ exports.getFeedPage = onCall({
           db.collection("users").doc(viewerUid).collection("blockedUsers").doc(ownerUid),
           db.collection("users").doc(ownerUid).collection("blockedUsers").doc(viewerUid)
         ];
-        const [profile, friendLink, requestForward, requestReverse, viewerBlocked, ownerBlocked] =
-          await db.getAll(...refs);
-        const acceptedRequest =
-          (requestForward.exists && requestForward.get("status") === "accepted") ||
-          (requestReverse.exists && requestReverse.get("status") === "accepted");
-        const acceptedFriend = friendLink.exists && acceptedRequest;
-        const isBlocked = viewerBlocked.exists || ownerBlocked.exists;
+        const [profile, friendLink, forward, reverse, viewerBlocked, ownerBlocked] = await db.getAll(...refs);
         return { profileIsPublic: profile.exists && profile.get("profileVisibility") === "public",
-          isAcceptedFriend: acceptedFriend, isBlocked };
+          isAcceptedFriend: friendLink.exists &&
+            ((forward.exists && forward.get("status") === "accepted") ||
+             (reverse.exists && reverse.get("status") === "accepted")),
+          isBlocked: viewerBlocked.exists || ownerBlocked.exists };
       })());
     }
-    const access = await ownerAccessCache.get(ownerUid);
-    return canViewerReadPost({
-      viewerUid, ownerUid, audience,
-      profileIsPublic: access.profileIsPublic,
-      isAcceptedFriend: access.isAcceptedFriend,
-      isBlocked: access.isBlocked
-    });
+    return canViewerReadPost({ viewerUid, ownerUid, audience, ...(await ownerAccessCache.get(ownerUid)) });
   }
-
   const posts = [];
-  let lastScanned = null;
-  let scanned = 0;
-  const SCAN_LIMIT = 1000;
-  while (posts.length < requestedSize && scanned < SCAN_LIMIT) {
-    let query = db.collection("feedPostIndex")
-      .orderBy("createdAt", "desc")
-      .orderBy(FieldPath.documentId(), "desc")
-      .limit(100);
-    if (cursorTimestamp && cursorPostId && scanned === 0) {
-      query = query.startAfter(cursorTimestamp, cursorPostId);
-    } else if (lastScanned) {
-      query = query.startAfter(lastScanned.get("createdAt"), lastScanned.id);
-    }
-    const indexPage = await query.get();
-    if (indexPage.empty) break;
-
-    const candidates = await Promise.all(indexPage.docs.map(async (indexDoc) => {
-      const indexData = indexDoc.data() || {};
-      const ownerUid = typeof indexData.ownerUid === "string" ? indexData.ownerUid : "";
-      if (!ownerUid) return null;
-      const postSnapshot = await db.collection("posts").doc(indexDoc.id).get();
-      if (!postSnapshot.exists) return null;
-      const post = postSnapshot.data() || {};
-      if (post.uid !== ownerUid) return null;
-      const audience = ["public", "friends", "private"].includes(post.audience)
-        ? post.audience : "public";
-      if (!await canReadOwner(ownerUid, audience)) return null;
-      const isVideo = post.mediaType === "video" || post.postType === "reel";
-      if (kind === "reels" && !isVideo) return null;
-      return { id: postSnapshot.id, data: post, createdAt: indexData.createdAt || post.createdAt || postSnapshot.createTime };
-    }));
-
-    for (let i = 0; i < indexPage.docs.length; i++) {
-      const indexDoc = indexPage.docs[i];
-      lastScanned = indexDoc;
-      scanned++;
-      const candidate = candidates[i];
-      if (candidate) {
-        const postData = { ...candidate.data };
-        const createdAt = candidate.createdAt;
-        postData.createdAtMillis = createdAt && typeof createdAt.toMillis === "function"
-          ? createdAt.toMillis()
-          : (createdAt instanceof Date ? createdAt.getTime() : null);
-        posts.push({ id: candidate.id, post: postData });
-      }
-      if (posts.length >= requestedSize || scanned >= SCAN_LIMIT) break;
-    }
-    if (indexPage.size < 100) break;
+  for (const id of ids) {
+    const snap = await db.collection("posts").doc(id).get();
+    if (!snap.exists) continue;
+    const post = snap.data() || {};
+    const ownerUid = post.uid;
+    if (typeof ownerUid !== "string" || !ownerUid) continue;
+    const audience = ["public", "friends", "private"].includes(post.audience) ? post.audience : "public";
+    if (!await canReadOwner(ownerUid, audience)) continue;
+    const createdAt = post.createdAt || snap.createTime;
+    const postData = { ...post, createdAtMillis: createdAt?.toMillis?.() || null };
+    posts.push({ id, post: postData });
+    await db.collection("users").doc(viewerUid).collection("recentFeedSeen").doc(id)
+      .set({ seenAt: FieldValue.serverTimestamp() }, { merge: true });
   }
-
-  const nextCursor = lastScanned && lastScanned.get("createdAt") &&
-    typeof lastScanned.get("createdAt").toMillis === "function"
-    ? { createdAtMillis: lastScanned.get("createdAt").toMillis(), postId: lastScanned.id }
-    : null;
-
-  return {
-    posts,
-    nextCursor: posts.length === requestedSize || scanned >= SCAN_LIMIT ? nextCursor : null,
-    scanned
-  };
+  const nextOffset = offset + ids.length;
+  return { posts, sessionId, nextCursor: nextOffset < session.orderedIds.length
+    ? { offset: nextOffset } : null, scanned: session.orderedIds.length };
 });
 
 exports.notifyIncomingCall = onDocumentCreated({
