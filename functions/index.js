@@ -388,6 +388,55 @@ exports.deleteExpiredChatMessages = onSchedule({
 // The server reads recipient device tokens; clients never get access to other users' tokens.
 const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 
+/**
+ * Maintains a server-only, minimal index for paginated Feed/Reels reads.
+ * The index deliberately contains no media URLs or profile details; callers
+ * must still authorize against the source post before returning its content.
+ * Admin SDK writes bypass client rules, while clients have no direct read rule.
+ */
+exports.syncFeedPostIndex = onDocumentWritten({
+  document: "posts/{postId}",
+  region: REGION,
+  retry: true,
+  maxInstances: 20
+}, async (event) => {
+  const postId = event.params.postId;
+  const after = event.data?.after;
+  const indexRef = db.collection("feedPostIndex").doc(postId);
+
+  if (!after || !after.exists) {
+    await indexRef.delete().catch((error) => {
+      if (error.code !== 5 && error.code !== "not-found") throw error;
+    });
+    return;
+  }
+
+  const post = after.data() || {};
+  const ownerUid = typeof post.uid === "string" ? post.uid.trim() : "";
+  if (!ownerUid) {
+    await indexRef.delete();
+    return;
+  }
+
+  const audience = ["public", "friends", "private"].includes(post.audience)
+    ? post.audience
+    : "public";
+  const createdAt = post.createdAt || after.createTime || FieldValue.serverTimestamp();
+
+  await indexRef.set({
+    postId,
+    ownerUid,
+    audience,
+    createdAt,
+    mediaType: typeof post.mediaType === "string" ? post.mediaType : "",
+    postType: typeof post.postType === "string" ? post.postType : "",
+    isVideo: post.mediaType === "video" || post.postType === "reel",
+    sourceUpdatedAt: post.updatedAt || after.updateTime || FieldValue.serverTimestamp(),
+    indexedAt: FieldValue.serverTimestamp()
+  }, { merge: false });
+});
+
+
 exports.notifyIncomingCall = onDocumentCreated({
   document: "callSessions/{callId}",
   region: REGION,
