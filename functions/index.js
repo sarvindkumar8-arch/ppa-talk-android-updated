@@ -510,6 +510,7 @@ exports.getActiveStoriesPage = onCall({
     const expiresAtMs = explicitExpiryMs ??
       (Number.isFinite(createdAtMs) ? createdAtMs + 24 * 60 * 60 * 1000 : null);
     if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) return null;
+    if (!["image", "video"].includes(story.mediaType)) return null;
 
     const access = await getOwnerAccess(ownerUid);
     if (!canViewerReadStory({
