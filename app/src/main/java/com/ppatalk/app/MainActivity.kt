@@ -3972,11 +3972,11 @@ fun HomeFeed(
         if (loading) item { CircularProgressIndicator() }
         if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
         if (!loading && posts.isEmpty() && error.isBlank()) item { Text("No posts yet. Be the first to share something!") }
+        // Preserve the server's personalized order; do not re-sort by date on the client.
         val filteredPosts = posts
             .filterNot { it.id in hiddenPostIds }
             .filterNot { it.uid in blockedUserUids }
-            .sortedByDescending { it.createdAt?.time ?: 0L }
-        val feedPage = filteredPosts.take(visiblePostLimit)
+        val feedPage = filteredPosts
         items(feedPage.take(1), key = { it.id }) { post ->
             FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
                 onOpenReel = { selectedFeedReels = listOf(post); selectedFeedReel = post },
