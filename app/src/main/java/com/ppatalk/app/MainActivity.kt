@@ -3969,6 +3969,28 @@ fun HomeFeed(
         }
     }
     val feedListState = rememberLazyListState()
+    val sharedFeedPlayer = remember(currentUid) {
+        androidx.media3.exoplayer.ExoPlayer.Builder(feedContext).build().apply {
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            volume = 0f
+        }
+    }
+    DisposableEffect(sharedFeedPlayer) { onDispose { sharedFeedPlayer.release() } }
+    val activeFeedVideoId by remember(feedListState, posts, hiddenPostIds, blockedUserUids) {
+        androidx.compose.runtime.derivedStateOf {
+            val visibleKeys = feedListState.layoutInfo.visibleItemsInfo.map { it.key.toString() }.toSet()
+            posts.firstOrNull { post ->
+                post.id in visibleKeys && post.id !in hiddenPostIds && post.uid !in blockedUserUids &&
+                    (post.mediaType.equals("video", true) || post.postType.equals("reel", true))
+            }?.id
+        }
+    }
+    LaunchedEffect(activeFeedVideoId) {
+        if (activeFeedVideoId == null) {
+            sharedFeedPlayer.playWhenReady = false
+            sharedFeedPlayer.pause()
+        }
+    }
     var feedSessionId by remember(currentUid) { mutableStateOf("") }
     var feedCursor by remember(currentUid) { mutableStateOf<Map<String, Any>?>(null) }
     var feedHasMore by remember(currentUid) { mutableStateOf(false) }
@@ -4158,7 +4180,9 @@ fun HomeFeed(
             .filterNot { it.uid in blockedUserUids }
         val feedPage = filteredPosts
         items(feedPage.take(1), key = { it.id }) { post ->
-            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+            FeedPostCard(post, currentUid, sharedFeedPlayer = sharedFeedPlayer,
+                sharedPlayerActive = post.id == activeFeedVideoId,
+                onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
                 onOpenReel = { selectedFeedReels = listOf(post); selectedFeedReel = post },
                 onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
         }
@@ -4202,7 +4226,9 @@ fun HomeFeed(
             }
         }
         items(feedPage.drop(1).take(1), key = { it.id }) { post ->
-            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+            FeedPostCard(post, currentUid, sharedFeedPlayer = sharedFeedPlayer,
+                sharedPlayerActive = post.id == activeFeedVideoId,
+                onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
                 onOpenReel = { selectedFeedReel = post },
                 onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
         }
@@ -4278,7 +4304,9 @@ fun HomeFeed(
             }
         }
         items(feedPage.drop(2).take(1), key = { it.id }) { post ->
-            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+            FeedPostCard(post, currentUid, sharedFeedPlayer = sharedFeedPlayer,
+                sharedPlayerActive = post.id == activeFeedVideoId,
+                onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
                 onOpenReel = { selectedFeedReel = post },
                 onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
         }
@@ -4373,7 +4401,9 @@ fun HomeFeed(
             item(key = "ppa-sponsored-feed-ad") { SponsoredCampaignCard(feedAdCampaigns.first(), currentUid) }
         }
         items(feedPage.drop(3), key = { it.id }) { post ->
-            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+            FeedPostCard(post, currentUid, sharedFeedPlayer = sharedFeedPlayer,
+                sharedPlayerActive = post.id == activeFeedVideoId,
+                onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
                 onOpenReel = { selectedFeedReel = post },
                 onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
         }
@@ -5764,7 +5794,8 @@ private fun FeedPostPhotoItem(
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> Unit = {}, onOpenReel: () -> Unit = {},
+fun FeedPostCard(post: FeedPost, currentUid: String, sharedFeedPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
+    sharedPlayerActive: Boolean = false, onOpenAuthorProfile: () -> Unit = {}, onOpenReel: () -> Unit = {},
     onHidePost: () -> Unit = {}, onCommentsClick: () -> Unit) {
     var liked by remember(post.id, currentUid) { mutableStateOf(false) }
     var selectedReaction by remember(post.id, currentUid) { mutableStateOf("") }
@@ -6050,13 +6081,15 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                 var inlineVideoLoading by remember(post.id) { mutableStateOf(true) }
                 var inlineVideoAspectRatio by remember(post.id) { mutableFloatStateOf(9f / 16f) }
                 val inlineVideoContext = LocalContext.current
-                val inlinePlayer = remember(post.id) {
+                val ownsInlinePlayer = sharedFeedPlayer == null
+                val inlinePlayer = sharedFeedPlayer ?: remember(post.id) {
                     androidx.media3.exoplayer.ExoPlayer.Builder(inlineVideoContext).build().apply {
                         repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
                         volume = 0f
                     }
                 }
-                DisposableEffect(inlinePlayer) {
+                val shouldPlayInline = ownsInlinePlayer || sharedPlayerActive
+                DisposableEffect(inlinePlayer, shouldPlayInline) {
                     val listener = object : androidx.media3.common.Player.Listener {
                         override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                             if (videoSize.width > 0 && videoSize.height > 0) {
@@ -6076,10 +6109,14 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                             } else if (state == androidx.media3.common.Player.STATE_BUFFERING) inlineVideoLoading = true
                         }
                     }
-                    inlinePlayer.addListener(listener)
-                    onDispose { inlinePlayer.removeListener(listener); inlinePlayer.release() }
+                    if (shouldPlayInline) inlinePlayer.addListener(listener)
+                    onDispose {
+                        if (shouldPlayInline) inlinePlayer.removeListener(listener)
+                        if (ownsInlinePlayer) inlinePlayer.release()
+                    }
                 }
-                LaunchedEffect(inlinePlayer, secureMediaUrl) {
+                LaunchedEffect(inlinePlayer, secureMediaUrl, shouldPlayInline) {
+                    if (!shouldPlayInline) return@LaunchedEffect
                     inlineVideoError = ""
                     inlineVideoLoading = true
                     inlinePlayer.stop()
@@ -6091,7 +6128,8 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                         }
                         secureMediaUrl.isBlank() -> inlineVideoLoading = true
                         secureMediaUrl.startsWith("https://") || secureMediaUrl.startsWith("http://") -> {
-                            inlinePlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(secureMediaUrl))
+                            inlinePlayer.setMediaItem(androidx.media3.common.MediaItem.Builder()
+                                .setUri(secureMediaUrl).setMediaId(post.id).build())
                             inlinePlayer.prepare()
                             inlinePlayer.playWhenReady = true
                         }
@@ -6106,17 +6144,17 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
                     AndroidView(
                         factory = { viewContext ->
                             androidx.media3.ui.PlayerView(viewContext).apply {
-                                player = inlinePlayer
+                                player = if (shouldPlayInline) inlinePlayer else null
                                 useController = false
                                 // The container follows the video aspect ratio, so FIT fills it without black bars or cropping.
                                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
                         },
-                        update = { view -> view.player = inlinePlayer },
+                        update = { view -> view.player = if (shouldPlayInline) inlinePlayer else null },
                         modifier = Modifier.fillMaxSize()
                     )
-                    if (inlineVideoLoading && inlineVideoError.isBlank()) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-                    if (inlineVideoError.isNotBlank()) {
+                    if (shouldPlayInline && inlineVideoLoading && inlineVideoError.isBlank()) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                    if (shouldPlayInline && inlineVideoError.isNotBlank()) {
                         Text("Video unavailable: $inlineVideoError", color = Color.White,
                             modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.9f)
                                 .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(10.dp)).padding(12.dp))
