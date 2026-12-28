@@ -17,7 +17,7 @@ test("fresh posts rank above old posts when other signals are equal", () => {
     { id: "old", ownerUid: "a", createdAtMillis: 1 },
     { id: "new", ownerUid: "b", createdAtMillis: 90000000 }
   ];
-  const ranked = rankFeedCandidates(posts, {}, { nowMs: 90000000, seed: "same" });
+  const ranked = rankFeedCandidates(posts, {}, { nowMs: 2592000000, seed: "same" });
   assert.equal(ranked[0].id, "new");
 });
 
