@@ -430,7 +430,6 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
             ))
             .addOnSuccessListener { result ->
                 val payload = result.getData() as? Map<*, *>
-                val status = payload?.get("status")?.toString().orEmpty()
                 val verified = payload?.get("verified") == true
                 val message = if (verified) {
                     "Payment verified. ${payload?.get("coins") ?: 0} Coins added to your wallet."
