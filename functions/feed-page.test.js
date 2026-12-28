@@ -53,3 +53,18 @@ test("unrelated users cannot read private or friends posts", () => {
     }), false);
   }
 });
+
+
+test("feed scan advances past stale entries while keeping a bounded work window", () => {
+  const { getNextFeedScanEnd } = require("./feed-page");
+  assert.equal(getNextFeedScanEnd({ offset: 0, nextOffset: 0, total: 100, pageSize: 20 }), 30);
+  assert.equal(getNextFeedScanEnd({ offset: 0, nextOffset: 30, total: 100, pageSize: 20 }), 60);
+  assert.equal(getNextFeedScanEnd({ offset: 80, nextOffset: 80, total: 95, pageSize: 20 }), 95);
+});
+
+test("feed scan window rejects invalid offsets and page sizes", () => {
+  const { getNextFeedScanEnd } = require("./feed-page");
+  assert.throws(() => getNextFeedScanEnd({ offset: -1, nextOffset: 0, total: 10, pageSize: 20 }), TypeError);
+  assert.throws(() => getNextFeedScanEnd({ offset: 0, nextOffset: 11, total: 10, pageSize: 20 }), TypeError);
+  assert.throws(() => getNextFeedScanEnd({ offset: 0, nextOffset: 0, total: 10, pageSize: 0 }), TypeError);
+});
