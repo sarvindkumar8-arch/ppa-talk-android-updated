@@ -3769,7 +3769,6 @@ fun HomeFeed(
     var selectedFeedReels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
     var hiddenPostIds by remember { mutableStateOf(setOf<String>()) }
     var blockedUserUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
-    var visiblePostLimit by remember(currentUid) { mutableIntStateOf(10) }
     var feedAdCampaigns by remember(currentUid) { mutableStateOf<List<PpaAdCampaign>>(emptyList()) }
     LaunchedEffect(currentUid) { loadPpaFeedCampaigns { feedAdCampaigns = it } }
     var suggestedPeople by remember(currentUid) { mutableStateOf<List<PPAUser>>(emptyList()) }
