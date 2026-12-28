@@ -4030,7 +4030,7 @@ fun HomeFeed(
                                     reelPreviewPlayer.clearMediaItems()
                                 }
                             }
-                            Card(Modifier.width(132.dp).height(190.dp).clickable {
+                            Card(Modifier.width(220.dp).height(390.dp).clickable {
                                 reelPreviewPlayer.pause()
                                 selectedFeedReel = reelItem
                             }) {
@@ -4055,9 +4055,6 @@ fun HomeFeed(
                                         contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = "Open Reel", tint = Color.White, modifier = Modifier.size(28.dp))
                                     }
-                                    Text(reelItem.authorName, modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                                        .background(Color.Black.copy(alpha = 0.55f)).padding(7.dp),
-                                        color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
                             }
                         }
