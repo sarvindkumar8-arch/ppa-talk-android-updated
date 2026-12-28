@@ -4009,15 +4009,50 @@ fun HomeFeed(
                         items(feedReels, key = { "feed-reel-" + it.id }) { reelItem ->
                             val secureReelThumb = rememberSecureMediaUrl("post", reelItem.id,
                                 reelItem.storagePath, reelItem.thumbnailUrl.ifBlank { reelItem.mediaUrl })
-                            Card(Modifier.width(132.dp).height(190.dp).clickable { selectedFeedReel = reelItem }) {
+                            val reelPreviewContext = LocalContext.current
+                            val reelPreviewPlayer = remember(reelItem.id) {
+                                androidx.media3.exoplayer.ExoPlayer.Builder(reelPreviewContext).build().apply {
+                                    repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+                                    volume = 0f
+                                }
+                            }
+                            DisposableEffect(reelPreviewPlayer) {
+                                onDispose { reelPreviewPlayer.release() }
+                            }
+                            LaunchedEffect(reelPreviewPlayer, secureReelThumb) {
+                                if (secureReelThumb.startsWith("https://") || secureReelThumb.startsWith("http://")) {
+                                    reelPreviewPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(secureReelThumb))
+                                    reelPreviewPlayer.prepare()
+                                    reelPreviewPlayer.playWhenReady = true
+                                } else {
+                                    reelPreviewPlayer.stop()
+                                    reelPreviewPlayer.clearMediaItems()
+                                }
+                            }
+                            Card(Modifier.width(132.dp).height(190.dp).clickable {
+                                reelPreviewPlayer.pause()
+                                selectedFeedReel = reelItem
+                            }) {
                                 Box(Modifier.fillMaxSize().background(Color.Black)) {
-                                    if (secureReelThumb.isNotBlank() && !secureReelThumb.startsWith("MEDIA_ERROR:")) {
+                                    if (secureReelThumb.startsWith("https://") || secureReelThumb.startsWith("http://")) {
+                                        AndroidView(
+                                            factory = { viewContext ->
+                                                androidx.media3.ui.PlayerView(viewContext).apply {
+                                                    player = reelPreviewPlayer
+                                                    useController = false
+                                                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                                }
+                                            },
+                                            update = { it.player = reelPreviewPlayer },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else if (secureReelThumb.isNotBlank() && !secureReelThumb.startsWith("MEDIA_ERROR:")) {
                                         AsyncImage(model = secureReelThumb, contentDescription = "Reel preview",
                                             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     }
                                     Box(Modifier.align(Alignment.Center).size(38.dp).background(Color.Black.copy(alpha = 0.42f), CircleShape),
                                         contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = "Play Reel", tint = Color.White, modifier = Modifier.size(28.dp))
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Open Reel", tint = Color.White, modifier = Modifier.size(28.dp))
                                     }
                                     Text(reelItem.authorName, modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                         .background(Color.Black.copy(alpha = 0.55f)).padding(7.dp),
