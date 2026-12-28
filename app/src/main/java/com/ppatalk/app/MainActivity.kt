@@ -928,6 +928,23 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
     var resetResendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    BackHandler(enabled = true) {
+        when {
+            showReelsMenu -> showReelsMenu = false
+            showReelsDrawer -> showReelsDrawer = false
+            showAccountSwitcher -> showAccountSwitcher = false
+            showReelsLibrary -> showReelsLibrary = false
+            showCreatorReelSettings -> showCreatorReelSettings = false
+            showDeleteReelConfirm -> showDeleteReelConfirm = false
+            showComments -> showComments = false
+            showReelsSearch -> showReelsSearch = false
+            showReelSpeedDialog -> showReelSpeedDialog = false
+            showReelWhyDialog -> showReelWhyDialog = false
+            showReelReportDialog -> showReelReportDialog = false
+            showReelFeedbackDialog -> showReelFeedbackDialog = false
+            else -> onClose()
+        }
+    }
 
     // Keep an unverified email account signed in while the user opens the
     // verification email. When the app resumes, refresh Firebase Auth and
@@ -3760,6 +3777,7 @@ fun HomeFeed(
     var error by remember { mutableStateOf("") }
     var selectedPost by remember { mutableStateOf<FeedPost?>(null) }
     var selectedFeedReel by remember { mutableStateOf<FeedPost?>(null) }
+    var selectedFeedReels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
     var hiddenPostIds by remember { mutableStateOf(setOf<String>()) }
     var blockedUserUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var visiblePostLimit by remember(currentUid) { mutableIntStateOf(10) }
@@ -3945,7 +3963,7 @@ fun HomeFeed(
         val feedPage = filteredPosts.take(visiblePostLimit)
         items(feedPage.take(1), key = { it.id }) { post ->
             FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
-                onOpenReel = { selectedFeedReel = post },
+                onOpenReel = { selectedFeedReels = listOf(post); selectedFeedReel = post },
                 onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
         }
         val visibleLiveFeedRooms = liveFeedRooms.take(8)
@@ -4032,6 +4050,7 @@ fun HomeFeed(
                             }
                             Card(Modifier.width(220.dp).height(390.dp).clickable {
                                 reelPreviewPlayer.pause()
+                                selectedFeedReels = feedReels
                                 selectedFeedReel = reelItem
                             }) {
                                 Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -4175,8 +4194,10 @@ fun HomeFeed(
     }
     selectedPost?.let { PostCommentsDialog(it, currentUid) { selectedPost = null } }
     selectedFeedReel?.let { feedReel ->
-        ReelFullscreenViewer(listOf(feedReel), 0, currentUid,
-            onClose = { selectedFeedReel = null },
+        val reelsToPlay = selectedFeedReels.ifEmpty { listOf(feedReel) }
+        val startReelIndex = reelsToPlay.indexOfFirst { it.id == feedReel.id }.coerceAtLeast(0)
+        ReelFullscreenViewer(reelsToPlay, startReelIndex, currentUid,
+            onClose = { selectedFeedReel = null; selectedFeedReels = emptyList() },
             onOpenUserProfile = onOpenUserProfile,
             onHideReel = { selectedFeedReel = null },
             onCreateReel = onCreateVideo,
