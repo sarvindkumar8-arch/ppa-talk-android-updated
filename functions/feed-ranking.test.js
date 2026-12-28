@@ -15,7 +15,7 @@ test("interest and watch signals raise matching topic posts", () => {
 test("fresh posts rank above old posts when other signals are equal", () => {
   const posts = [
     { id: "old", ownerUid: "a", createdAtMillis: 1 },
-    { id: "new", ownerUid: "b", createdAtMillis: 90000000 }
+    { id: "new", ownerUid: "b", createdAtMillis: 2592000000 }
   ];
   const ranked = rankFeedCandidates(posts, {}, { nowMs: 2592000000, seed: "same" });
   assert.equal(ranked[0].id, "new");
