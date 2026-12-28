@@ -3898,6 +3898,142 @@ fun HomeFeed(
         item {
             StoriesStrip(uid = currentUid, displayName = displayName)
         }
+        if (reelUploadStatus.isNotBlank()) {
+            item {
+                val uploadFailed = reelUploadStatus.contains("failed", ignoreCase = true) ||
+                    reelUploadStatus.contains("could not", ignoreCase = true)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (uploadFailed) {
+                            Icon(Icons.Default.ErrorOutline, contentDescription = "Reel upload failed",
+                                tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
+                        } else {
+                            CircularProgressIndicator(
+                                progress = { reelUploadProgress / 100f },
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.5.dp
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(reelUploadStatus, modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                            color = if (uploadFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        if (uploadFailed) {
+                            IconButton(onClick = onDismissReelUploadStatus, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss upload error",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            Text("$reelUploadProgress%", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
+                        }
+                    }
+                    if (!uploadFailed) {
+                        Spacer(Modifier.height(7.dp))
+                        LinearProgressIndicator(progress = { reelUploadProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+        if (loading) item { CircularProgressIndicator() }
+        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
+        if (!loading && posts.isEmpty() && error.isBlank()) item { Text("No posts yet. Be the first to share something!") }
+        val filteredPosts = posts
+            .filterNot { it.id in hiddenPostIds }
+            .filterNot { it.uid in blockedUserUids }
+            .sortedByDescending { it.createdAt?.time ?: 0L }
+        val feedPage = filteredPosts.take(visiblePostLimit)
+        items(feedPage.take(1), key = { it.id }) { post ->
+            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+                onOpenReel = { selectedFeedReel = post },
+                onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
+        }
+        val visibleLiveFeedRooms = liveFeedRooms.take(8)
+        if (visibleLiveFeedRooms.isNotEmpty() || liveFeedLoading) {
+            item(key = "feed-live-arena-shelf") {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Sensors, contentDescription = null, tint = Color(0xFFE53935), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Live Arena", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onOpenLiveArena) { Text("See all") }
+                        IconButton(onClick = { liveFeedRooms = emptyList() }) {
+                            Icon(Icons.Default.Close, contentDescription = "Hide Live Arena section", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (liveFeedLoading && visibleLiveFeedRooms.isEmpty()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 14.dp))
+                    } else LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        items(visibleLiveFeedRooms, key = { "feed-live-" + (it["roomId"] as? String ?: it.hashCode().toString()) }) { room ->
+                            Card(Modifier.width(210.dp).clickable { onOpenLiveArena() }) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.FiberManualRecord, contentDescription = null, tint = Color.Red, modifier = Modifier.size(10.dp))
+                                        Text(" LIVE", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Text(" " + ((room["viewerCount"] as? Number)?.toInt() ?: 0), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(room["hostName"] as? String ?: "Creator", fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(room["title"] as? String ?: "Live room", style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                    if (room["locked"] == true) Text("🔒 " + ((room["entryCoins"] as? Number)?.toInt() ?: 0) + " coins",
+                                        style = MaterialTheme.typography.labelSmall)
+                                    Button(onClick = onOpenLiveArena, modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(vertical = 5.dp)) { Text("Watch Live") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        items(feedPage.drop(1).take(1), key = { it.id }) { post ->
+            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+                onOpenReel = { selectedFeedReel = post },
+                onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
+        }
+        val feedReels = posts.filter { it.id !in hiddenPostIds && it.uid !in blockedUserUids &&
+            (it.postType.equals("reel", true) || it.mediaType.equals("video", true)) }.take(8)
+        if (feedReels.isNotEmpty()) {
+            item(key = "feed-reels-shelf") {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayCircleFilled, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Reels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onCreateVideo() }) { Text("Create") }
+                        IconButton(onClick = { dismissedSuggestionUids = dismissedSuggestionUids + "feed-reels-shelf" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Hide Reels shelf", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        items(feedReels, key = { "feed-reel-" + it.id }) { reelItem ->
+                            val secureReelThumb = rememberSecureMediaUrl("post", reelItem.id,
+                                reelItem.storagePath, reelItem.thumbnailUrl.ifBlank { reelItem.mediaUrl })
+                            Card(Modifier.width(132.dp).height(190.dp).clickable { selectedFeedReel = reelItem }) {
+                                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                    if (secureReelThumb.isNotBlank() && !secureReelThumb.startsWith("MEDIA_ERROR:")) {
+                                        AsyncImage(model = secureReelThumb, contentDescription = "Reel preview",
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    }
+                                    Box(Modifier.align(Alignment.Center).size(38.dp).background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "Play Reel", tint = Color.White, modifier = Modifier.size(28.dp))
+                                    }
+                                    Text(reelItem.authorName, modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                        .background(Color.Black.copy(alpha = 0.55f)).padding(7.dp),
+                                        color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        items(feedPage.drop(2).take(1), key = { it.id }) { post ->
+            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
+                onOpenReel = { selectedFeedReel = post },
+                onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
+        }
         val peopleToSuggest = suggestedPeople.filter { it.uid !in friendUids &&
             it.uid !in pendingRequestUids && it.uid !in dismissedSuggestionUids }.take(12)
         if (peopleToSuggest.isNotEmpty()) {
@@ -3944,132 +4080,6 @@ fun HomeFeed(
                     }
                 }
             }
-        }
-        val feedReels = posts.filter { it.id !in hiddenPostIds && it.uid !in blockedUserUids &&
-            (it.postType.equals("reel", true) || it.mediaType.equals("video", true)) }.take(8)
-        if (feedReels.isNotEmpty()) {
-            item(key = "feed-reels-shelf") {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PlayCircleFilled, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text("Reels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onCreateVideo() }) { Text("Create") }
-                        IconButton(onClick = { dismissedSuggestionUids = dismissedSuggestionUids + "feed-reels-shelf" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Hide Reels shelf", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        items(feedReels, key = { "feed-reel-" + it.id }) { reelItem ->
-                            val secureReelThumb = rememberSecureMediaUrl("post", reelItem.id,
-                                reelItem.storagePath, reelItem.thumbnailUrl.ifBlank { reelItem.mediaUrl })
-                            Card(Modifier.width(132.dp).height(190.dp).clickable { selectedFeedReel = reelItem }) {
-                                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                                    if (secureReelThumb.isNotBlank() && !secureReelThumb.startsWith("MEDIA_ERROR:")) {
-                                        AsyncImage(model = secureReelThumb, contentDescription = "Reel preview",
-                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    }
-                                    Box(Modifier.align(Alignment.Center).size(38.dp).background(Color.Black.copy(alpha = 0.42f), CircleShape),
-                                        contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = "Play Reel", tint = Color.White, modifier = Modifier.size(28.dp))
-                                    }
-                                    Text(reelItem.authorName, modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                                        .background(Color.Black.copy(alpha = 0.55f)).padding(7.dp),
-                                        color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        val visibleLiveFeedRooms = liveFeedRooms.take(8)
-        if (visibleLiveFeedRooms.isNotEmpty() || liveFeedLoading) {
-            item(key = "feed-live-arena-shelf") {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Sensors, contentDescription = null, tint = Color(0xFFE53935), modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text("Live Arena", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        TextButton(onClick = onOpenLiveArena) { Text("See all") }
-                        IconButton(onClick = { liveFeedRooms = emptyList() }) {
-                            Icon(Icons.Default.Close, contentDescription = "Hide Live Arena section", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    if (liveFeedLoading && visibleLiveFeedRooms.isEmpty()) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 14.dp))
-                    } else LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        items(visibleLiveFeedRooms, key = { "feed-live-" + (it["roomId"] as? String ?: it.hashCode().toString()) }) { room ->
-                            Card(Modifier.width(210.dp).clickable { onOpenLiveArena() }) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.FiberManualRecord, contentDescription = null, tint = Color.Red, modifier = Modifier.size(10.dp))
-                                        Text(" LIVE", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                        Spacer(Modifier.weight(1f))
-                                        Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Text(" " + ((room["viewerCount"] as? Number)?.toInt() ?: 0), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Text(room["hostName"] as? String ?: "Creator", fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(room["title"] as? String ?: "Live room", style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                                    if (room["locked"] == true) Text("🔒 " + ((room["entryCoins"] as? Number)?.toInt() ?: 0) + " coins",
-                                        style = MaterialTheme.typography.labelSmall)
-                                    Button(onClick = onOpenLiveArena, modifier = Modifier.fillMaxWidth(),
-                                        contentPadding = PaddingValues(vertical = 5.dp)) { Text("Watch Live") }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (reelUploadStatus.isNotBlank()) {
-            item {
-                val uploadFailed = reelUploadStatus.contains("failed", ignoreCase = true) ||
-                    reelUploadStatus.contains("could not", ignoreCase = true)
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (uploadFailed) {
-                            Icon(Icons.Default.ErrorOutline, contentDescription = "Reel upload failed",
-                                tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
-                        } else {
-                            CircularProgressIndicator(
-                                progress = { reelUploadProgress / 100f },
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.5.dp
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(reelUploadStatus, modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                            color = if (uploadFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                        if (uploadFailed) {
-                            IconButton(onClick = onDismissReelUploadStatus, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Dismiss upload error",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        } else {
-                            Text("$reelUploadProgress%", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
-                        }
-                    }
-                    if (!uploadFailed) {
-                        Spacer(Modifier.height(7.dp))
-                        LinearProgressIndicator(progress = { reelUploadProgress / 100f }, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
-        if (loading) item { CircularProgressIndicator() }
-        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
-        if (!loading && posts.isEmpty() && error.isBlank()) item { Text("No posts yet. Be the first to share something!") }
-        val filteredPosts = posts
-            .filterNot { it.id in hiddenPostIds }
-            .filterNot { it.uid in blockedUserUids }
-            .sortedByDescending { it.createdAt?.time ?: 0L }
-        val feedPage = filteredPosts.take(visiblePostLimit)
-        items(feedPage.take(3), key = { it.id }) { post ->
-            FeedPostCard(post, currentUid, onOpenAuthorProfile = { onOpenUserProfile(post.uid) },
-                onOpenReel = { selectedFeedReel = post },
-                onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
         }
         if (feedAdCampaigns.isNotEmpty() && feedPage.size >= 3) {
             item(key = "ppa-sponsored-feed-ad") { SponsoredCampaignCard(feedAdCampaigns.first(), currentUid) }
