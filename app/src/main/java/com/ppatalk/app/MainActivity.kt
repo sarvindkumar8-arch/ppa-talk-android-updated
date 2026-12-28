@@ -3737,6 +3737,7 @@ private fun loadPpaFeedCampaigns(onLoaded: (List<PpaAdCampaign>) -> Unit) {
         }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 fun HomeFeed(
     currentUid: String,
