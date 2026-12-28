@@ -2624,132 +2624,127 @@ fun ReelsScreen(
     onSwitchAccount: (String) -> Unit = {},
     onAddAccount: () -> Unit = {}
 ) {
-    val context = LocalContext.current
-    var reels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-    var selectedReelIndex by remember { mutableIntStateOf(-1) }
-    var hiddenReelIds by remember { mutableStateOf(setOf<String>()) }
-    var viewerInterestWeights by remember(currentUid) { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    var watchedCreatorWeights by remember(currentUid) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var reels by remember(currentUid) { mutableStateOf<List<FeedPost>>(emptyList()) }
+    var loading by remember(currentUid) { mutableStateOf(true) }
+    var pageLoading by remember(currentUid) { mutableStateOf(false) }
+    var hasMore by remember(currentUid) { mutableStateOf(false) }
+    var sessionId by remember(currentUid) { mutableStateOf("") }
+    var cursor by remember(currentUid) { mutableStateOf<Map<String, Any>?>(null) }
+    var error by remember(currentUid) { mutableStateOf("") }
+    var hiddenReelIds by remember(currentUid) { mutableStateOf(setOf<String>()) }
 
-    LaunchedEffect(currentUid) {
-        FirebaseFirestore.getInstance().collection("users").document(currentUid)
-            .collection("reelInteractions").get()
-            .addOnSuccessListener { snapshot ->
-                val tagWeights = mutableMapOf<String, Int>()
-                val creatorWeights = mutableMapOf<String, Int>()
-                snapshot.documents.forEach { doc ->
-                    val weight = (doc.getLong("weight") ?: 1L).toInt().coerceIn(1, 5)
-                    (doc.get("tags") as? List<*>)?.filterIsInstance<String>()?.forEach { tag ->
-                        tagWeights[tag] = (tagWeights[tag] ?: 0) + weight
-                    }
-                    doc.getString("creatorUid")?.takeIf { it.isNotBlank() }?.let { creator ->
-                        creatorWeights[creator] = (creatorWeights[creator] ?: 0) + weight
-                    }
+    fun loadReelPage(refresh: Boolean) {
+        if (pageLoading || (!refresh && !hasMore)) return
+        pageLoading = true
+        if (refresh) {
+            loading = reels.isEmpty()
+            sessionId = ""
+            cursor = null
+            hasMore = false
+            error = ""
+        }
+        val payload = hashMapOf<String, Any>("kind" to "reels", "pageSize" to 12)
+        if (!refresh && sessionId.isNotBlank()) {
+            payload["sessionId"] = sessionId
+            cursor?.let { payload["cursor"] = it }
+        }
+        FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("getFeedPage")
+            .call(payload)
+            .addOnSuccessListener { result ->
+                val response = result.data as? Map<*, *>
+                val rows = response?.get("posts") as? List<*> ?: emptyList<Any>()
+                val mapped = rows.mapNotNull { row ->
+                    val item = row as? Map<*, *> ?: return@mapNotNull null
+                    val id = item["id"] as? String ?: return@mapNotNull null
+                    val post = item["post"] as? Map<*, *> ?: return@mapNotNull null
+                    val uid = post["uid"] as? String ?: return@mapNotNull null
+                    val createdAtMillis = (post["createdAtMillis"] as? Number)?.toLong()
+                    FeedPost(
+                        id = id,
+                        uid = uid,
+                        authorName = post["authorName"] as? String ?: "PPA CONNECT user",
+                        text = post["text"] as? String ?: "",
+                        createdAt = createdAtMillis?.let { Date(it) },
+                        mediaUrl = post["mediaUrl"] as? String ?: "",
+                        mediaType = post["mediaType"] as? String ?: "",
+                        postType = post["postType"] as? String ?: "post",
+                        storagePath = post["storagePath"] as? String ?: "",
+                        textBackgroundStyle = post["textBackgroundStyle"] as? String ?: "",
+                        textFontFamily = post["textFontFamily"] as? String ?: "Sans",
+                        textFontColor = post["textFontColor"] as? String ?: "AUTO",
+                        textShadowColor = post["textShadowColor"] as? String ?: "00000000",
+                        textBold = post["textBold"] as? Boolean ?: false,
+                        textItalic = post["textItalic"] as? Boolean ?: false,
+                        textSizeStyle = post["textSizeStyle"] as? String ?: "Normal",
+                        statusType = post["statusType"] as? String ?: "",
+                        statusEmoji = post["statusEmoji"] as? String ?: "",
+                        statusLabel = post["statusLabel"] as? String ?: "",
+                        statusDetail = post["statusDetail"] as? String ?: "",
+                        location = post["location"] as? String ?: "",
+                        thumbnailUrl = post["thumbnailUrl"] as? String ?: "",
+                        mediaPaths = (post["mediaPaths"] as? List<*>)?.filterIsInstance<String>()
+                            .orEmpty().ifEmpty { listOfNotNull((post["storagePath"] as? String)?.takeIf { it.isNotBlank() }) },
+                        aiLabel = post["aiLabel"] as? Boolean ?: false,
+                        viewCount = (post["viewCount"] as? Number)?.toLong() ?: 0L
+                    )
                 }
-                viewerInterestWeights = tagWeights
-                watchedCreatorWeights = creatorWeights
+                reels = if (refresh) mapped else (reels + mapped).distinctBy { it.id }
+                sessionId = response?.get("sessionId") as? String ?: sessionId
+                cursor = response?.get("nextCursor") as? Map<String, Any>
+                hasMore = cursor != null
+                loading = false
+                pageLoading = false
+                error = ""
+            }
+            .addOnFailureListener { exception ->
+                loading = false
+                pageLoading = false
+                error = exception.localizedMessage ?: "Reels load nahi ho paayi."
             }
     }
 
-    DisposableEffect(currentUid) {
-        val db = FirebaseFirestore.getInstance()
-        val ownerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
-        val ownerAccessModes = mutableMapOf<String, String>()
-        val audienceRegistrations = observeVisibleContentOwners(db, currentUid) { ownerAccess ->
-            (ownerRegistrations.keys - ownerAccess.keys).forEach { ownerUid ->
-                ownerRegistrations.remove(ownerUid)?.remove()
-                ownerAccessModes.remove(ownerUid)
-                reels = reels.filterNot { it.uid == ownerUid }
-            }
-            ownerAccess.forEach { (ownerUid, accessMode) ->
-                if (ownerAccessModes[ownerUid] != null && ownerAccessModes[ownerUid] != accessMode) {
-                    ownerRegistrations.remove(ownerUid)?.remove()
-                    reels = reels.filterNot { it.uid == ownerUid }
-                }
-                if (ownerUid !in ownerRegistrations) {
-                    ownerAccessModes[ownerUid] = accessMode;
-                    val ownerQuery = db.collection("posts").whereEqualTo("uid", ownerUid)
-                    val scopedQuery = when (accessMode) {
-                        "owner" -> ownerQuery
-                        "friend" -> ownerQuery.whereIn("audience", listOf("public", "friends"))
-                        else -> ownerQuery.whereEqualTo("audience", "public")
-                    }
-                    ownerRegistrations[ownerUid] = scopedQuery.addSnapshotListener { snapshot, exception ->
-                            if (exception != null) {
-                                error = exception.localizedMessage ?: "Reels load nahi ho paayi."
-                            } else if (snapshot != null) {
-                                val updated = snapshot.documents.mapNotNull { doc ->
-                                    val mediaType = doc.getString("mediaType").orEmpty()
-                                    val postType = doc.getString("postType").orEmpty()
-                                    if (mediaType != "video" && postType != "reel") return@mapNotNull null
-                                    FeedPost(doc.id, doc.getString("uid").orEmpty(),
-                                        doc.getString("authorName") ?: "PPA Talk user",
-                                        doc.getString("text").orEmpty(), doc.getTimestamp("createdAt")?.toDate(),
-                                        doc.getString("mediaUrl").orEmpty(), mediaType, postType, doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
-                                        doc.getString("textFontFamily") ?: "Sans", doc.getString("textFontColor") ?: "AUTO",
-                                        doc.getString("textShadowColor") ?: "00000000", doc.getBoolean("textBold") ?: false,
-                                        doc.getBoolean("textItalic") ?: false, doc.getString("textSizeStyle") ?: "Normal",
-                                        doc.getString("statusType").orEmpty(), doc.getString("statusEmoji").orEmpty(),
-                                        doc.getString("statusLabel").orEmpty(), doc.getString("statusDetail").orEmpty(), doc.getString("location").orEmpty(),
-                                        aiLabel = doc.getBoolean("aiLabel") == true)
-                                }
-                                reels = (reels.filterNot { it.uid == ownerUid } + updated)
-                                    .sortedByDescending { it.createdAt?.time ?: 0L }
-                                loading = false
-                                error = ""
-                            }
-                        }
-                }
-            }
-            loading = ownerRegistrations.isEmpty()
-        }
-        onDispose {
-            audienceRegistrations.forEach { it.remove() }
-            ownerRegistrations.values.forEach { it.remove() }
-        }
-    }
-
-    fun recommendationTags(post: FeedPost): Set<String> =
-        Regex("#[\\p{L}\\p{N}_]+|[\\p{L}\\p{N}]{3,}")
-            .findAll(post.text.lowercase())
-            .map { it.value.removePrefix("#") }
-            .filter { it !in setOf("the", "and", "for", "with", "this", "that", "hai", "aur", "you", "your", "are", "from") }
-            .toSet()
+    LaunchedEffect(currentUid) { loadReelPage(true) }
 
     val visibleReels = reels.filterNot { it.id in hiddenReelIds }
-        .sortedWith(compareByDescending<FeedPost> { post ->
-            val tagScore = recommendationTags(post).sumOf { viewerInterestWeights[it] ?: 0 }
-            val creatorScore = (watchedCreatorWeights[post.uid] ?: 0) * 3
-            tagScore + creatorScore
-        }.thenByDescending { it.createdAt?.time ?: 0L })
     Box(modifier.fillMaxSize().background(Color.Black)) {
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Color.White)
             }
-            error.isNotBlank() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(error, color = Color.White, modifier = Modifier.padding(16.dp))
+            error.isNotBlank() && visibleReels.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(error, color = Color.White, modifier = Modifier.padding(16.dp))
+                    TextButton(onClick = { loadReelPage(true) }) { Text("Retry", color = Color.White) }
+                }
             }
             visibleReels.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Abhi koi Reel nahi hai. Create Post mein Video / Reel select karke share karein.",
                     color = Color.White, modifier = Modifier.padding(24.dp))
             }
-            else -> ReelFullscreenViewer(visibleReels, 0, currentUid,
-                onClose = onCloseViewer,
-                onOpenUserProfile = onOpenUserProfile,
-                onHideReel = { id -> hiddenReelIds = hiddenReelIds + id },
-                onCreateReel = onCreateReel,
-                onSearch = onSearch,
-                onOpenFriends = onOpenFriends,
-                onOpenSettings = onOpenSettings,
-                onSignOut = onSignOut,
-                onSwitchAccount = onSwitchAccount,
-                onAddAccount = onAddAccount)
+            else -> {
+                ReelFullscreenViewer(
+                    visibleReels, 0, currentUid,
+                    onClose = onCloseViewer,
+                    onOpenUserProfile = onOpenUserProfile,
+                    onHideReel = { id -> hiddenReelIds = hiddenReelIds + id },
+                    onCreateReel = onCreateReel,
+                    onSearch = onSearch,
+                    onOpenFriends = onOpenFriends,
+                    onOpenSettings = onOpenSettings,
+                    onSignOut = onSignOut,
+                    onSwitchAccount = onSwitchAccount,
+                    onAddAccount = onAddAccount,
+                    onLoadMore = { if (hasMore && !pageLoading) loadReelPage(false) }
+                )
+                if (pageLoading && visibleReels.size > 0) {
+                    CircularProgressIndicator(
+                        Modifier.align(Alignment.TopCenter).padding(top = 48.dp),
+                        color = Color.White
+                    )
+                }
+            }
         }
     }
-
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
@@ -2805,7 +2800,8 @@ private fun ReelFullscreenViewer(
     onCreateReel: () -> Unit, onSearch: () -> Unit, onOpenFriends: () -> Unit,
     onOpenSettings: () -> Unit = {}, onSignOut: () -> Unit = {},
     onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {},
-    openStoryArchiveAction: () -> Unit = {}, openStoryHighlightsAction: () -> Unit = {}
+    openStoryArchiveAction: () -> Unit = {}, openStoryHighlightsAction: () -> Unit = {},
+    onLoadMore: () -> Unit = {}
 ) {
     var index by remember { mutableIntStateOf(initialIndex.coerceIn(0, reels.lastIndex)) }
     var showComments by remember { mutableStateOf(false) }
@@ -2877,6 +2873,9 @@ private fun ReelFullscreenViewer(
         }
     }
     val reel = reels.getOrNull(index) ?: return
+    LaunchedEffect(index, reels.size) {
+        if (index >= reels.lastIndex - 3) onLoadMore()
+    }
     var reelViewCount by remember(reel.id) { mutableLongStateOf(reel.viewCount) }
     val secureMediaUrl = rememberSecureMediaUrl("reel", reel.id, reel.storagePath, reel.mediaUrl)
     // Resolve the next Reel's secure URL while the current Reel is playing.
