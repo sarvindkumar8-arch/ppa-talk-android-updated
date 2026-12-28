@@ -390,6 +390,44 @@ exports.deleteExpiredChatMessages = onSchedule({
 const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 
 /**
+ * Maintains a minimal server-only index of active Stories. It is intentionally
+ * not wired into the Android reader yet: the current, manually verified
+ * per-owner listeners remain the source of live updates until a privacy-safe
+ * callable/read path is separately tested.
+ */
+const { buildActiveStoryIndex } = require("./story-index");
+exports.syncActiveStoryIndex = onDocumentWritten({
+  document: "stories/{storyId}",
+  region: REGION,
+  retry: true,
+  maxInstances: 20
+}, async (event) => {
+  const storyId = event.params.storyId;
+  const indexRef = db.collection("activeStoryIndex").doc(storyId);
+  // Read the current source state, not just the event payload. This makes
+  // retries/out-of-order create-update-delete events converge on current data.
+  const source = await db.collection("stories").doc(storyId).get();
+  if (!source.exists) {
+    await indexRef.delete().catch((error) => {
+      if (error.code !== 5 && error.code !== "not-found") throw error;
+    });
+    return;
+  }
+  const indexData = buildActiveStoryIndex(storyId, source.data() || {});
+  if (!indexData) {
+    await indexRef.delete().catch((error) => {
+      if (error.code !== 5 && error.code !== "not-found") throw error;
+    });
+    return;
+  }
+  await indexRef.set({
+    ...indexData,
+    sourceUpdatedAt: source.updateTime,
+    indexedAt: FieldValue.serverTimestamp()
+  }, { merge: false });
+});
+
+/**
  * Maintains a server-only, minimal index for paginated Feed/Reels reads.
  * The index deliberately contains no media URLs or profile details; callers
  * must still authorize against the source post before returning its content.
