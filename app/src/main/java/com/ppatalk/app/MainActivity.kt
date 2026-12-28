@@ -2395,6 +2395,67 @@ private inline fun <T> withMediaMetadataRetriever(
     }
 }
 
+private object OfflineFeedSnapshotCache {
+    private const val PREFS = "ppa_offline_feed_cache"
+    private const val MAX_POSTS = 40
+
+    fun read(context: android.content.Context, uid: String): List<FeedPost> {
+        return runCatching {
+            val raw = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                .getString("feed_$uid", null) ?: return emptyList()
+            val array = org.json.JSONArray(raw)
+            (0 until minOf(array.length(), MAX_POSTS)).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val paths = item.optJSONArray("mediaPaths") ?: org.json.JSONArray()
+                FeedPost(
+                    id = item.optString("id"), uid = item.optString("uid"),
+                    authorName = item.optString("authorName", "PPA CONNECT user"),
+                    text = item.optString("text"),
+                    createdAt = item.optLong("createdAt", 0L).takeIf { it > 0L }?.let { Date(it) },
+                    mediaUrl = item.optString("mediaUrl"), mediaType = item.optString("mediaType"),
+                    postType = item.optString("postType", "post"), storagePath = item.optString("storagePath"),
+                    textBackgroundStyle = item.optString("textBackgroundStyle"),
+                    textFontFamily = item.optString("textFontFamily", "Sans"),
+                    textFontColor = item.optString("textFontColor", "AUTO"),
+                    textShadowColor = item.optString("textShadowColor", "00000000"),
+                    textBold = item.optBoolean("textBold"), textItalic = item.optBoolean("textItalic"),
+                    textSizeStyle = item.optString("textSizeStyle", "Normal"),
+                    statusType = item.optString("statusType"), statusEmoji = item.optString("statusEmoji"),
+                    statusLabel = item.optString("statusLabel"), statusDetail = item.optString("statusDetail"),
+                    location = item.optString("location"), thumbnailUrl = item.optString("thumbnailUrl"),
+                    mediaPaths = (0 until paths.length()).map { paths.optString(it) }.filter { it.isNotBlank() },
+                    aiLabel = item.optBoolean("aiLabel"), viewCount = item.optLong("viewCount", 0L)
+                ).takeIf { it.id.isNotBlank() && it.uid.isNotBlank() }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun write(context: android.content.Context, uid: String, posts: List<FeedPost>) {
+        runCatching {
+            val array = org.json.JSONArray()
+            posts.distinctBy { it.id }.take(MAX_POSTS).forEach { post ->
+                val paths = org.json.JSONArray()
+                post.mediaPaths.forEach { paths.put(it) }
+                array.put(org.json.JSONObject().apply {
+                    put("id", post.id); put("uid", post.uid); put("authorName", post.authorName)
+                    put("text", post.text); put("createdAt", post.createdAt?.time ?: 0L)
+                    put("mediaUrl", post.mediaUrl); put("mediaType", post.mediaType); put("postType", post.postType)
+                    put("storagePath", post.storagePath); put("textBackgroundStyle", post.textBackgroundStyle)
+                    put("textFontFamily", post.textFontFamily); put("textFontColor", post.textFontColor)
+                    put("textShadowColor", post.textShadowColor); put("textBold", post.textBold)
+                    put("textItalic", post.textItalic); put("textSizeStyle", post.textSizeStyle)
+                    put("statusType", post.statusType); put("statusEmoji", post.statusEmoji)
+                    put("statusLabel", post.statusLabel); put("statusDetail", post.statusDetail)
+                    put("location", post.location); put("thumbnailUrl", post.thumbnailUrl)
+                    put("mediaPaths", paths); put("aiLabel", post.aiLabel); put("viewCount", post.viewCount)
+                })
+            }
+            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                .edit().putString("feed_$uid", array.toString()).apply()
+        }
+    }
+}
+
 data class FeedPost(val id: String, val uid: String, val authorName: String, val text: String, val createdAt: Date?, val mediaUrl: String = "", val mediaType: String = "", val postType: String = "post", val storagePath: String = "", val textBackgroundStyle: String = "", val textFontFamily: String = "Sans", val textFontColor: String = "AUTO", val textShadowColor: String = "00000000", val textBold: Boolean = false, val textItalic: Boolean = false, val textSizeStyle: String = "Normal", val statusType: String = "", val statusEmoji: String = "", val statusLabel: String = "", val statusDetail: String = "", val location: String = "", val thumbnailUrl: String = "", val mediaPaths: List<String> = emptyList(), val aiLabel: Boolean = false, val viewCount: Long = 0L)
 
 private fun ppaTextBackgroundBrush(style: String): Brush? = when (style) {
@@ -3809,6 +3870,10 @@ fun HomeFeed(
     var dismissedSuggestionUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var liveFeedRooms by remember(currentUid) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
     var liveFeedLoading by remember(currentUid) { mutableStateOf(false) }
+    val feedContext = LocalContext.current.applicationContext
+    val cachedFeedPosts = remember(currentUid) { OfflineFeedSnapshotCache.read(feedContext, currentUid) }
+    if (posts.isEmpty() && cachedFeedPosts.isNotEmpty()) posts = cachedFeedPosts
+    if (cachedFeedPosts.isNotEmpty() && loading) loading = false
     val feedDb = remember { FirebaseFirestore.getInstance() }
     DisposableEffect(currentUid) {
         // Friend suggestions only need a small candidate pool; avoid downloading the
@@ -3872,7 +3937,8 @@ fun HomeFeed(
         if (feedPageLoading || (!refresh && !feedHasMore && posts.isNotEmpty())) return
         feedPageLoading = true
         if (refresh) {
-            loading = true
+            // Keep the last on-device snapshot visible while the fresh page loads.
+            loading = posts.isEmpty()
             feedSessionId = ""
             feedCursor = null
             feedHasMore = false
@@ -3927,6 +3993,7 @@ fun HomeFeed(
                     )
                 }
                 posts = if (refresh) mapped else (posts + mapped).distinctBy { it.id }
+                OfflineFeedSnapshotCache.write(feedContext, currentUid, posts)
                 feedSessionId = response?.get("sessionId") as? String ?: feedSessionId
                 feedCursor = response?.get("nextCursor") as? Map<String, Any>
                 feedHasMore = feedCursor != null
@@ -3937,7 +4004,8 @@ fun HomeFeed(
             .addOnFailureListener { exception ->
                 loading = false
                 feedPageLoading = false
-                error = exception.localizedMessage ?: "Could not load personalized feed."
+                // Offline snapshot remains usable; only show an error on a genuinely empty first run.
+                error = if (posts.isEmpty()) exception.localizedMessage ?: "Could not load personalized feed." else ""
             }
     }
 
