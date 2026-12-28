@@ -3924,6 +3924,14 @@ fun HomeFeed(
             }
         }
     }
+    // A bounded server scan can legitimately return an empty page when its
+    // current window contains only deleted or newly inaccessible posts. Keep
+    // advancing the same session cursor until content arrives or the session ends.
+    LaunchedEffect(feedHasMore, feedPageLoading, loading, posts.size, feedCursor) {
+        if (posts.isEmpty() && feedHasMore && !feedPageLoading && !loading) {
+            loadPersonalizedFeedPage(false)
+        }
+    }
     DisposableEffect(currentUid) {
         val registration = FirebaseFirestore.getInstance().collection("users").document(currentUid)
             .collection("blockedUsers").addSnapshotListener { snapshot, _ ->
