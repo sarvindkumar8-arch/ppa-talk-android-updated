@@ -535,20 +535,13 @@ exports.getActiveStoriesPage = onCall({
 
   const visible = evaluated.filter(Boolean);
   const stories = visible.slice(0, pageSize).map((item) => item.story);
-  let nextCursor = null;
-  if (visible.length > pageSize) {
-    const lastReturned = visible[pageSize - 1].indexDoc;
-    nextCursor = {
-      expiresAtMs: Number(lastReturned.get("expiresAtMs")),
-      storyId: lastReturned.id
-    };
-  } else if (indexPage.size === scanLimit) {
-    const lastScanned = indexPage.docs[indexPage.docs.length - 1];
-    nextCursor = {
-      expiresAtMs: Number(lastScanned.get("expiresAtMs")),
-      storyId: lastScanned.id
-    };
-  }
+  const { buildNextStoryCursor } = require("./story-page");
+  const nextCursor = buildNextStoryCursor({
+    visible,
+    pageSize,
+    indexDocs: indexPage.docs,
+    scanLimit
+  });
 
   return { stories, nextCursor };
 });
