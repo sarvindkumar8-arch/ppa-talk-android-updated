@@ -586,7 +586,33 @@ exports.getFeedPage = onCall({
     const audience = ["public", "friends", "private"].includes(post.audience) ? post.audience : "public";
     if (!await canReadOwner(ownerUid, audience)) continue;
     const createdAt = post.createdAt || snap.createTime;
-    const postData = { ...post, createdAtMillis: createdAt?.toMillis?.() || null };
+    // Return only fields consumed by Android; never expose the full Firestore document.
+    const postData = {
+      uid: post.uid,
+      authorName: post.authorName || "",
+      text: post.text || "",
+      createdAtMillis: createdAt?.toMillis?.() || null,
+      mediaUrl: post.mediaUrl || "",
+      mediaType: post.mediaType || "",
+      postType: post.postType || "post",
+      storagePath: post.storagePath || "",
+      textBackgroundStyle: post.textBackgroundStyle || "",
+      textFontFamily: post.textFontFamily || "Sans",
+      textFontColor: post.textFontColor || "AUTO",
+      textShadowColor: post.textShadowColor || "00000000",
+      textBold: post.textBold === true,
+      textItalic: post.textItalic === true,
+      textSizeStyle: post.textSizeStyle || "Normal",
+      statusType: post.statusType || "",
+      statusEmoji: post.statusEmoji || "",
+      statusLabel: post.statusLabel || "",
+      statusDetail: post.statusDetail || "",
+      location: post.location || "",
+      thumbnailUrl: post.thumbnailUrl || "",
+      mediaPaths: Array.isArray(post.mediaPaths) ? post.mediaPaths.filter((path) => typeof path === "string") : [],
+      aiLabel: post.aiLabel === true,
+      viewCount: Number.isFinite(Number(post.viewCount)) ? Number(post.viewCount) : 0
+    };
     posts.push({ id, post: postData });
     await db.collection("users").doc(viewerUid).collection("recentFeedSeen").doc(id)
       .set({ seenAt: FieldValue.serverTimestamp() }, { merge: true });
