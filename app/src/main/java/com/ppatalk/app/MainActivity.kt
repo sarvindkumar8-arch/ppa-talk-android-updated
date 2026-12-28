@@ -2395,6 +2395,27 @@ private inline fun <T> withMediaMetadataRetriever(
     }
 }
 
+@androidx.media3.common.util.UnstableApi
+private object PpaReelMediaCache {
+    private const val MAX_CACHE_BYTES = 150L * 1024L * 1024L
+    @Volatile private var cache: androidx.media3.datasource.cache.SimpleCache? = null
+
+    fun dataSourceFactory(context: android.content.Context): androidx.media3.datasource.cache.CacheDataSource.Factory {
+        val appContext = context.applicationContext
+        val sharedCache = cache ?: synchronized(this) {
+            cache ?: androidx.media3.datasource.cache.SimpleCache(
+                java.io.File(appContext.cacheDir, "ppa_reel_media_cache"),
+                androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES),
+                androidx.media3.database.StandaloneDatabaseProvider(appContext)
+            ).also { cache = it }
+        }
+        return androidx.media3.datasource.cache.CacheDataSource.Factory()
+            .setCache(sharedCache)
+            .setUpstreamDataSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(appContext))
+            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+}
+
 private object OfflineFeedSnapshotCache {
     private const val PREFS = "ppa_offline_feed_cache"
     private const val MAX_POSTS = 40
@@ -2938,7 +2959,11 @@ private fun ReelFullscreenViewer(
             var playerError by remember(reel.id) { mutableStateOf("") }
             var playerLoading by remember(reel.id) { mutableStateOf(true) }
             val reelPlayer = remember(reel.id) {
-                androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+                val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
+                    .setDataSourceFactory(PpaReelMediaCache.dataSourceFactory(context))
+                androidx.media3.exoplayer.ExoPlayer.Builder(context)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build().apply {
                     repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
                     volume = 1f
                     setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
