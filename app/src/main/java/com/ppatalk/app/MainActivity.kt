@@ -303,6 +303,27 @@ private fun persistReelDraftVideo(context: android.content.Context, source: Uri)
     return Uri.fromFile(target)
 }
 
+private object SecureMediaUrlMemoryCache {
+    private data class Entry(val url: String, val savedAtMs: Long)
+    private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+    private const val TTL_MS = 4 * 60 * 1000L
+
+    fun get(key: String): String? {
+        val entry = entries[key] ?: return null
+        if (System.currentTimeMillis() - entry.savedAtMs > TTL_MS) {
+            entries.remove(key, entry)
+            return null
+        }
+        return entry.url
+    }
+
+    fun put(key: String, url: String) {
+        if (url.startsWith("https://") || url.startsWith("http://")) {
+            entries[key] = Entry(url, System.currentTimeMillis())
+        }
+    }
+}
+
 @Composable
 private fun rememberSecureMediaUrl(
     mediaType: String,
@@ -322,8 +343,14 @@ private fun rememberSecureMediaUrl(
     val effectiveStoragePath = remember(storagePath, legacyObjectPath) {
         storagePath.ifBlank { legacyObjectPath }
     }
-    var resolvedUrl by remember(mediaType, documentId, storagePath, legacyUrl) {
-        mutableStateOf(if (effectiveStoragePath.isBlank() && !legacyProtectedMedia) legacyUrl else "")
+    val cacheKey = remember(mediaType, documentId, effectiveStoragePath, legacyUrl) {
+        "$mediaType|$documentId|$effectiveStoragePath|$legacyUrl"
+    }
+    var resolvedUrl by remember(cacheKey) {
+        mutableStateOf(
+            SecureMediaUrlMemoryCache.get(cacheKey)
+                ?: if (effectiveStoragePath.isBlank() && !legacyProtectedMedia) legacyUrl else ""
+        )
     }
     LaunchedEffect(mediaType, documentId, effectiveStoragePath, legacyUrl, legacyProtectedMedia) {
         if (documentId.isBlank() || effectiveStoragePath.isBlank()) {
@@ -357,8 +384,10 @@ private fun rememberSecureMediaUrl(
                                     "PpaSecureMedia",
                                     "Resolved post=$documentId requested=$effectiveStoragePath serverResolved=$serverResolvedPath"
                                 )
-                                if (!secureUrl.isNullOrBlank()) resolvedUrl = secureUrl
-                                else resolvedUrl = "MEDIA_ERROR:Function returned an empty URL."
+                                if (!secureUrl.isNullOrBlank()) {
+                                    SecureMediaUrlMemoryCache.put(cacheKey, secureUrl)
+                                    resolvedUrl = secureUrl
+                                } else resolvedUrl = "MEDIA_ERROR:Function returned an empty URL."
                             }
                             .addOnFailureListener { ex ->
                                 android.util.Log.e("PpaSecureMedia", "Callable failed type=$mediaType post=$documentId path=$effectiveStoragePath", ex)
@@ -2753,6 +2782,13 @@ private fun ReelFullscreenViewer(
     val reel = reels.getOrNull(index) ?: return
     var reelViewCount by remember(reel.id) { mutableLongStateOf(reel.viewCount) }
     val secureMediaUrl = rememberSecureMediaUrl("reel", reel.id, reel.storagePath, reel.mediaUrl)
+    // Resolve the next Reel's secure URL while the current Reel is playing.
+    // The short-lived in-memory cache makes the next swipe start without waiting
+    // for another authorization round-trip.
+    val nextReel = reels.getOrNull(index + 1)
+    val nextSecureMediaUrl = nextReel?.let {
+        rememberSecureMediaUrl("reel", it.id, it.storagePath, it.mediaUrl)
+    }.orEmpty()
 
     DisposableEffect(reel.id) {
         val viewRegistration = db.collection("posts").document(reel.id).addSnapshotListener { snapshot, error ->
@@ -2976,6 +3012,14 @@ private fun ReelFullscreenViewer(
                         playerError = "Invalid video URL."
                     }
                 }
+            }
+            if (playerLoading && reel.thumbnailUrl.isNotBlank()) {
+                AsyncImage(
+                    model = reel.thumbnailUrl,
+                    contentDescription = "Reel preview",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
             }
             AndroidView(
                 factory = { viewContext -> android.view.TextureView(viewContext) },
