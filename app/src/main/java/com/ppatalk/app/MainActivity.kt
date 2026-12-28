@@ -928,24 +928,6 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
     var resetResendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    BackHandler(enabled = true) {
-        when {
-            showReelsMenu -> showReelsMenu = false
-            showReelsDrawer -> showReelsDrawer = false
-            showAccountSwitcher -> showAccountSwitcher = false
-            showReelsLibrary -> showReelsLibrary = false
-            showCreatorReelSettings -> showCreatorReelSettings = false
-            showDeleteReelConfirm -> showDeleteReelConfirm = false
-            showComments -> showComments = false
-            showReelsSearch -> showReelsSearch = false
-            showReelSpeedDialog -> showReelSpeedDialog = false
-            showReelWhyDialog -> showReelWhyDialog = false
-            showReelReportDialog -> showReelReportDialog = false
-            showReelFeedbackDialog -> showReelFeedbackDialog = false
-            else -> onClose()
-        }
-    }
-
     // Keep an unverified email account signed in while the user opens the
     // verification email. When the app resumes, refresh Firebase Auth and
     // automatically enter PPA Talk once Firebase confirms the email.
