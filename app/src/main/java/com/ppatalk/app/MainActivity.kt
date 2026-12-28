@@ -14509,7 +14509,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
             }
         onDispose { registration?.remove(); settingsRegistration?.remove() }
     }
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().imePadding()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -14613,6 +14613,12 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                 androidx.compose.runtime.withFrameNanos { }
                 chatListState.scrollToItem(visibleMessages.lastIndex)
                 initialMessagesPositioned = true
+            }
+        }
+        LaunchedEffect(keyboardVisible, visibleMessages.size, messageSearchQuery) {
+            if (keyboardVisible && messageSearchQuery.isBlank() && visibleMessages.isNotEmpty()) {
+                androidx.compose.runtime.withFrameNanos { }
+                chatListState.animateScrollToItem(visibleMessages.lastIndex)
             }
         }
         if (showMessageSearch) {
@@ -14829,7 +14835,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 }
                                 if (!(mediaUrl.isNotBlank() && mediaType.startsWith("audio/"))) Text(
                                     msg["text"] as? String ?: "",
-                                    color = if (mine) Color.White else Color(0xFF171717),
+                                    color = Color.Black,
                                     modifier = Modifier.widthIn(max = 270.dp),
                                     textAlign = if (mine) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp)
