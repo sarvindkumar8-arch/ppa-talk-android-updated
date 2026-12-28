@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { buildFeedPostIndex } = require("./feed-post-index");
-const { canViewerReadPost } = require("./feed-page");
+const { canViewerReadPost, getNextFeedScanEnd } = require("./feed-page");
 
 initializeApp();
 const db = getFirestore();
@@ -594,9 +594,13 @@ exports.getFeedPage = onCall({
   while (nextOffset < session.orderedIds.length &&
       nextOffset - offset < maxScan && posts.length < pageSize) {
     const chunkEnd = Math.min(
-      session.orderedIds.length,
       offset + maxScan,
-      nextOffset + Math.min(30, pageSize * 2)
+      getNextFeedScanEnd({
+        offset,
+        nextOffset,
+        total: session.orderedIds.length,
+        pageSize
+      })
     );
     const ids = session.orderedIds.slice(nextOffset, chunkEnd);
     const rows = await Promise.all(ids.map(async (id) => {
