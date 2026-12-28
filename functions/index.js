@@ -494,6 +494,7 @@ exports.getActiveStoriesPage = onCall({
   }
 
   const nowMs = Date.now();
+  const { buildVisibleStory, buildNextStoryCursor } = require("./story-page");
   const evaluated = await Promise.all(indexPage.docs.map(async (indexDoc) => {
     const indexed = indexDoc.data() || {};
     const ownerUid = typeof indexed.ownerUid === "string" ? indexed.ownerUid : "";
@@ -501,41 +502,20 @@ exports.getActiveStoriesPage = onCall({
     const source = await db.collection("stories").doc(indexDoc.id).get();
     if (!source.exists) return null;
     const story = source.data() || {};
-    if (story.uid !== ownerUid) return null;
-
-    const createdAtMs = story.createdAt?.toMillis?.() ??
-      (story.createdAt instanceof Date ? story.createdAt.getTime() : null);
-    const explicitExpiryMs = story.expiresAt?.toMillis?.() ??
-      (story.expiresAt instanceof Date ? story.expiresAt.getTime() : null);
-    const expiresAtMs = explicitExpiryMs ??
-      (Number.isFinite(createdAtMs) ? createdAtMs + 24 * 60 * 60 * 1000 : null);
-    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) return null;
-    if (!["image", "video"].includes(story.mediaType)) return null;
-
     const access = await getOwnerAccess(ownerUid);
-    if (!canViewerReadStory({
-      viewerUid,
-      ownerUid,
-      ...access,
-      audience: story.audience || ""
-    })) return null;
-
-    return {
+    const visibleStory = buildVisibleStory({
       indexDoc,
-      story: {
-        storyId: indexDoc.id,
-        ownerUid,
-        authorName: typeof story.authorName === "string" ? story.authorName : "",
-        mediaType: story.mediaType === "video" ? "video" : "image",
-        createdAtMs: Number.isFinite(createdAtMs) ? createdAtMs : null,
-        expiresAtMs
-      }
-    };
+      indexed,
+      story,
+      viewerUid,
+      access,
+      nowMs
+    });
+    return visibleStory ? { indexDoc, story: visibleStory } : null;
   }));
 
   const visible = evaluated.filter(Boolean);
   const stories = visible.slice(0, pageSize).map((item) => item.story);
-  const { buildNextStoryCursor } = require("./story-page");
   const nextCursor = buildNextStoryCursor({
     visible,
     pageSize,
