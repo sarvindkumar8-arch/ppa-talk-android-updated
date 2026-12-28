@@ -3831,79 +3831,86 @@ fun HomeFeed(
             delay(60_000)
         }
     }
-    DisposableEffect(currentUid) {
-        val db = FirebaseFirestore.getInstance()
-        val ownerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
-        val ownerAccessModes = mutableMapOf<String, String>()
-        // Subscribe to the current user's posts independently from directory visibility.
-        ownerRegistrations[currentUid] = db.collection("posts").whereEqualTo("uid", currentUid)
-            .addSnapshotListener { snapshot, exception ->
-                if (exception != null) {
-                    error = exception.localizedMessage ?: "Could not load your posts."
-                } else if (snapshot != null) {
-                    val ownPosts = snapshot.documents.map { doc ->
-                        FeedPost(doc.id, doc.getString("uid") ?: currentUid,
-                            doc.getString("authorName") ?: "PPA Talk user",
-                            doc.getString("text") ?: "", doc.getTimestamp("createdAt")?.toDate(),
-                            doc.getString("mediaUrl") ?: "", doc.getString("mediaType") ?: "",
-                            doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
-                            statusType = doc.getString("statusType").orEmpty(), statusEmoji = doc.getString("statusEmoji").orEmpty(),
-                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty(), location = doc.getString("location").orEmpty(), mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty()).ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) })
-                    }
-                    posts = (posts.filterNot { it.uid == currentUid } + ownPosts)
-                        .sortedByDescending { it.createdAt?.time ?: 0L }
-                    loading = false
-                    error = ""
-                }
-            }
-        ownerAccessModes[currentUid] = "owner"
-        val audienceRegistrations = observeVisibleContentOwners(db, currentUid) { ownerAccess ->
-            (ownerRegistrations.keys - ownerAccess.keys - currentUid).forEach { ownerUid ->
-                ownerRegistrations.remove(ownerUid)?.remove()
-                ownerAccessModes.remove(ownerUid)
-                posts = posts.filterNot { it.uid == ownerUid }
-            }
-            ownerAccess.forEach { (ownerUid, accessMode) ->
-                if (ownerUid == currentUid) return@forEach
-                if (ownerAccessModes[ownerUid] != null && ownerAccessModes[ownerUid] != accessMode) {
-                    ownerRegistrations.remove(ownerUid)?.remove()
-                    posts = posts.filterNot { it.uid == ownerUid }
-                }
-                if (ownerUid !in ownerRegistrations) {
-                    ownerAccessModes[ownerUid] = accessMode;
-                    val ownerQuery = db.collection("posts").whereEqualTo("uid", ownerUid)
-                    val scopedQuery = when (accessMode) {
-                        "owner" -> ownerQuery
-                        "friend" -> ownerQuery.whereIn("audience", listOf("public", "friends"))
-                        else -> ownerQuery.whereEqualTo("audience", "public")
-                    }
-                    ownerRegistrations[ownerUid] = scopedQuery.addSnapshotListener { snapshot, exception ->
-                            if (exception != null) {
-                                error = exception.localizedMessage ?: "Could not load posts. Check Firestore rules."
-                            } else if (snapshot != null) {
-                                val updated = snapshot.documents.map { doc ->
-                                    FeedPost(doc.id, doc.getString("uid") ?: "",
-                                        doc.getString("authorName") ?: "PPA Talk user",
-                                        doc.getString("text") ?: "",
-                                        doc.getTimestamp("createdAt")?.toDate(), doc.getString("mediaUrl") ?: "",
-                                        doc.getString("mediaType") ?: "", doc.getString("postType") ?: "post", doc.getString("storagePath").orEmpty(), doc.getString("textBackgroundStyle").orEmpty(),
-                            statusType = doc.getString("statusType").orEmpty(), statusEmoji = doc.getString("statusEmoji").orEmpty(),
-                            statusLabel = doc.getString("statusLabel").orEmpty(), statusDetail = doc.getString("statusDetail").orEmpty(), location = doc.getString("location").orEmpty(), mediaPaths = ((doc.get("mediaPaths") as? List<*>)?.filterIsInstance<String>().orEmpty()).ifEmpty { listOfNotNull(doc.getString("storagePath")?.takeIf { it.isNotBlank() }) })
-                                }
-                                posts = (posts.filterNot { it.uid == ownerUid } + updated)
-                                    .sortedByDescending { it.createdAt?.time ?: 0L }
-                                loading = false
-                                error = ""
-                            }
-                        }
-                }
-            }
-            loading = ownerRegistrations.isEmpty()
+    var feedSessionId by remember(currentUid) { mutableStateOf("") }
+    var feedCursor by remember(currentUid) { mutableStateOf<Map<String, Any>?>(null) }
+    var feedHasMore by remember(currentUid) { mutableStateOf(false) }
+    var feedPageLoading by remember(currentUid) { mutableStateOf(false) }
+
+    fun loadPersonalizedFeedPage(refresh: Boolean) {
+        if (feedPageLoading || (!refresh && !feedHasMore && posts.isNotEmpty())) return
+        feedPageLoading = true
+        if (refresh) {
+            loading = true
+            feedSessionId = ""
+            feedCursor = null
+            feedHasMore = false
         }
-        onDispose {
-            audienceRegistrations.forEach { it.remove() }
-            ownerRegistrations.values.forEach { it.remove() }
+        val payload = hashMapOf<String, Any>(
+            "kind" to "feed",
+            "pageSize" to 20
+        )
+        if (!refresh && feedSessionId.isNotBlank()) {
+            payload["sessionId"] = feedSessionId
+            feedCursor?.let { payload["cursor"] = it }
         }
+        FirebaseFunctions.getInstance("asia-south1")
+            .getHttpsCallable("getFeedPage")
+            .call(payload)
+            .addOnSuccessListener { result ->
+                val response = result.data as? Map<*, *>
+                val rows = response?.get("posts") as? List<*> ?: emptyList<Any>()
+                val mapped = rows.mapNotNull { row ->
+                    val item = row as? Map<*, *> ?: return@mapNotNull null
+                    val id = item["id"] as? String ?: return@mapNotNull null
+                    val post = item["post"] as? Map<*, *> ?: return@mapNotNull null
+                    val uid = post["uid"] as? String ?: return@mapNotNull null
+                    val createdAtMillis = (post["createdAtMillis"] as? Number)?.toLong()
+                    FeedPost(
+                        id = id,
+                        uid = uid,
+                        authorName = post["authorName"] as? String ?: "PPA CONNECT user",
+                        text = post["text"] as? String ?: "",
+                        createdAt = createdAtMillis?.let { Date(it) },
+                        mediaUrl = post["mediaUrl"] as? String ?: "",
+                        mediaType = post["mediaType"] as? String ?: "",
+                        postType = post["postType"] as? String ?: "post",
+                        storagePath = post["storagePath"] as? String ?: "",
+                        textBackgroundStyle = post["textBackgroundStyle"] as? String ?: "",
+                        textFontFamily = post["textFontFamily"] as? String ?: "Sans",
+                        textFontColor = post["textFontColor"] as? String ?: "AUTO",
+                        textShadowColor = post["textShadowColor"] as? String ?: "00000000",
+                        textBold = post["textBold"] as? Boolean ?: false,
+                        textItalic = post["textItalic"] as? Boolean ?: false,
+                        textSizeStyle = post["textSizeStyle"] as? String ?: "Normal",
+                        statusType = post["statusType"] as? String ?: "",
+                        statusEmoji = post["statusEmoji"] as? String ?: "",
+                        statusLabel = post["statusLabel"] as? String ?: "",
+                        statusDetail = post["statusDetail"] as? String ?: "",
+                        location = post["location"] as? String ?: "",
+                        thumbnailUrl = post["thumbnailUrl"] as? String ?: "",
+                        mediaPaths = (post["mediaPaths"] as? List<*>)?.filterIsInstance<String>()
+                            .orEmpty().ifEmpty { listOfNotNull((post["storagePath"] as? String)?.takeIf { it.isNotBlank() }) },
+                        aiLabel = post["aiLabel"] as? Boolean ?: false,
+                        viewCount = (post["viewCount"] as? Number)?.toLong() ?: 0L
+                    )
+                }
+                posts = if (refresh) mapped else (posts + mapped).distinctBy { it.id }
+                feedSessionId = response?.get("sessionId") as? String ?: feedSessionId
+                feedCursor = response?.get("nextCursor") as? Map<String, Any>
+                feedHasMore = feedCursor != null
+                loading = false
+                feedPageLoading = false
+                error = ""
+            }
+            .addOnFailureListener { exception ->
+                loading = false
+                feedPageLoading = false
+                error = exception.localizedMessage ?: "Could not load personalized feed."
+            }
+    }
+
+    LaunchedEffect(currentUid) {
+        loadPersonalizedFeedPage(true)
     }
     DisposableEffect(currentUid) {
         val registration = FirebaseFirestore.getInstance().collection("users").document(currentUid)
@@ -4190,14 +4197,25 @@ fun HomeFeed(
                 onOpenReel = { selectedFeedReel = post },
                 onHidePost = { hiddenPostIds = hiddenPostIds + post.id }) { selectedPost = post }
         }
-        if (!loading && filteredPosts.size > visiblePostLimit) {
+        if (!loading && feedHasMore) {
             item {
                 TextButton(
-                    onClick = { visiblePostLimit += 10 },
+                    onClick = { loadPersonalizedFeedPage(false) },
+                    enabled = !feedPageLoading,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                 ) {
-                    Text("Load more posts")
+                    if (feedPageLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("Load more posts")
                 }
+            }
+        }
+        if (!loading && posts.isNotEmpty()) {
+            item {
+                TextButton(
+                    onClick = { loadPersonalizedFeedPage(true) },
+                    enabled = !feedPageLoading,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                ) { Text("Refresh feed") }
             }
         }
     }
