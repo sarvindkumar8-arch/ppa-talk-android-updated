@@ -3852,7 +3852,31 @@ private fun SponsoredCampaignCard(campaign: PpaAdCampaign, currentUid: String) {
     }
 }
 
-private fun loadPpaFeedCampaigns(onLoaded: (List<PpaAdCampaign>) -> Unit) {
+private object PpaFeedCampaignCache {
+    private const val TTL_MS = 2L * 60L * 1000L
+    private val entries = mutableMapOf<String, Pair<Long, List<PpaAdCampaign>>>()
+
+    @Synchronized
+    fun get(uid: String): List<PpaAdCampaign>? {
+        val entry = entries[uid] ?: return null
+        if (System.currentTimeMillis() - entry.first > TTL_MS) {
+            entries.remove(uid)
+            return null
+        }
+        return entry.second
+    }
+
+    @Synchronized
+    fun put(uid: String, campaigns: List<PpaAdCampaign>) {
+        entries[uid] = System.currentTimeMillis() to campaigns
+    }
+}
+
+private fun loadPpaFeedCampaigns(currentUid: String, onLoaded: (List<PpaAdCampaign>) -> Unit) {
+    PpaFeedCampaignCache.get(currentUid)?.let {
+        onLoaded(it)
+        return
+    }
     FirebaseFunctions.getInstance("asia-south1").getHttpsCallable("getEligibleAdCampaigns")
         .call(mapOf("placement" to "feed"))
         .addOnSuccessListener { result ->
@@ -3867,6 +3891,7 @@ private fun loadPpaFeedCampaigns(onLoaded: (List<PpaAdCampaign>) -> Unit) {
                 if (parsed.scheme != "https" || parsed.host.isNullOrBlank()) return@mapNotNull null
                 PpaAdCampaign(id, name, advertiser, url)
             }
+            PpaFeedCampaignCache.put(currentUid, campaigns)
             onLoaded(campaigns)
         }
         .addOnFailureListener { error ->
@@ -3907,7 +3932,7 @@ fun HomeFeed(
     var hiddenPostIds by remember { mutableStateOf(setOf<String>()) }
     var blockedUserUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var feedAdCampaigns by remember(currentUid) { mutableStateOf<List<PpaAdCampaign>>(emptyList()) }
-    LaunchedEffect(currentUid) { loadPpaFeedCampaigns { feedAdCampaigns = it } }
+    LaunchedEffect(currentUid) { loadPpaFeedCampaigns(currentUid) { feedAdCampaigns = it } }
     var suggestedPeople by remember(currentUid) { mutableStateOf<List<PPAUser>>(emptyList()) }
     var friendUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
     var pendingRequestUids by remember(currentUid) { mutableStateOf<Set<String>>(emptySet()) }
