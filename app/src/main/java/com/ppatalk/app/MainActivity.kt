@@ -5565,38 +5565,41 @@ fun FeedPostCard(post: FeedPost, currentUid: String, onOpenAuthorProfile: () -> 
         if (post.postType == "reel") "reel" else "post", post.id, post.storagePath, post.mediaUrl
     )
 
-    DisposableEffect(post.uid, currentUid) {
-        if (post.uid == currentUid) return@DisposableEffect onDispose { }
-        val friendRef = db.collection("friends").document(currentUid).collection("list").document(post.uid)
-        val sentRef = db.collection("friendRequests").document("${currentUid}_${post.uid}")
-        val receivedRef = db.collection("friendRequests").document("${post.uid}_${currentUid}")
-        val friendListener = friendRef.addSnapshotListener { snap, _ ->
-            if (snap?.exists() == true) friendState = "Friends"
+    // Read secondary counters and friend status once when a card enters composition.
+    // Keep only the current user's like document live; this avoids five persistent
+    // Firestore listeners for every visible feed card.
+    LaunchedEffect(post.uid, post.id, currentUid) {
+        if (post.uid != currentUid) {
+            val friendRef = db.collection("friends").document(currentUid).collection("list").document(post.uid)
+            val sentRef = db.collection("friendRequests").document("${currentUid}_${post.uid}")
+            val receivedRef = db.collection("friendRequests").document("${post.uid}_${currentUid}")
+            friendRef.get().addOnSuccessListener { snap ->
+                if (snap.exists()) friendState = "Friends"
+            }
+            sentRef.get().addOnSuccessListener { snap ->
+                if (snap.getString("status") == "pending") friendState = "Requested"
+                else if (snap.getString("status") == "accepted") friendState = "Friends"
+                else if (friendState != "Friends") friendState = "Add Friend"
+            }
+            receivedRef.get().addOnSuccessListener { snap ->
+                if (snap.getString("status") == "pending" && friendState != "Friends") friendState = "Respond"
+            }
         }
-        val sentListener = sentRef.addSnapshotListener { snap, _ ->
-            if (snap?.getString("status") == "pending") friendState = "Requested"
-            else if (snap?.getString("status") == "accepted") friendState = "Friends"
-            else if (friendState != "Friends") friendState = "Add Friend"
+        val likesRef = db.collection("posts").document(post.id).collection("likes")
+        likesRef.get().addOnSuccessListener { snapshot ->
+            likeCount = snapshot.size()
         }
-        val receivedListener = receivedRef.addSnapshotListener { snap, _ ->
-            if (snap?.getString("status") == "pending" && friendState != "Friends") friendState = "Respond"
-        }
-        onDispose { friendListener.remove(); sentListener.remove(); receivedListener.remove() }
+        db.collection("posts").document(post.id).collection("comments").get()
+            .addOnSuccessListener { snapshot -> commentCount = snapshot.size() }
     }
 
     DisposableEffect(post.id, currentUid) {
-        val likesRef = db.collection("posts").document(post.id).collection("likes")
-        val likeListener = likesRef.addSnapshotListener { snapshot, _ ->
-            if (snapshot != null) {
-                likeCount = snapshot.size()
-                val myLike = snapshot.documents.firstOrNull { it.id == currentUid }
-                liked = myLike != null
-                selectedReaction = myLike?.getString("reaction") ?: if (myLike != null) "👍" else ""
-            }
+        val myLikeRef = db.collection("posts").document(post.id).collection("likes").document(currentUid)
+        val myLikeListener = myLikeRef.addSnapshotListener { snapshot, _ ->
+            liked = snapshot?.exists() == true
+            selectedReaction = snapshot?.getString("reaction") ?: if (liked) "👍" else ""
         }
-        val commentsListener = db.collection("posts").document(post.id).collection("comments")
-            .addSnapshotListener { snapshot, _ -> if (snapshot != null) commentCount = snapshot.size() }
-        onDispose { likeListener.remove(); commentsListener.remove() }
+        onDispose { myLikeListener.remove() }
     }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(Modifier.fillMaxWidth()) {
