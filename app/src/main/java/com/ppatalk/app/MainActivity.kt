@@ -3775,7 +3775,9 @@ fun HomeFeed(
     var liveFeedLoading by remember(currentUid) { mutableStateOf(false) }
     val feedDb = remember { FirebaseFirestore.getInstance() }
     DisposableEffect(currentUid) {
-        val peopleReg = feedDb.collection("profileDirectory").addSnapshotListener { snap, _ ->
+        // Friend suggestions only need a small candidate pool; avoid downloading the
+        // entire profile directory every time any user directory entry changes.
+        val peopleReg = feedDb.collection("profileDirectory").limit(40).addSnapshotListener { snap, _ ->
             if (snap != null) suggestedPeople = snap.documents.mapNotNull { doc ->
                 if (doc.id == currentUid) null else PPAUser(doc.id,
                     doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "PPA CONNECT user",
