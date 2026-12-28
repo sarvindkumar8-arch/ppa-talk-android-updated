@@ -2599,14 +2599,23 @@ private fun observeVisibleContentOwners(
             friendUids = snapshot?.documents.orEmpty().map { it.id }.toSet()
             publish()
         }
-    val publicRegistration = db.collection("profileDirectory")
+    // Public profile discovery is a one-time read for this Home/Stories entry.
+    // Keeping a collection-wide real-time listener here caused ongoing reads whenever
+    // any public profile directory document changed, even when no Story was affected.
+    // Per-owner Story listeners below remain real-time, so newly published Stories from
+    // already-discovered public accounts still appear immediately.
+    db.collection("profileDirectory")
         .whereEqualTo("profileVisibility", "public")
-        .addSnapshotListener { snapshot, _ ->
-            publicUids = snapshot?.documents.orEmpty().map { it.id }.toSet()
+        .get()
+        .addOnSuccessListener { snapshot ->
+            publicUids = snapshot.documents.map { it.id }.toSet()
             publish()
         }
+        .addOnFailureListener { error ->
+            android.util.Log.e("PPA_STORY_LOAD", "stage=public-owner-discovery", error)
+        }
     publish()
-    return listOf(friendsRegistration, publicRegistration)
+    return listOf(friendsRegistration)
 }
 @Composable
 fun ReelsScreen(
