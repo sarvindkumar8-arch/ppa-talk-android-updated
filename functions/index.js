@@ -15,6 +15,7 @@ const {
 } = require("./password-hash");
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
+const { buildFeedPostIndex } = require("./feed-post-index");
 
 initializeApp();
 const db = getFirestore();
@@ -412,26 +413,14 @@ exports.syncFeedPostIndex = onDocumentWritten({
   }
 
   const post = after.data() || {};
-  const ownerUid = typeof post.uid === "string" ? post.uid.trim() : "";
-  if (!ownerUid) {
+  const indexData = buildFeedPostIndex(postId, post, after.createTime, after.updateTime);
+  if (!indexData) {
     await indexRef.delete();
     return;
   }
 
-  const audience = ["public", "friends", "private"].includes(post.audience)
-    ? post.audience
-    : "public";
-  const createdAt = post.createdAt || after.createTime || FieldValue.serverTimestamp();
-
   await indexRef.set({
-    postId,
-    ownerUid,
-    audience,
-    createdAt,
-    mediaType: typeof post.mediaType === "string" ? post.mediaType : "",
-    postType: typeof post.postType === "string" ? post.postType : "",
-    isVideo: post.mediaType === "video" || post.postType === "reel",
-    sourceUpdatedAt: post.updatedAt || after.updateTime || FieldValue.serverTimestamp(),
+    ...indexData,
     indexedAt: FieldValue.serverTimestamp()
   }, { merge: false });
 });
