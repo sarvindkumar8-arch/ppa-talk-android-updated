@@ -16,6 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { buildFeedPostIndex } = require("./feed-post-index");
+const { canViewerReadPost } = require("./feed-page");
 
 initializeApp();
 const db = getFirestore();
@@ -425,6 +426,140 @@ exports.syncFeedPostIndex = onDocumentWritten({
   }, { merge: false });
 });
 
+
+/**
+ * Returns a privacy-checked, cursor-paginated Feed or Reels page.
+ * Reads the server-maintained index, then re-checks the live source post,
+ * profile visibility, accepted friendship, and both users' block lists.
+ */
+exports.getFeedPage = onCall({
+  region: REGION,
+  enforceAppCheck: true,
+  maxInstances: 20,
+  timeoutSeconds: 60
+}, async (request) => {
+  const viewerUid = request.auth?.uid;
+  if (!viewerUid) throw new HttpsError("unauthenticated", "Sign in to view the feed.");
+
+  const kind = request.data?.kind || "feed";
+  if (!["feed", "reels"].includes(kind)) {
+    throw new HttpsError("invalid-argument", "Feed kind must be feed or reels.");
+  }
+  const requestedSize = Number(request.data?.pageSize || 20);
+  if (!Number.isInteger(requestedSize) || requestedSize < 1 || requestedSize > 30) {
+    throw new HttpsError("invalid-argument", "Page size must be between 1 and 30.");
+  }
+
+  const cursor = request.data?.cursor || null;
+  let cursorTimestamp = null;
+  let cursorPostId = null;
+  if (cursor !== null) {
+    const millis = Number(cursor.createdAtMillis);
+    if (!Number.isFinite(millis) || millis <= 0 ||
+        typeof cursor.postId !== "string" || !cursor.postId.trim()) {
+      throw new HttpsError("invalid-argument", "Invalid feed cursor.");
+    }
+    cursorTimestamp = require("firebase-admin/firestore").Timestamp.fromMillis(millis);
+    cursorPostId = cursor.postId;
+  }
+
+  await consumeRateLimit("feed-page", viewerUid, 90, 15 * 60 * 1000);
+
+  const ownerAccessCache = new Map();
+  async function canReadOwner(ownerUid, audience) {
+    if (ownerUid === viewerUid) return true;
+    if (!ownerAccessCache.has(ownerUid)) {
+      ownerAccessCache.set(ownerUid, (async () => {
+        const refs = [
+          db.collection("publicProfiles").doc(ownerUid),
+          db.collection("friends").doc(ownerUid).collection("list").doc(viewerUid),
+          db.collection("friendRequests").doc(ownerUid + "_" + viewerUid),
+          db.collection("friendRequests").doc(viewerUid + "_" + ownerUid),
+          db.collection("users").doc(viewerUid).collection("blockedUsers").doc(ownerUid),
+          db.collection("users").doc(ownerUid).collection("blockedUsers").doc(viewerUid)
+        ];
+        const [profile, friendLink, requestForward, requestReverse, viewerBlocked, ownerBlocked] =
+          await db.getAll(...refs);
+        const acceptedRequest =
+          (requestForward.exists && requestForward.get("status") === "accepted") ||
+          (requestReverse.exists && requestReverse.get("status") === "accepted");
+        const acceptedFriend = friendLink.exists && acceptedRequest;
+        const isBlocked = viewerBlocked.exists || ownerBlocked.exists;
+        return { profileIsPublic: profile.exists && profile.get("profileVisibility") === "public",
+          isAcceptedFriend: acceptedFriend, isBlocked };
+      })());
+    }
+    const access = await ownerAccessCache.get(ownerUid);
+    return canViewerReadPost({
+      viewerUid, ownerUid, audience,
+      profileIsPublic: access.profileIsPublic,
+      isAcceptedFriend: access.isAcceptedFriend,
+      isBlocked: access.isBlocked
+    });
+  }
+
+  const posts = [];
+  let lastScanned = null;
+  let scanned = 0;
+  const SCAN_LIMIT = 1000;
+  while (posts.length < requestedSize && scanned < SCAN_LIMIT) {
+    let query = db.collection("feedPostIndex")
+      .orderBy("createdAt", "desc")
+      .orderBy(FieldPath.documentId(), "desc")
+      .limit(100);
+    if (cursorTimestamp && cursorPostId && scanned === 0) {
+      query = query.startAfter(cursorTimestamp, cursorPostId);
+    } else if (lastScanned) {
+      query = query.startAfter(lastScanned.get("createdAt"), lastScanned.id);
+    }
+    const indexPage = await query.get();
+    if (indexPage.empty) break;
+
+    const candidates = await Promise.all(indexPage.docs.map(async (indexDoc) => {
+      const indexData = indexDoc.data() || {};
+      const ownerUid = typeof indexData.ownerUid === "string" ? indexData.ownerUid : "";
+      if (!ownerUid) return null;
+      const postSnapshot = await db.collection("posts").doc(indexDoc.id).get();
+      if (!postSnapshot.exists) return null;
+      const post = postSnapshot.data() || {};
+      if (post.uid !== ownerUid) return null;
+      const audience = ["public", "friends", "private"].includes(post.audience)
+        ? post.audience : "public";
+      if (!await canReadOwner(ownerUid, audience)) return null;
+      const isVideo = post.mediaType === "video" || post.postType === "reel";
+      if (kind === "reels" && !isVideo) return null;
+      return { id: postSnapshot.id, data: post, createdAt: indexData.createdAt || post.createdAt || postSnapshot.createTime };
+    }));
+
+    for (let i = 0; i < indexPage.docs.length; i++) {
+      const indexDoc = indexPage.docs[i];
+      lastScanned = indexDoc;
+      scanned++;
+      const candidate = candidates[i];
+      if (candidate) {
+        const postData = { ...candidate.data };
+        const createdAt = candidate.createdAt;
+        postData.createdAtMillis = createdAt && typeof createdAt.toMillis === "function"
+          ? createdAt.toMillis()
+          : (createdAt instanceof Date ? createdAt.getTime() : null);
+        posts.push({ id: candidate.id, post: postData });
+      }
+      if (posts.length >= requestedSize || scanned >= SCAN_LIMIT) break;
+    }
+    if (indexPage.size < 100) break;
+  }
+
+  const nextCursor = lastScanned && lastScanned.get("createdAt") &&
+    typeof lastScanned.get("createdAt").toMillis === "function"
+    ? { createdAtMillis: lastScanned.get("createdAt").toMillis(), postId: lastScanned.id }
+    : null;
+
+  return {
+    posts,
+    nextCursor: posts.length === requestedSize || scanned >= SCAN_LIMIT ? nextCursor : null,
+    scanned
+  };
+});
 
 exports.notifyIncomingCall = onDocumentCreated({
   document: "callSessions/{callId}",
