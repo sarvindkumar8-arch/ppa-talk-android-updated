@@ -14830,7 +14830,7 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                 if (!(mediaUrl.isNotBlank() && mediaType.startsWith("audio/"))) Text(
                                     msg["text"] as? String ?: "",
                                     color = if (mine) Color.White else Color(0xFF171717),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.widthIn(max = 270.dp),
                                     textAlign = if (mine) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp)
                                 )
@@ -14842,21 +14842,10 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 }
-                                val messageTimestamp = msgTimestamp
-                                if (messageTimestamp != null) {
-                                    Text(
-                                        chatRelativeTime(messageTimestamp) + " · " +
-                                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(messageTimestamp.toDate()),
-                                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
-                                }
                                 if (mine && msgTimestamp != null) {
                                     val peerReadTime = peerLastReadAt?.toDate()?.time ?: 0L
                                     Text(if (peerReadTime >= msgTimestamp.toDate().time) "✓✓ Seen" else "✓ Sent",
-                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                        modifier = Modifier.padding(top = 2.dp),
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         color = if (peerReadTime >= msgTimestamp.toDate().time) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.End)
