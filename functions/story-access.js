@@ -19,7 +19,7 @@ function canViewerReadStory({
   if (normalizedAudience && !["public", "friends", "private"].includes(normalizedAudience)) return false;
   if (normalizedAudience === "private") return false;
   if (normalizedAudience === "public") {
-    return (profileIsPublic === true && true) || isAcceptedFriend === true;
+    return profileIsPublic === true || isAcceptedFriend === true;
   }
   // Legacy Stories without an explicit audience retain profile-public or
   // accepted-friend visibility. Explicit "friends" Stories require friendship.
