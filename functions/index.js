@@ -459,10 +459,15 @@ exports.getFeedPage = onCall({
     }
     sessionRef = db.collection("users").doc(viewerUid).collection("feedSessions").doc(sessionId);
     const snap = await sessionRef.get();
-    if (!snap.exists || snap.get("kind") !== kind || snap.get("expiresAt")?.toMillis?.() <= Date.now()) {
+    if (!snap.exists || snap.get("ownerUid") !== viewerUid || snap.get("kind") !== kind ||
+        snap.get("expiresAt")?.toMillis?.() <= Date.now()) {
       throw new HttpsError("failed-precondition", "Feed session expired. Refresh to load a new feed.");
     }
     session = snap.data();
+    if (!Array.isArray(session.orderedIds) || session.orderedIds.length > 1000 ||
+        session.orderedIds.some((id) => typeof id !== "string")) {
+      throw new HttpsError("failed-precondition", "Feed session data is invalid. Refresh to load a new feed.");
+    }
   } else {
     const now = Date.now();
     const [viewer, friendSnap, interactionSnap, seenSnap] = await Promise.all([
@@ -550,8 +555,11 @@ exports.getFeedPage = onCall({
     await sessionRef.create(session);
     sessionId = id;
   }
-  const offset = Number(cursor?.offset || 0);
-  if (offset > session.orderedIds.length) throw new HttpsError("invalid-argument", "Feed cursor is out of range.");
+  const rawOffset = cursor?.offset;
+  const offset = rawOffset == null ? 0 : Number(rawOffset);
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > session.orderedIds.length) {
+    throw new HttpsError("invalid-argument", "Feed cursor is out of range.");
+  }
   const ids = session.orderedIds.slice(offset, offset + pageSize);
   const ownerAccessCache = new Map();
   async function canReadOwner(ownerUid, audience) {
@@ -614,8 +622,18 @@ exports.getFeedPage = onCall({
       viewCount: Number.isFinite(Number(post.viewCount)) ? Number(post.viewCount) : 0
     };
     posts.push({ id, post: postData });
-    await db.collection("users").doc(viewerUid).collection("recentFeedSeen").doc(id)
-      .set({ seenAt: FieldValue.serverTimestamp() }, { merge: true });
+  }
+  if (ids.length) {
+    const seenBatch = db.batch();
+    const seenAt = FieldValue.serverTimestamp();
+    ids.forEach((id) => {
+      seenBatch.set(
+        db.collection("users").doc(viewerUid).collection("recentFeedSeen").doc(id),
+        { seenAt },
+        { merge: true }
+      );
+    });
+    await seenBatch.commit();
   }
   const nextOffset = offset + ids.length;
   return { posts, sessionId, nextCursor: nextOffset < session.orderedIds.length
