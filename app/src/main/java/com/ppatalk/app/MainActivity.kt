@@ -305,21 +305,28 @@ private fun persistReelDraftVideo(context: android.content.Context, source: Uri)
 
 private object SecureMediaUrlMemoryCache {
     private data class Entry(val url: String, val savedAtMs: Long)
-    private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
     private const val TTL_MS = 4 * 60 * 1000L
+    private const val MAX_ENTRIES = 512
+    private val entries = object : LinkedHashMap<String, Entry>(64, 0.75f, true) {}
 
+    @Synchronized
     fun get(key: String): String? {
         val entry = entries[key] ?: return null
         if (System.currentTimeMillis() - entry.savedAtMs > TTL_MS) {
-            entries.remove(key, entry)
+            entries.remove(key)
             return null
         }
         return entry.url
     }
 
+    @Synchronized
     fun put(key: String, url: String) {
         if (url.startsWith("https://") || url.startsWith("http://")) {
             entries[key] = Entry(url, System.currentTimeMillis())
+            while (entries.size > MAX_ENTRIES) {
+                val oldestKey = entries.entries.iterator().next().key
+                entries.remove(oldestKey)
+            }
         }
     }
 }
@@ -343,8 +350,10 @@ private fun rememberSecureMediaUrl(
     val effectiveStoragePath = remember(storagePath, legacyObjectPath) {
         storagePath.ifBlank { legacyObjectPath }
     }
-    val cacheKey = remember(mediaType, documentId, effectiveStoragePath, legacyUrl) {
-        "$mediaType|$documentId|$effectiveStoragePath|$legacyUrl"
+    // The signed URL is deliberately excluded: it rotates every five minutes.
+    // The canonical Storage path is the stable identity for URL-resolution reuse.
+    val cacheKey = remember(mediaType, documentId, effectiveStoragePath) {
+        "$mediaType|$documentId|$effectiveStoragePath"
     }
     var resolvedUrl by remember(cacheKey) {
         mutableStateOf(
