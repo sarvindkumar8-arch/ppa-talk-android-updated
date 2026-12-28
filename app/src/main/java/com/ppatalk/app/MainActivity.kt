@@ -14725,9 +14725,9 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                     }
                                 )
                                 .background(
-                                    if ((msg["id"] as String) in selectedMessageIds) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                    else if (mine) Color(0xFF1118B8) else Color(0xFFF0F1F4),
-                                    RoundedCornerShape(topStart = if (mine) 18.dp else 5.dp, topEnd = if (mine) 5.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                                    if ((msg["id"] as String) in selectedMessageIds) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    else Color.Transparent,
+                                    RoundedCornerShape(10.dp)
                                 )
                                 .padding(horizontal = 13.dp, vertical = 9.dp),
                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start
@@ -14841,6 +14841,16 @@ fun ChatScreen(currentUid: String, friendUid: String, friendName: String, modifi
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurface)
                                 }
+                                }
+                                if (msgTimestamp != null) {
+                                    Text(
+                                        chatRelativeTime(msgTimestamp) + " · " +
+                                            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(msgTimestamp.toDate()),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
                                 }
                                 if (mine && msgTimestamp != null) {
                                     val peerReadTime = peerLastReadAt?.toDate()?.time ?: 0L
