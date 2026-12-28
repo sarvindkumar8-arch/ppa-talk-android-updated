@@ -626,7 +626,7 @@ exports.getFeedPage = onCall({
   if (ids.length) {
     const seenBatch = db.batch();
     const seenAt = FieldValue.serverTimestamp();
-    ids.forEach((id) => {
+    posts.forEach(({ id }) => {
       seenBatch.set(
         db.collection("users").doc(viewerUid).collection("recentFeedSeen").doc(id),
         { seenAt },
