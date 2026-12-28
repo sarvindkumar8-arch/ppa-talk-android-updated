@@ -353,7 +353,8 @@ private fun rememberSecureMediaUrl(
     // The signed URL is deliberately excluded: it rotates every five minutes.
     // The canonical Storage path is the stable identity for URL-resolution reuse.
     val cacheKey = remember(mediaType, documentId, effectiveStoragePath) {
-        "$mediaType|$documentId|$effectiveStoragePath"
+        val viewerUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+        "$viewerUid|$mediaType|$documentId|$effectiveStoragePath"
     }
     var resolvedUrl by remember(cacheKey) {
         mutableStateOf(
@@ -361,7 +362,12 @@ private fun rememberSecureMediaUrl(
                 ?: if (effectiveStoragePath.isBlank() && !legacyProtectedMedia) legacyUrl else ""
         )
     }
-    LaunchedEffect(mediaType, documentId, effectiveStoragePath, legacyUrl, legacyProtectedMedia) {
+    LaunchedEffect(mediaType, documentId, effectiveStoragePath, legacyUrl, legacyProtectedMedia, cacheKey) {
+        // A still-valid signed URL for this exact object avoids another callable request.
+        SecureMediaUrlMemoryCache.get(cacheKey)?.let { cachedUrl ->
+            resolvedUrl = cachedUrl
+            return@LaunchedEffect
+        }
         if (documentId.isBlank() || effectiveStoragePath.isBlank()) {
             // Never expose legacy Firebase content download-token URLs. If a protected
             // legacy URL contains a valid Storage path, resolve it through the secure callable.
