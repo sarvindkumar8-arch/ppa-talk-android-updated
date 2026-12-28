@@ -1962,6 +1962,14 @@ exports.getSecureMediaUrl = onCall({
         snapshot.exists && snapshot.get("status") === "accepted"
       );
     }
+    // A block on either side overrides public visibility and friendship.
+    if (viewerUid !== ownerUid) {
+      const [viewerBlocked, ownerBlocked] = await Promise.all([
+        db.collection("users").doc(viewerUid).collection("blockedUsers").doc(ownerUid).get(),
+        db.collection("users").doc(ownerUid).collection("blockedUsers").doc(viewerUid).get()
+      ]);
+      if (viewerBlocked.exists || ownerBlocked.exists) canView = false;
+    }
   }
   if (!canView) { console.error("Secure media access denied", { stage: "audience-check", mediaType, documentId, collection, audience: record.audience || "legacy-default", profileVisibility: visibility, viewerIsOwner: viewerUid === ownerUid }); throw new HttpsError("permission-denied", "You cannot view this media."); }
 
