@@ -1212,11 +1212,6 @@ const { AccessToken } = require("livekit-server-sdk");
 const LIVEKIT_API_KEY = defineSecret("LIVEKIT_API_KEY");
 const LIVEKIT_API_SECRET = defineSecret("LIVEKIT_API_SECRET");
 const LIVEKIT_URL = defineSecret("LIVEKIT_URL");
-if (RAZORPAY_DEPLOY_ENABLED) {
-  RAZORPAY_KEY_ID = defineSecret("RAZORPAY_KEY_ID");
-  RAZORPAY_KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
-}
-
 exports.createLiveKitToken = onCall({
   region: REGION,
   enforceAppCheck: true,
