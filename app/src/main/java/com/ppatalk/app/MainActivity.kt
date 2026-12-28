@@ -3983,7 +3983,25 @@ fun HomeFeed(
             }
         }
         if (loading) item { CircularProgressIndicator() }
-        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
+        if (error.isNotBlank()) item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(error, color = MaterialTheme.colorScheme.error)
+                TextButton(
+                    onClick = {
+                        // Retry the same cursor when a later page failed; start a fresh
+                        // session only when the initial page could not be loaded.
+                        loadPersonalizedFeedPage(feedSessionId.isBlank())
+                    },
+                    enabled = !feedPageLoading
+                ) {
+                    if (feedPageLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text("Retry")
+                }
+            }
+        }
         if (!loading && posts.isEmpty() && error.isBlank()) item { Text("No posts yet. Be the first to share something!") }
         // Preserve the server's personalized order; do not re-sort by date on the client.
         val filteredPosts = posts
