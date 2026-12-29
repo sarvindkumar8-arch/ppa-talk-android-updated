@@ -8929,6 +8929,7 @@ fun CreatePostScreen(
         var textOffsetX by remember(selectedMedia) { mutableFloatStateOf(0f) }
         var textOffsetY by remember(selectedMedia) { mutableFloatStateOf(0f) }
         var textScale by remember(selectedMedia) { mutableFloatStateOf(1f) }
+        var textRotation by remember(selectedMedia) { mutableFloatStateOf(0f) }
         var stickerCategory by remember { mutableStateOf("Emoji") }
         val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
@@ -8997,16 +8998,18 @@ fun CreatePostScreen(
                                     .graphicsLayer {
                                         translationX = textOffsetX
                                         translationY = textOffsetY
+                                        rotationZ = textRotation
+                                        scaleX = textScale
+                                        scaleY = textScale
                                     }
                                     .pointerInput(reelOverlayText) {
-                                        detectTransformGestures { _, pan, zoomChange, _ ->
+                                        detectTransformGestures { _, pan, zoomChange, rotationChange ->
                                             textOffsetX += pan.x
                                             textOffsetY += pan.y
                                             textScale = (textScale * zoomChange).coerceIn(0.45f, 3.5f)
+                                            textRotation = (textRotation + rotationChange) % 360f
                                         }
-                                    }
-                                    .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    },
                                 textStyle = MaterialTheme.typography.headlineSmall.copy(
                                     color = textColor,
                                     fontWeight = if (textStyleIndex == 0) FontWeight.Bold else FontWeight.Medium,
@@ -9034,12 +9037,16 @@ fun CreatePostScreen(
                                     .graphicsLayer {
                                         translationX = textOffsetX
                                         translationY = textOffsetY
+                                        rotationZ = textRotation
+                                        scaleX = textScale
+                                        scaleY = textScale
                                     }
                                     .pointerInput(reelOverlayText) {
-                                        detectTransformGestures { _, pan, zoomChange, _ ->
+                                        detectTransformGestures { _, pan, zoomChange, rotationChange ->
                                             textOffsetX += pan.x
                                             textOffsetY += pan.y
                                             textScale = (textScale * zoomChange).coerceIn(0.45f, 3.5f)
+                                            textRotation = (textRotation + rotationChange) % 360f
                                         }
                                     }
                             )
