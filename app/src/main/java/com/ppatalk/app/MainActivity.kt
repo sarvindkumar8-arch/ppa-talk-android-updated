@@ -3364,6 +3364,20 @@ private fun ReelFullscreenViewer(
                         }
                     }
                 }
+                if (reel.createdAt != null) {
+                    Column(modifier = Modifier.padding(start = 47.dp, top = 2.dp)) {
+                        if (reel.aiLabel) {
+                            Text("AI content", color = Color.White, fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text(formatFeedPostTime(reel.createdAt), color = Color.White.copy(alpha = 0.82f),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                } else if (reel.aiLabel) {
+                    Text("AI content", color = Color.White, fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(start = 47.dp, top = 2.dp))
+                }
                 if (showReelCaptions && reel.text.isNotBlank()) Text(reel.text, color = Color.White,
                     modifier = Modifier.padding(top = 9.dp), maxLines = 3)
             }
