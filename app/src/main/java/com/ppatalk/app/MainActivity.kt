@@ -6950,6 +6950,10 @@ fun CreatePostScreen(
     var showTextFormatting by remember { mutableStateOf(false) }
     var showAddTextEditor by remember { mutableStateOf(false) }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
+    var reelCoverUri by remember { mutableStateOf<Uri?>(null) }
+    var reelCoverFrames by remember { mutableStateOf<List<android.graphics.Bitmap>>(emptyList()) }
+    var reelCoverFrameIndex by remember { mutableIntStateOf(0) }
+    var showReelCoverEditor by remember { mutableStateOf(false) }
     var mediaType by remember { mutableStateOf("") }
     var selectedPhotoFilter by remember { mutableStateOf("Original") }
     var selectedPhotoTool by remember { mutableStateOf("AI Studio") }
@@ -7083,6 +7087,34 @@ fun CreatePostScreen(
         selectedPhotoTool = "Edit"
         photoBrightness = 0f; photoContrast = 1f; photoSaturation = 1f
         message = ""
+    }
+    val reelCoverGalleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) reelCoverUri = uri
+    }
+    LaunchedEffect(selectedMedia, mediaType) {
+        val source = selectedMedia
+        if (source != null && mediaType == "video") {
+            reelCoverFrames = withContext(Dispatchers.IO) {
+                val retriever = android.media.MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, source)
+                    val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+                    (0..9).mapNotNull { frameIndex ->
+                        retriever.getFrameAtTime((duration * frameIndex / 9L) * 1000L,
+                            android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.w("PpaReelCover", "Frame extraction failed", error)
+                    emptyList()
+                } finally { runCatching { retriever.release() } }
+            }
+            reelCoverFrameIndex = 0
+            reelCoverUri = null
+        } else {
+            reelCoverFrames = emptyList()
+            reelCoverUri = null
+        }
     }
     val mixedMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         selectedMedia = uri
@@ -7442,14 +7474,70 @@ fun CreatePostScreen(
                     minLines = 3, maxLines = 6)
                 Text("Cover", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(width = 76.dp, height = 112.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.PlayCircleFilled, contentDescription = "Reel cover preview", tint = Color.White, modifier = Modifier.size(30.dp))
+                    Box(Modifier.size(width = 76.dp, height = 112.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black).clickable { showReelCoverEditor = true }, contentAlignment = Alignment.Center) {
+                        val frame = reelCoverFrames.getOrNull(reelCoverFrameIndex)
+                        when {
+                            reelCoverUri != null -> AsyncImage(model = reelCoverUri, contentDescription = "Reel cover",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            frame != null -> Image(bitmap = frame.asImageBitmap(), contentDescription = "Reel cover",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else -> Icon(Icons.Default.PlayCircleFilled, contentDescription = "Reel cover preview",
+                                tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("First video frame will be used as the cover.")
-                        Text("Custom cover editing can be added in a later update.", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Choose a cover image or frame from your Reel.")
+                        OutlinedButton(onClick = { showReelCoverEditor = true }) { Text("Edit cover") }
+                    }
+                }
+                if (showReelCoverEditor) {
+                    Dialog(onDismissRequest = { showReelCoverEditor = false },
+                        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                        Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface) {
+                            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { showReelCoverEditor = false }) {
+                                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                                    }
+                                    Text("Edit cover", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleLarge)
+                                    TextButton(onClick = { showReelCoverEditor = false }) { Text("Done") }
+                                }
+                                val frame = reelCoverFrames.getOrNull(reelCoverFrameIndex)
+                                Box(Modifier.fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
+                                    when {
+                                        reelCoverUri != null -> AsyncImage(model = reelCoverUri, contentDescription = "Selected cover",
+                                            modifier = Modifier.fillMaxHeight().aspectRatio(0.62f).clip(RoundedCornerShape(8.dp)),
+                                            contentScale = ContentScale.Crop)
+                                        frame != null -> Image(bitmap = frame.asImageBitmap(), contentDescription = "Selected video frame",
+                                            modifier = Modifier.fillMaxHeight().aspectRatio(0.62f).clip(RoundedCornerShape(8.dp)),
+                                            contentScale = ContentScale.Crop)
+                                        else -> Text("Video frames are not available")
+                                    }
+                                }
+                                Text("Choose a frame from your Reel or an image from your gallery.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    reelCoverFrames.forEachIndexed { frameIndex, bitmap ->
+                                        Image(bitmap = bitmap.asImageBitmap(), contentDescription = "Cover frame ${frameIndex + 1}",
+                                            modifier = Modifier.size(width = 43.dp, height = 66.dp).clip(RoundedCornerShape(4.dp))
+                                                .border(if (reelCoverUri == null && frameIndex == reelCoverFrameIndex) 2.dp else 0.dp,
+                                                    RoyalBlue, RoundedCornerShape(4.dp))
+                                                .clickable { reelCoverFrameIndex = frameIndex; reelCoverUri = null },
+                                            contentScale = ContentScale.Crop)
+                                    }
+                                }
+                                OutlinedButton(onClick = { reelCoverGalleryPicker.launch("image/*") },
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (reelCoverUri == null) "Add from gallery" else "Choose a different photo")
+                                }
+                            }
+                        }
                     }
                 }
                 HorizontalDivider()
@@ -8410,8 +8498,13 @@ fun CreatePostScreen(
                                         val thumbnailFile = runCatching {
                                             withMediaMetadataRetriever { retriever ->
                                                 retriever.setDataSource(context, uri)
-                                                val frame = retriever.getFrameAtTime(1_000_000L,
-                                                    android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                                val frame = reelCoverUri?.let { coverUri ->
+                                                    context.contentResolver.openInputStream(coverUri)?.use { input ->
+                                                        android.graphics.BitmapFactory.decodeStream(input)
+                                                    }
+                                                } ?: reelCoverFrames.getOrNull(reelCoverFrameIndex)
+                                                    ?: retriever.getFrameAtTime(1_000_000L,
+                                                        android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                                                     ?: retriever.getFrameAtTime(0L)
                                                     ?: throw IllegalStateException("Could not extract a video frame")
                                                 val file = java.io.File(context.cacheDir,
