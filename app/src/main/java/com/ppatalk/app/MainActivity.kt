@@ -6906,6 +6906,62 @@ fun loadLocalGifs(context: android.content.Context): List<LocalGifItem> {
 }
 
 
+@Composable
+private fun ReelCoverEditorDialog(
+    visible: Boolean,
+    frames: List<android.graphics.Bitmap>,
+    selectedFrameIndex: Int,
+    selectedImageUri: Uri?,
+    onFrameSelected: (Int) -> Unit,
+    onImageSelected: (Uri) -> Unit,
+    onPickImage: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (!visible) return
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                    Text("Edit cover", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
+                val frame = frames.getOrNull(selectedFrameIndex)
+                Box(Modifier.fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        selectedImageUri != null -> AsyncImage(model = selectedImageUri, contentDescription = "Selected cover",
+                            modifier = Modifier.fillMaxHeight().aspectRatio(0.62f).clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop)
+                        frame != null -> Image(bitmap = frame.asImageBitmap(), contentDescription = "Selected video frame",
+                            modifier = Modifier.fillMaxHeight().aspectRatio(0.62f).clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop)
+                        else -> Text("Video frames are not available")
+                    }
+                }
+                Text("Choose a frame from your Reel or an image from your gallery.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    frames.forEachIndexed { frameIndex, bitmap ->
+                        Image(bitmap = bitmap.asImageBitmap(), contentDescription = "Cover frame ${frameIndex + 1}",
+                            modifier = Modifier.size(width = 43.dp, height = 66.dp).clip(RoundedCornerShape(4.dp))
+                                .border(if (selectedImageUri == null && frameIndex == selectedFrameIndex) 2.dp else 0.dp,
+                                    RoyalBlue, RoundedCornerShape(4.dp))
+                                .clickable { onFrameSelected(frameIndex) }, contentScale = ContentScale.Crop)
+                    }
+                }
+                OutlinedButton(onClick = onPickImage, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (selectedImageUri == null) "Add from gallery" else "Choose a different photo")
+                }
+            }
+        }
+    }
+}
+
 @UnstableApi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -7491,55 +7547,16 @@ fun CreatePostScreen(
                         OutlinedButton(onClick = { showReelCoverEditor = true }) { Text("Edit cover") }
                     }
                 }
-                if (showReelCoverEditor) {
-                    Dialog(onDismissRequest = { showReelCoverEditor = false },
-                        properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                        Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface) {
-                            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { showReelCoverEditor = false }) {
-                                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                                    }
-                                    Text("Edit cover", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.titleLarge)
-                                    TextButton(onClick = { showReelCoverEditor = false }) { Text("Done") }
-                                }
-                                val frame = reelCoverFrames.getOrNull(reelCoverFrameIndex)
-                                Box(Modifier.fillMaxWidth().height(330.dp), contentAlignment = Alignment.Center) {
-                                    when {
-                                        reelCoverUri != null -> AsyncImage(model = reelCoverUri, contentDescription = "Selected cover",
-                                            modifier = Modifier.fillMaxHeight().aspectRatio(0.62f).clip(RoundedCornerShape(8.dp)),
-                                            contentScale = ContentScale.Crop)
-                                        frame != null -> Image(bitmap = frame.asImageBitmap(), contentDescription = "Selected video frame",
-                                            modifier = Modifier.fillMaxHeight().aspectRatio(0.62f).clip(RoundedCornerShape(8.dp)),
-                                            contentScale = ContentScale.Crop)
-                                        else -> Text("Video frames are not available")
-                                    }
-                                }
-                                Text("Choose a frame from your Reel or an image from your gallery.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    reelCoverFrames.forEachIndexed { frameIndex, bitmap ->
-                                        Image(bitmap = bitmap.asImageBitmap(), contentDescription = "Cover frame ${frameIndex + 1}",
-                                            modifier = Modifier.size(width = 43.dp, height = 66.dp).clip(RoundedCornerShape(4.dp))
-                                                .border(if (reelCoverUri == null && frameIndex == reelCoverFrameIndex) 2.dp else 0.dp,
-                                                    RoyalBlue, RoundedCornerShape(4.dp))
-                                                .clickable { reelCoverFrameIndex = frameIndex; reelCoverUri = null },
-                                            contentScale = ContentScale.Crop)
-                                    }
-                                }
-                                OutlinedButton(onClick = { reelCoverGalleryPicker.launch("image/*") },
-                                    modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (reelCoverUri == null) "Add from gallery" else "Choose a different photo")
-                                }
-                            }
-                        }
-                    }
-                }
+                ReelCoverEditorDialog(
+                    visible = showReelCoverEditor,
+                    frames = reelCoverFrames,
+                    selectedFrameIndex = reelCoverFrameIndex,
+                    selectedImageUri = reelCoverUri,
+                    onFrameSelected = { reelCoverFrameIndex = it; reelCoverUri = null },
+                    onImageSelected = { reelCoverUri = it },
+                    onPickImage = { reelCoverGalleryPicker.launch("image/*") },
+                    onDismiss = { showReelCoverEditor = false }
+                )
                 HorizontalDivider()
                 Text("Audience", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
