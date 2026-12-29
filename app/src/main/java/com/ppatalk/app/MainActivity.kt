@@ -93,6 +93,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
@@ -4801,27 +4804,34 @@ fun StoriesStrip(uid: String, displayName: String) {
         ) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 if (story["mediaType"] == "video") {
+                    val storyPlayer = remember(storyId) {
+                        ExoPlayer.Builder(context).build().apply {
+                            repeatMode = Player.REPEAT_MODE_ONE
+                            playWhenReady = true
+                        }
+                    }
+                    DisposableEffect(storyPlayer) {
+                        onDispose {
+                            storyPlayer.stop()
+                            storyPlayer.release()
+                        }
+                    }
+                    LaunchedEffect(storyPlayer, secureStoryUrl) {
+                        if (secureStoryUrl.startsWith("https://")) {
+                            storyPlayer.setMediaItem(MediaItem.fromUri(secureStoryUrl))
+                            storyPlayer.prepare()
+                            storyPlayer.playWhenReady = true
+                        }
+                    }
                     AndroidView(
                         factory = { viewContext ->
-                            VideoView(viewContext).apply {
-                                setOnPreparedListener { player ->
-                                    player.isLooping = true
-                                    start()
-                                }
-                                setOnErrorListener { _, what, extra ->
-                                    android.util.Log.e("PpaStoryPlayback", "VideoView playback failed storyId=$storyId what=$what extra=$extra")
-                                    actionMessage = "Story video play nahi ho paaya. Dobara open karke dekhein."
-                                    true
-                                }
+                            PlayerView(viewContext).apply {
+                                player = storyPlayer
+                                useController = false
                             }
                         },
-                        update = { videoView ->
-                            // Secure Story URLs resolve asynchronously. AndroidView's factory
-                            // runs only once, so update the VideoView when the signed URL arrives.
-                            if (secureStoryUrl.startsWith("https://") && videoView.tag != secureStoryUrl) {
-                                videoView.tag = secureStoryUrl
-                                videoView.setVideoURI(Uri.parse(secureStoryUrl))
-                            }
+                        update = { playerView ->
+                            if (playerView.player !== storyPlayer) playerView.player = storyPlayer
                         },
                         modifier = Modifier.fillMaxSize()
                     )
