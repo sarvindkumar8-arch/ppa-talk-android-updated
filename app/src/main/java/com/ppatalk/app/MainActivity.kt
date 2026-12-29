@@ -6978,7 +6978,6 @@ private fun ReelCoverPicker(
             onPickImage = { galleryPicker.launch("image/*") },
             onDismiss = { showEditor = false }
         )
-    }
 }
 
 @Composable
