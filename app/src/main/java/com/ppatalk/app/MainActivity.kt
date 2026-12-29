@@ -4804,8 +4804,9 @@ fun StoriesStrip(uid: String, displayName: String) {
         ) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 if (story["mediaType"] == "video") {
+                    val storyPlaybackContext = LocalContext.current
                     val storyPlayer = remember(storyId) {
-                        ExoPlayer.Builder(context).build().apply {
+                        ExoPlayer.Builder(storyPlaybackContext).build().apply {
                             repeatMode = Player.REPEAT_MODE_ONE
                             playWhenReady = true
                         }
