@@ -5039,6 +5039,25 @@ fun StoryPreviewCard(story: Map<String, Any>, onClick: () -> Unit) {
         "story", story["id"] as? String ?: "", story["storagePath"] as? String ?: "",
         story["mediaUrl"] as? String ?: ""
     )
+    val isVideoStory = story["mediaType"] == "video"
+    var videoThumbnail by remember(story["id"]) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(secureStoryUrl, isVideoStory) {
+        videoThumbnail = null
+        if (isVideoStory && (secureStoryUrl.startsWith("https://") || secureStoryUrl.startsWith("http://"))) {
+            videoThumbnail = withContext(Dispatchers.IO) {
+                val retriever = android.media.MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(secureStoryUrl, emptyMap())
+                    retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } catch (error: Exception) {
+                    android.util.Log.w("PPA_STORY_PREVIEW", "Could not extract video thumbnail", error)
+                    null
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }
+        }
+    }
     var profilePhotoUrl by remember(story["uid"]) { mutableStateOf("") }
     val storyUid = story["uid"] as? String ?: ""
     DisposableEffect(storyUid) {
@@ -5061,14 +5080,21 @@ fun StoryPreviewCard(story: Map<String, Any>, onClick: () -> Unit) {
     }
     Card(onClick = onClick, modifier = Modifier.width(116.dp).fillMaxHeight()) {
         Box(Modifier.fillMaxSize()) {
-            if (story["mediaType"] == "video") {
-                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            if (isVideoStory) {
+                if (videoThumbnail != null) {
+                    Image(bitmap = videoThumbnail!!.asImageBitmap(), contentDescription = "Story video thumbnail",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Box(Modifier.fillMaxSize().background(Color.Black))
+                }
+                Box(Modifier.align(Alignment.Center).size(42.dp)
+                    .background(Color.Black.copy(alpha = 0.48f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.PlayCircleFilled, contentDescription = "Play Story video",
-                        tint = Color.White, modifier = Modifier.size(48.dp))
-                    if (secureStoryUrl.startsWith("MEDIA_ERROR:")) {
-                        Text("Video unavailable", color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
-                            style = MaterialTheme.typography.labelSmall)
-                    }
+                        tint = Color.White, modifier = Modifier.size(34.dp))
+                }
+                if (secureStoryUrl.startsWith("MEDIA_ERROR:")) {
+                    Text("Video unavailable", color = Color.White, modifier = Modifier.align(Alignment.Center).padding(top = 58.dp),
+                        style = MaterialTheme.typography.labelSmall)
                 }
             } else {
                 AsyncImage(model = secureStoryUrl, contentDescription = "Story",
