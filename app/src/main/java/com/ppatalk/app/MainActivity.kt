@@ -235,20 +235,24 @@ private fun exportPhotoSlideshow(
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, musicUri: Uri?, trimStartFraction: Float, trimEndFraction: Float, sourceDurationMs: Long, speed: Float, muteOriginalAudio: Boolean, onComplete: (Result<java.io.File>) -> Unit) {
+private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, musicUri: Uri?, trimStartFraction: Float, trimEndFraction: Float, sourceDurationMs: Long, speed: Float, originalAudioVolume: Float, onComplete: (Result<java.io.File>) -> Unit) {
     if (sourceDurationMs <= 0L) { onComplete(Result.failure(IllegalArgumentException("Video duration could not be read."))); return }
     val startMs = (sourceDurationMs * trimStartFraction.coerceIn(0f, 0.95f)).toLong()
     val endMs = (sourceDurationMs * trimEndFraction.coerceIn(0.05f, 1f)).toLong()
     if (endMs - startMs < 500L) { onComplete(Result.failure(IllegalArgumentException("Select at least 0.5 seconds."))); return }
     val playbackSpeed = speed.coerceIn(0.5f, 2f)
     val clipped = androidx.media3.common.MediaItem.Builder().setUri(sourceUri).setClippingConfiguration(androidx.media3.common.MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()).build()
-    val audioProcessor = androidx.media3.common.audio.SonicAudioProcessor().apply { setSpeed(playbackSpeed) }
+    val audioVolume = originalAudioVolume.coerceIn(0f, 1f)
+    val audioProcessors = if (audioVolume <= 0f) emptyList() else listOf(
+        androidx.media3.common.audio.SonicAudioProcessor().apply { setSpeed(playbackSpeed) },
+        androidx.media3.common.audio.VolumeAudioProcessor().apply { setVolume(audioVolume) }
+    )
     val effects = androidx.media3.transformer.Effects(
-        if (muteOriginalAudio) emptyList() else listOf(audioProcessor),
+        audioProcessors,
         listOf(androidx.media3.effect.SpeedChangeEffect(playbackSpeed))
     )
     val editedVideo = androidx.media3.transformer.EditedMediaItem.Builder(clipped)
-        .setRemoveAudio(muteOriginalAudio)
+        .setRemoveAudio(audioVolume <= 0f)
         .setEffects(effects)
         .build()
     val sequences = mutableListOf(androidx.media3.transformer.EditedMediaItemSequence.Builder(listOf(editedVideo)).build())
@@ -8039,7 +8043,8 @@ fun CreatePostScreen(
                         "overlayText" to reelOverlayText,
                         "sticker" to reelSticker,
                         "effect" to reelEffect,
-                        "originalAudioMuted" to videoMuted,
+                        "originalAudioMuted" to (originalAudioVolume <= 0f),
+                                    "originalAudioVolume" to originalAudioVolume,
                         "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                     )
                     db.collection("posts").add(post)
@@ -8909,6 +8914,10 @@ fun CreatePostScreen(
         var editorDuration by remember(selectedMedia) { mutableIntStateOf(0) }
         var editorToolPanel by remember { mutableStateOf("") }
         val restoringDraft = pendingReelDraftRestore?.takeIf { (it["mediaUri"] as? String) == selectedMedia.toString() }
+        var originalAudioVolume by remember(selectedMedia) {
+            mutableFloatStateOf((restoringDraft?.get("originalAudioVolume") as? Number)?.toFloat()
+                ?: if (restoringDraft?.get("originalAudioMuted") == true) 0f else 1f)
+        }
         var selectedMusicUri by remember(selectedMedia) { mutableStateOf((restoringDraft?.get("musicUri") as? String)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }) }
         var selectedMusicName by remember(selectedMedia) { mutableStateOf(restoringDraft?.get("musicName") as? String ?: "") }
         var musicPreviewPlayer by remember(selectedMedia) { mutableStateOf<MediaPlayer?>(null) }
@@ -8980,13 +8989,13 @@ fun CreatePostScreen(
                                         player.isLooping = true
                                         editorPlayer = player
                                         editorDuration = player.duration.coerceAtLeast(0)
-                                        player.setVolume(if (videoMuted) 0f else 1f, if (videoMuted) 0f else 1f)
+                                        player.setVolume(originalAudioVolume, originalAudioVolume)
                                         start()
                                     }
                                 }
                             },
                             update = { view ->
-                                editorPlayer?.setVolume(if (videoMuted) 0f else 1f, if (videoMuted) 0f else 1f)
+                                editorPlayer?.setVolume(originalAudioVolume, originalAudioVolume)
                                 if (editorPlaying && !view.isPlaying) view.start()
                                 if (!editorPlaying && view.isPlaying) view.pause()
                             },
@@ -9173,14 +9182,24 @@ fun CreatePostScreen(
                                             }) { Text("Remove", color = Color.LightGray) }
                                         }
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = videoMuted, onCheckedChange = {
-                                            videoMuted = it
-                                            editorPlayer?.setVolume(if (it) 0f else 1f, if (it) 0f else 1f)
-                                        })
-                                        Text("Mute original video audio", color = Color.White)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Original video voice", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("${(originalAudioVolume * 100).toInt()}%", color = Color.White,
+                                            style = MaterialTheme.typography.labelLarge)
                                     }
-                                    Text("Selected music is mixed into the rendered Reel. Original audio can be muted above.",
+                                    Slider(
+                                        value = originalAudioVolume,
+                                        onValueChange = { volume ->
+                                            originalAudioVolume = volume.coerceIn(0f, 1f)
+                                            editorPlayer?.setVolume(originalAudioVolume, originalAudioVolume)
+                                        },
+                                        valueRange = 0f..1f,
+                                        steps = 19,
+                                        colors = SliderDefaults.colors(thumbColor = Color.White,
+                                            activeTrackColor = Color(0xFF1685FF), inactiveTrackColor = Color.DarkGray)
+                                    )
+                                    Text("Adjust original voice from 0% (mute) to 100%. Music volume remains separate.",
                                         color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                 }
                                 "Edit" -> {
@@ -9294,7 +9313,7 @@ fun CreatePostScreen(
                                 reelExportError = ""
                                 runCatching { musicPreviewPlayer?.pause() }
                                 musicPreviewPlaying = false
-                                exportEditedReel(context, source, selectedMusicUri, trimStart, trimEnd, editorDuration.toLong(), reelSpeed, videoMuted) { result ->
+                                exportEditedReel(context, source, selectedMusicUri, trimStart, trimEnd, editorDuration.toLong(), reelSpeed, originalAudioVolume) { result ->
                                     reelExporting = false
                                     result.onSuccess { file -> selectedMedia = Uri.fromFile(file); reelStage = "settings" }
                                         .onFailure { failure -> reelExportError = "Reel export failed: " + (failure.localizedMessage ?: failure.message ?: "Unknown error") }
