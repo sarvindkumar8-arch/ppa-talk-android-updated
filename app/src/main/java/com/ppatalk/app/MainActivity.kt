@@ -8304,6 +8304,11 @@ fun CreatePostScreen(
                     }
                     HorizontalDivider()
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        ReelCoverPicker(
+                            videoUri = selectedMedia,
+                            enabled = mediaType == "video",
+                            onCoverSelected = { selectedReelCoverBitmap = it }
+                        )
                         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Box(Modifier.size(112.dp, 168.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black),
