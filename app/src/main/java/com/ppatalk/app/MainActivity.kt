@@ -236,17 +236,33 @@ private fun exportPhotoSlideshow(
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 private class ReelPcmVolumeProcessor(private val gain: Float) : androidx.media3.common.audio.BaseAudioProcessor() {
+    private var pcmEncoding: Int = androidx.media3.common.C.ENCODING_INVALID
+
     override fun onConfigure(inputAudioFormat: androidx.media3.common.audio.AudioProcessor.AudioFormat): androidx.media3.common.audio.AudioProcessor.AudioFormat {
+        pcmEncoding = inputAudioFormat.encoding
+        if (pcmEncoding != androidx.media3.common.C.ENCODING_PCM_16BIT &&
+            pcmEncoding != androidx.media3.common.C.ENCODING_PCM_FLOAT) {
+            throw androidx.media3.common.audio.AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
         return inputAudioFormat
     }
 
     override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
+        val volume = gain.coerceIn(0f, 1f)
         val remaining = inputBuffer.remaining()
         val output = replaceOutputBuffer(remaining).order(java.nio.ByteOrder.nativeOrder())
-        while (inputBuffer.remaining() >= 2) {
-            val sample = inputBuffer.short.toInt()
-            val adjusted = (sample * gain.coerceIn(0f, 1f)).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            output.putShort(adjusted.toShort())
+        if (pcmEncoding == androidx.media3.common.C.ENCODING_PCM_FLOAT) {
+            while (inputBuffer.remaining() >= Float.SIZE_BYTES) {
+                val sample = inputBuffer.float
+                output.putFloat((sample * volume).coerceIn(-1f, 1f))
+            }
+        } else {
+            while (inputBuffer.remaining() >= Short.SIZE_BYTES) {
+                val sample = inputBuffer.short.toInt()
+                val adjusted = (sample * volume).toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                output.putShort(adjusted.toShort())
+            }
         }
         output.flip()
     }
