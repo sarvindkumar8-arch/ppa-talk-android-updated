@@ -8988,7 +8988,42 @@ fun CreatePostScreen(
                             },
                             modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
                         )
-                        if (reelOverlayText.isNotBlank()) {
+                        if (editorToolPanel == "Text") {
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = reelOverlayText,
+                                onValueChange = { reelOverlayText = it },
+                                modifier = Modifier.align(Alignment.Center)
+                                    .fillMaxWidth(0.82f)
+                                    .graphicsLayer {
+                                        translationX = textOffsetX
+                                        translationY = textOffsetY
+                                    }
+                                    .pointerInput(reelOverlayText) {
+                                        detectTransformGestures { _, pan, zoomChange, _ ->
+                                            textOffsetX += pan.x
+                                            textOffsetY += pan.y
+                                            textScale = (textScale * zoomChange).coerceIn(0.45f, 3.5f)
+                                        }
+                                    }
+                                    .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                                    color = textColor,
+                                    fontWeight = if (textStyleIndex == 0) FontWeight.Bold else FontWeight.Medium,
+                                    fontStyle = if (textStyleIndex == 1) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                                    fontSize = (28f * textScale).sp
+                                ),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (reelOverlayText.isBlank()) {
+                                            Text("Type on your Reel", color = Color.White.copy(alpha = 0.8f),
+                                                style = MaterialTheme.typography.headlineSmall)
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+                        } else if (reelOverlayText.isNotBlank()) {
                             Text(
                                 reelOverlayText,
                                 color = textColor,
@@ -9007,8 +9042,6 @@ fun CreatePostScreen(
                                             textScale = (textScale * zoomChange).coerceIn(0.45f, 3.5f)
                                         }
                                     }
-                                    .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                                    .padding(8.dp)
                             )
                         }
                         if (reelSticker.isNotBlank()) {
@@ -9017,25 +9050,6 @@ fun CreatePostScreen(
                                     translationX = textOffsetX
                                     translationY = textOffsetY + 72f
                                 })
-                        }
-                        if (editorToolPanel == "Text") {
-                            Surface(
-                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.92f).padding(10.dp),
-                                color = Color.Black.copy(alpha = 0.78f), shape = RoundedCornerShape(14.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = reelOverlayText,
-                                    onValueChange = { reelOverlayText = it },
-                                    modifier = Modifier.fillMaxWidth().padding(6.dp),
-                                    placeholder = { Text("Write text on your Reel...", color = Color.LightGray) },
-                                    singleLine = false,
-                                    colors = androidx.compose.material3.TextFieldDefaults.colors(
-                                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                                        focusedIndicatorColor = Color.White, unfocusedIndicatorColor = Color.LightGray
-                                    )
-                                )
-                            }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
