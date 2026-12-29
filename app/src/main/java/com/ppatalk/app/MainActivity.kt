@@ -249,6 +249,7 @@ private class ReelPcmVolumeProcessor(private val gain: Float) : androidx.media3.
 
     // The output format is intentionally unchanged; still activate the processor
     // so queueInput applies the gain to the PCM samples.
+    @Suppress("MissingSuperCall")
     override fun isActive(): Boolean = true
 
     override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
