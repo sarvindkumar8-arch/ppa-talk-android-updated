@@ -235,6 +235,24 @@ private fun exportPhotoSlideshow(
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+private class ReelPcmVolumeProcessor(private val gain: Float) : androidx.media3.common.audio.BaseAudioProcessor() {
+    override fun onConfigure(inputAudioFormat: androidx.media3.common.audio.AudioProcessor.AudioFormat): androidx.media3.common.audio.AudioProcessor.AudioFormat {
+        return inputAudioFormat
+    }
+
+    override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
+        val remaining = inputBuffer.remaining()
+        val output = replaceOutputBuffer(remaining).order(java.nio.ByteOrder.nativeOrder())
+        while (inputBuffer.remaining() >= 2) {
+            val sample = inputBuffer.short.toInt()
+            val adjusted = (sample * gain.coerceIn(0f, 1f)).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            output.putShort(adjusted.toShort())
+        }
+        output.flip()
+    }
+}
+
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, musicUri: Uri?, trimStartFraction: Float, trimEndFraction: Float, sourceDurationMs: Long, speed: Float, originalAudioVolume: Float, onComplete: (Result<java.io.File>) -> Unit) {
     if (sourceDurationMs <= 0L) { onComplete(Result.failure(IllegalArgumentException("Video duration could not be read."))); return }
     val startMs = (sourceDurationMs * trimStartFraction.coerceIn(0f, 0.95f)).toLong()
@@ -245,7 +263,10 @@ private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, m
     val audioVolume = originalAudioVolume.coerceIn(0f, 1f)
     val audioProcessors: List<androidx.media3.common.audio.AudioProcessor> =
         if (audioVolume <= 0f) emptyList()
-        else listOf(androidx.media3.common.audio.SonicAudioProcessor().apply { setSpeed(playbackSpeed) })
+        else listOf(
+            androidx.media3.common.audio.SonicAudioProcessor().apply { setSpeed(playbackSpeed) },
+            ReelPcmVolumeProcessor(audioVolume)
+        )
     val effects = androidx.media3.transformer.Effects(
         audioProcessors,
         listOf(androidx.media3.effect.SpeedChangeEffect(playbackSpeed))
