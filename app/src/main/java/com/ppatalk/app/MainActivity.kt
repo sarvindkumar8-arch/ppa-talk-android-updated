@@ -243,10 +243,9 @@ private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, m
     val playbackSpeed = speed.coerceIn(0.5f, 2f)
     val clipped = androidx.media3.common.MediaItem.Builder().setUri(sourceUri).setClippingConfiguration(androidx.media3.common.MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()).build()
     val audioVolume = originalAudioVolume.coerceIn(0f, 1f)
-    val audioProcessors = if (audioVolume <= 0f) emptyList() else listOf(
-        androidx.media3.common.audio.SonicAudioProcessor().apply { setSpeed(playbackSpeed) },
-        androidx.media3.common.audio.VolumeAudioProcessor().apply { setVolume(audioVolume) }
-    )
+    val audioProcessors: List<androidx.media3.common.audio.AudioProcessor> =
+        if (audioVolume <= 0f) emptyList()
+        else listOf(androidx.media3.common.audio.SonicAudioProcessor().apply { setSpeed(playbackSpeed) })
     val effects = androidx.media3.transformer.Effects(
         audioProcessors,
         listOf(androidx.media3.effect.SpeedChangeEffect(playbackSpeed))
@@ -8043,8 +8042,7 @@ fun CreatePostScreen(
                         "overlayText" to reelOverlayText,
                         "sticker" to reelSticker,
                         "effect" to reelEffect,
-                        "originalAudioMuted" to (originalAudioVolume <= 0f),
-                                    "originalAudioVolume" to originalAudioVolume,
+                        "originalAudioMuted" to videoMuted,
                         "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                     )
                     db.collection("posts").add(post)
