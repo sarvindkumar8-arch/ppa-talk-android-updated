@@ -9195,7 +9195,6 @@ fun CreatePostScreen(
                                             editorPlayer?.setVolume(originalAudioVolume, originalAudioVolume)
                                         },
                                         valueRange = 0f..1f,
-                                        steps = 19,
                                         colors = SliderDefaults.colors(thumbColor = Color.White,
                                             activeTrackColor = Color(0xFF1685FF), inactiveTrackColor = Color.DarkGray)
                                     )
