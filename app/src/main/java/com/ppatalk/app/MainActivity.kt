@@ -6953,26 +6953,13 @@ private fun ReelCoverPicker(
         }
     }
     if (!enabled) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Cover", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(width = 76.dp, height = 112.dp).clip(RoundedCornerShape(8.dp))
-                .background(Color.Black).clickable { showEditor = true }, contentAlignment = Alignment.Center) {
-                val frame = frames.getOrNull(selectedIndex)
-                when {
-                    selectedImageUri != null -> AsyncImage(model = selectedImageUri, contentDescription = "Reel cover",
-                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    frame != null -> Image(bitmap = frame.asImageBitmap(), contentDescription = "Reel cover",
-                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else -> Icon(Icons.Default.PlayCircleFilled, contentDescription = "Reel cover preview",
-                        tint = Color.White, modifier = Modifier.size(30.dp))
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Choose a cover image or frame from your Reel.")
-                OutlinedButton(onClick = { showEditor = true }) { Text("Edit cover") }
-            }
-        }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(onClick = { showEditor = true }) { Text("Edit cover") }
+    }
         ReelCoverEditorDialog(
             visible = showEditor, frames = frames, selectedFrameIndex = selectedIndex,
             selectedImageUri = selectedImageUri,
