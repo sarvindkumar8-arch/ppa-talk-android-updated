@@ -4580,6 +4580,10 @@ fun StoriesStrip(uid: String, displayName: String) {
     val shareContext = LocalContext.current
     val db = remember { FirebaseFirestore.getInstance() }
     var stories by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    val storySeenPreferences = remember { shareContext.getSharedPreferences("ppa_story_seen_v1", android.content.Context.MODE_PRIVATE) }
+    var viewedStoryIds by remember(uid) {
+        mutableStateOf(storySeenPreferences.getStringSet("viewed_$uid", emptySet())?.toSet() ?: emptySet())
+    }
     var storyLoadError by remember(uid) { mutableStateOf("") }
     var profilePhotoUrl by remember(uid) { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
@@ -4589,8 +4593,15 @@ fun StoriesStrip(uid: String, displayName: String) {
         val storyOwnerRegistrations = mutableMapOf<String, com.google.firebase.firestore.ListenerRegistration>()
         val storyResults = mutableMapOf<String, List<Map<String, Any>>>()
         fun publishStories() {
-            stories = storyResults.values.flatten()
-                .sortedByDescending { (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L }
+            stories = storyResults.values.flatten().sortedWith(
+                compareBy<Map<String, Any>> {
+                    val storyId = it["id"] as? String ?: ""
+                    val ownerUid = it["uid"] as? String ?: ""
+                    if (ownerUid == uid || storyId in viewedStoryIds) 1 else 0
+                }.thenByDescending {
+                    (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L
+                }
+            )
         }
         // Always subscribe to the signed-in user's own Stories independently of the
         // friends/public directory. This guarantees the owner's Story is not dependent
@@ -4707,7 +4718,26 @@ fun StoriesStrip(uid: String, displayName: String) {
                 }
             }
             stories.forEach { story ->
-                StoryPreviewCard(story = story, onClick = { viewingStory = story })
+                val storyId = story["id"] as? String ?: ""
+                val storyOwnerUid = story["uid"] as? String ?: ""
+                val isStorySeen = storyOwnerUid == uid || storyId in viewedStoryIds
+                StoryPreviewCard(story = story, isSeen = isStorySeen, onClick = {
+                    if (storyOwnerUid != uid && storyId.isNotBlank() && storyId !in viewedStoryIds) {
+                        val updatedSeenIds = viewedStoryIds + storyId
+                        viewedStoryIds = updatedSeenIds
+                        storySeenPreferences.edit().putStringSet("viewed_$uid", updatedSeenIds).apply()
+                        stories = stories.sortedWith(
+                            compareBy<Map<String, Any>> {
+                                val id = it["id"] as? String ?: ""
+                                val owner = it["uid"] as? String ?: ""
+                                if (owner == uid || id in updatedSeenIds) 1 else 0
+                            }.thenByDescending {
+                                (it["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L
+                            }
+                        )
+                    }
+                    viewingStory = story
+                })
             }
         }
     }
@@ -5045,7 +5075,7 @@ fun StoriesStrip(uid: String, displayName: String) {
 }
 
 @Composable
-fun StoryPreviewCard(story: Map<String, Any>, onClick: () -> Unit) {
+fun StoryPreviewCard(story: Map<String, Any>, isSeen: Boolean = false, onClick: () -> Unit) {
     val secureStoryUrl = rememberSecureMediaUrl(
         "story", story["id"] as? String ?: "", story["storagePath"] as? String ?: "",
         story["mediaUrl"] as? String ?: ""
@@ -5113,7 +5143,8 @@ fun StoryPreviewCard(story: Map<String, Any>, onClick: () -> Unit) {
             }
             Surface(
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(42.dp),
-                shape = CircleShape, color = RoyalBlue, border = BorderStroke(2.dp, Color.White)
+                shape = CircleShape, color = RoyalBlue,
+                border = BorderStroke(3.dp, if (isSeen) Color.White else Color(0xFF168CFF))
             ) {
                 if (profilePhotoUrl.isNotBlank()) AsyncImage(model = profilePhotoUrl,
                     contentDescription = "Story author profile photo",
