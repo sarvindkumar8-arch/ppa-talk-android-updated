@@ -247,6 +247,10 @@ private class ReelPcmVolumeProcessor(private val gain: Float) : androidx.media3.
         return inputAudioFormat
     }
 
+    // The output format is intentionally unchanged; still activate the processor
+    // so queueInput applies the gain to the PCM samples.
+    override fun isActive(): Boolean = true
+
     override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
         val volume = gain.coerceIn(0f, 1f)
         val remaining = inputBuffer.remaining()
