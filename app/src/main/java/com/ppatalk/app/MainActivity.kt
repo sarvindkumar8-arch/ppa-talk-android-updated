@@ -8969,8 +8969,8 @@ fun CreatePostScreen(
                         Spacer(Modifier.width(64.dp))
                     }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        val previewWidthPx = with(LocalContext.current.resources.displayMetrics) { widthPixels.toFloat() }
-                        val previewHeightPx = with(LocalContext.current.resources.displayMetrics) { heightPixels.toFloat() * 0.62f }
+                        val previewWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                        val previewHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
                         AndroidView(
                             factory = { viewContext ->
                                 VideoView(viewContext).apply {
