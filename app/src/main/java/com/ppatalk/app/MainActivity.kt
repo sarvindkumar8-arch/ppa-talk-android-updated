@@ -8958,6 +8958,14 @@ fun CreatePostScreen(
             mutableFloatStateOf((restoringDraft?.get("originalAudioVolume") as? Number)?.toFloat()
                 ?: if (restoringDraft?.get("originalAudioMuted") == true) 0f else 1f)
         }
+        // Re-apply the latest slider value whenever the native VideoView player
+        // becomes ready or the user changes the original-audio level.
+        LaunchedEffect(editorPlayer, originalAudioVolume) {
+            editorPlayer?.let { player ->
+                val level = originalAudioVolume.coerceIn(0f, 1f)
+                runCatching { player.setVolume(level, level) }
+            }
+        }
         var selectedMusicUri by remember(selectedMedia) { mutableStateOf((restoringDraft?.get("musicUri") as? String)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }) }
         var selectedMusicName by remember(selectedMedia) { mutableStateOf(restoringDraft?.get("musicName") as? String ?: "") }
         var musicPreviewPlayer by remember(selectedMedia) { mutableStateOf<MediaPlayer?>(null) }
