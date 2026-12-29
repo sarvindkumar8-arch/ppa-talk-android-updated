@@ -8968,7 +8968,9 @@ fun CreatePostScreen(
                         Text("Edit Reel", color = Color.White, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(64.dp))
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val previewWidthPx = with(LocalContext.current.resources.displayMetrics) { widthPixels.toFloat() }
+                        val previewHeightPx = with(LocalContext.current.resources.displayMetrics) { heightPixels.toFloat() * 0.62f }
                         AndroidView(
                             factory = { viewContext ->
                                 VideoView(viewContext).apply {
@@ -9004,10 +9006,10 @@ fun CreatePostScreen(
                                     }
                                     .pointerInput(reelOverlayText) {
                                         detectTransformGestures { _, pan, zoomChange, rotationChange ->
-                                            textOffsetX += pan.x
-                                            textOffsetY += pan.y
+                                            textOffsetX = (textOffsetX + pan.x).coerceIn(-previewWidthPx * 0.34f, previewWidthPx * 0.34f)
+                                            textOffsetY = (textOffsetY + pan.y).coerceIn(-previewHeightPx * 0.34f, previewHeightPx * 0.34f)
                                             textScale = (textScale * zoomChange).coerceIn(0.45f, 3.5f)
-                                            textRotation = (textRotation + rotationChange) % 360f
+                                            textRotation = ((textRotation + rotationChange) % 360f + 360f) % 360f
                                         }
                                     },
                                 textStyle = MaterialTheme.typography.headlineSmall.copy(
