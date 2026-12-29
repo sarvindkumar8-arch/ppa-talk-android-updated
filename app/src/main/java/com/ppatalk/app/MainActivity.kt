@@ -8907,7 +8907,7 @@ fun CreatePostScreen(
         var editorPlaying by remember(selectedMedia) { mutableStateOf(true) }
         var editorProgress by remember(selectedMedia) { mutableFloatStateOf(0f) }
         var editorDuration by remember(selectedMedia) { mutableIntStateOf(0) }
-        var editorToolPanel by remember { mutableStateOf("Edit") }
+        var editorToolPanel by remember { mutableStateOf("") }
         val restoringDraft = pendingReelDraftRestore?.takeIf { (it["mediaUri"] as? String) == selectedMedia.toString() }
         var selectedMusicUri by remember(selectedMedia) { mutableStateOf((restoringDraft?.get("musicUri") as? String)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }) }
         var selectedMusicName by remember(selectedMedia) { mutableStateOf(restoringDraft?.get("musicName") as? String ?: "") }
@@ -9093,8 +9093,9 @@ fun CreatePostScreen(
                             }
                         }
                     }
-                    Surface(Modifier.fillMaxWidth().weight(0.62f, fill = false), color = Color(0xFF151515),
-                        shape = RoundedCornerShape(16.dp)) {
+                    if (editorToolPanel.isNotBlank()) {
+                        Surface(Modifier.fillMaxWidth().wrapContentHeight(), color = Color(0xFF151515),
+                            shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when (editorToolPanel) {
                                 "Audio" -> {
@@ -9229,6 +9230,7 @@ fun CreatePostScreen(
                                     if (reelSticker.isNotBlank()) Text("Selected: $reelSticker", color = Color.White)
                                 }
                             }
+                        }
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
