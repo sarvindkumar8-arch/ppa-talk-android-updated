@@ -234,6 +234,12 @@ private fun exportPhotoSlideshow(
         .onFailure { onComplete(Result.failure(it)) }
 }
 
+// Use a perceptual curve so intermediate slider positions sound clearly quieter.
+private fun reelVoiceGain(sliderLevel: Float): Float {
+    val normalized = sliderLevel.coerceIn(0f, 1f)
+    return normalized * normalized
+}
+
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 private class ReelPcmVolumeProcessor(private val gain: Float) : androidx.media3.common.audio.BaseAudioProcessor() {
     private var pcmEncoding: Int = androidx.media3.common.C.ENCODING_INVALID
@@ -281,7 +287,7 @@ private fun exportEditedReel(context: android.content.Context, sourceUri: Uri, m
     if (endMs - startMs < 500L) { onComplete(Result.failure(IllegalArgumentException("Select at least 0.5 seconds."))); return }
     val playbackSpeed = speed.coerceIn(0.5f, 2f)
     val clipped = androidx.media3.common.MediaItem.Builder().setUri(sourceUri).setClippingConfiguration(androidx.media3.common.MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()).build()
-    val audioVolume = originalAudioVolume.coerceIn(0f, 1f)
+    val audioVolume = reelVoiceGain(originalAudioVolume)
     val audioProcessors: List<androidx.media3.common.audio.AudioProcessor> =
         if (audioVolume <= 0f) emptyList()
         else listOf(
@@ -8961,7 +8967,7 @@ fun CreatePostScreen(
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(selectedMedia!!))
                 repeatMode = Player.REPEAT_MODE_ONE
-                volume = originalAudioVolume.coerceIn(0f, 1f)
+                volume = reelVoiceGain(originalAudioVolume)
                 prepare()
                 playWhenReady = true
             }
@@ -8982,7 +8988,7 @@ fun CreatePostScreen(
             }
         }
         LaunchedEffect(editorPlayer, originalAudioVolume) {
-            editorPlayer.volume = originalAudioVolume.coerceIn(0f, 1f)
+            editorPlayer.volume = reelVoiceGain(originalAudioVolume)
         }
         LaunchedEffect(editorPlayer, editorPlaying) {
             if (editorPlaying) editorPlayer.play() else editorPlayer.pause()
@@ -9257,7 +9263,7 @@ fun CreatePostScreen(
                                         colors = SliderDefaults.colors(thumbColor = Color.White,
                                             activeTrackColor = Color(0xFF1685FF), inactiveTrackColor = Color.DarkGray)
                                     )
-                                    Text("Adjust original voice from 0% (mute) to 100%. Music volume remains separate.",
+                                    Text("0% mute · 50% low · 100% original voice. Music volume remains separate.",
                                         color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                 }
                                 "Edit" -> {
