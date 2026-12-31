@@ -2169,6 +2169,18 @@ private fun PpaConnectMenuDrawer(
     var showSettingsPrivacy by remember { mutableStateOf(false) }
     var professionalDashboardEnabled by remember { mutableStateOf(false) }
     var professionalDashboardBusy by remember { mutableStateOf(false) }
+    var ownedBusinessPages by remember(currentUid) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    DisposableEffect(currentUid) {
+        val registration = FirebaseFirestore.getInstance().collection("businessPages")
+            .whereEqualTo("ownerUid", currentUid)
+            .addSnapshotListener { snapshot, _ ->
+                ownedBusinessPages = snapshot?.documents?.mapNotNull { doc ->
+                    val name = doc.getString("businessName")?.takeIf { it.isNotBlank() }
+                    if (name == null) null else doc.id to name
+                } ?: emptyList()
+            }
+        onDispose { registration.remove() }
+    }
     DisposableEffect(currentUid) {
         val ref = FirebaseFirestore.getInstance().collection("profileDirectory").document(currentUid)
         val registration = ref.addSnapshotListener { snapshot, _ ->
@@ -2197,6 +2209,44 @@ private fun PpaConnectMenuDrawer(
                         Text("View your profile", color = Color(0xFF65676B), fontSize = 13.sp)
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF65676B))
+                }
+                if (ownedBusinessPages.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFFF0F2F5))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Your Pages", color = textColor, fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+                        ownedBusinessPages.forEach { (pageId, pageName) ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOpenBusinessPages() }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    Modifier.size(38.dp),
+                                    shape = CircleShape,
+                                    color = RoyalBlue.copy(alpha = 0.12f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(pageName.take(1).uppercase(), color = RoyalBlue,
+                                            fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    }
+                                }
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(pageName, color = textColor, fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp, maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text("Switch to Page", color = Color(0xFF65676B), fontSize = 11.sp)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Open Page",
+                                    tint = Color(0xFF65676B))
+                            }
+                        }
+                    }
                 }
                 Text("Your shortcuts", color = textColor, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp))
