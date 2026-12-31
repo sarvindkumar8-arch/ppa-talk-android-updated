@@ -14,7 +14,7 @@ const {
   isAccountLocked
 } = require("./password-hash");
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
-const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
+const { verifyPaymentSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
 const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions, ownsInvitationActivation, hasActiveAdminDirectoryAccess, canRecoverInvitationRollback } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
@@ -964,11 +964,9 @@ const LIVEKIT_URL = defineSecret("LIVEKIT_URL");
 const RAZORPAY_DEPLOY_ENABLED = process.env.SKIP_RAZORPAY_DEPLOY !== "1";
 let RAZORPAY_KEY_ID;
 let RAZORPAY_KEY_SECRET;
-let RAZORPAY_WEBHOOK_SECRET;
 if (RAZORPAY_DEPLOY_ENABLED) {
   RAZORPAY_KEY_ID = defineSecret("RAZORPAY_KEY_ID");
   RAZORPAY_KEY_SECRET = defineSecret("RAZORPAY_KEY_SECRET");
-  RAZORPAY_WEBHOOK_SECRET = defineSecret("RAZORPAY_WEBHOOK_SECRET");
 }
 
 exports.createLiveKitToken = onCall({
@@ -1571,8 +1569,8 @@ exports.revokeLegacyProfileMediaTokens = onCall({
 
 
 if (RAZORPAY_DEPLOY_ENABLED) {
-  // Marketplace payments are deliberately TEST-MODE ONLY until the merchant
-  // completes onboarding and explicitly approves a separate live-payment release.
+  // Razorpay is reserved exclusively for Live Arena payments. Marketplace checkout
+  // endpoints below are disabled until a separate provider is selected and approved.
   const MARKETPLACE_FULFILMENT = ["Seller Delivery", "Self Pickup", "Local Meet-up"];
   
   function requireRazorpayTestCredentials() {
@@ -1769,212 +1767,44 @@ if (RAZORPAY_DEPLOY_ENABLED) {
     return { verified: true, status: "captured", ...result };
   });
 
+  // Marketplace checkout is intentionally provider-neutral. Razorpay is reserved
+  // exclusively for Live Arena coin purchases; keep these callable names so older
+  // clients receive a clear, safe response instead of invoking a payment provider.
   exports.createMarketplacePaymentOrder = onCall({
     region: REGION,
     enforceAppCheck: true,
-    maxInstances: 10,
-    secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET]
+    maxInstances: 10
   }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Please sign in before checkout.");
     await consumeRateLimit("marketplace-create-payment", uid, 8, 60 * 60 * 1000);
-    const listingId = request.data?.listingId;
-    const fulfillmentMethod = request.data?.fulfillmentMethod;
-    if (typeof listingId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(listingId) ||
-        !MARKETPLACE_FULFILMENT.includes(fulfillmentMethod)) {
-      throw new HttpsError("invalid-argument", "Invalid listing or fulfilment selection.");
-    }
-    const credentials = requireRazorpayTestCredentials();
-    const listingSnap = await db.collection("listings").doc(listingId).get();
-    if (!listingSnap.exists) throw new HttpsError("not-found", "This listing is no longer available.");
-    const listing = listingSnap.data();
-    if (listing.status !== "active" || Number(listing.stock || 0) < 1) {
-      throw new HttpsError("failed-precondition", "This listing is currently unavailable.");
-    }
-    if (listing.sellerId === uid) throw new HttpsError("failed-precondition", "You cannot buy your own listing.");
-    if (!Array.isArray(listing.fulfillmentOptions) || !listing.fulfillmentOptions.includes(fulfillmentMethod)) {
-      throw new HttpsError("failed-precondition", "The seller does not offer this delivery or pickup method.");
-    }
-    const amountPaise = toAmountPaise(listing.price);
-    if (!amountPaise || amountPaise > 50000000) {
-      throw new HttpsError("failed-precondition", "This listing has an invalid or unsupported price.");
-    }
-  
-    const orderRef = db.collection("marketplaceOrders").doc();
-    const providerOrder = await razorpayApi("orders", "POST", {
-      amount: amountPaise,
-      currency: "INR",
-      receipt: "ppa_" + orderRef.id.slice(0, 28),
-      notes: { marketplaceOrderId: orderRef.id, listingId }
-    }, credentials);
-  
-    await orderRef.set({
-      buyerId: uid,
-      sellerId: listing.sellerId,
-      listingId,
-      listingTitle: String(listing.title || "Marketplace item").slice(0, 120),
-      quantity: 1,
-      unitPricePaise: amountPaise,
-      totalAmountPaise: amountPaise,
-      currency: "INR",
-      fulfillmentMethod,
-      provider: "razorpay",
-      providerMode: "test",
-      providerOrderId: providerOrder.id,
-      paymentStatus: "created",
-      status: "awaiting_payment",
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp()
-    });
-  
-    return {
-      marketplaceOrderId: orderRef.id,
-      keyId: credentials.keyId,
-      razorpayOrderId: providerOrder.id,
-      amount: amountPaise,
-      currency: "INR",
-      mode: "test"
-    };
+    throw new HttpsError(
+      "failed-precondition",
+      "Marketplace online payments are not enabled yet. Razorpay is available only for Live Arena."
+    );
   });
-  
+
   exports.verifyMarketplacePayment = onCall({
     region: REGION,
     enforceAppCheck: true,
-    maxInstances: 10,
-    secrets: [RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET]
+    maxInstances: 10
   }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Please sign in to verify this payment.");
-    const razorpayOrderId = request.data?.razorpay_order_id;
-    const paymentId = request.data?.razorpay_payment_id;
-    const signature = request.data?.razorpay_signature;
-    if (typeof razorpayOrderId !== "string" || typeof paymentId !== "string" || typeof signature !== "string") {
-      throw new HttpsError("invalid-argument", "Payment verification data is incomplete.");
-    }
-    const credentials = requireRazorpayTestCredentials();
-    const query = await db.collection("marketplaceOrders")
-      .where("providerOrderId", "==", razorpayOrderId)
-      .limit(1).get();
-    if (query.empty) throw new HttpsError("not-found", "Marketplace order not found.");
-    const orderDoc = query.docs[0];
-    const order = orderDoc.data();
-    if (order.buyerId !== uid) throw new HttpsError("permission-denied", "This payment does not belong to your account.");
-    if (!verifyPaymentSignature(order.providerOrderId, paymentId, signature, credentials.keySecret)) {
-      throw new HttpsError("permission-denied", "Payment signature verification failed.");
-    }
-    let payment = await razorpayApi("payments/" + encodeURIComponent(paymentId), "GET", null, credentials);
-    if (payment.order_id !== order.providerOrderId ||
-        Number(payment.amount) !== Number(order.totalAmountPaise) ||
-        payment.currency !== "INR") {
-      throw new HttpsError("failed-precondition", "Payment details do not match this Marketplace order.");
-    }
-    if (payment.status === "authorized") {
-      // Capture only after the callback signature and provider order/amount have
-      // been verified on the server. If auto-capture is enabled, this branch is skipped.
-      try {
-        payment = await razorpayApi("payments/" + encodeURIComponent(paymentId) + "/capture",
-          "POST", { amount: Number(order.totalAmountPaise), currency: "INR" }, credentials);
-      } catch (error) {
-        console.warn("Marketplace payment is authorized but capture is pending", { orderId: orderDoc.id });
-        await orderDoc.ref.update({
-          paymentStatus: "authorized",
-          providerPaymentId: paymentId,
-          updatedAt: FieldValue.serverTimestamp()
-        });
-        return { verified: false, status: "authorized" };
-      }
-    }
-    if (payment.status !== "captured") {
-      await orderDoc.ref.update({
-        paymentStatus: payment.status === "authorized" ? "authorized" : "failed",
-        providerPaymentId: payment.id || paymentId,
-        updatedAt: FieldValue.serverTimestamp()
-      });
-      return { verified: false, status: payment.status };
-    }
-    const result = await finalizeCapturedMarketplaceOrder(orderDoc.id, {
-      id: payment.id,
-      listingId: order.listingId
-    });
-    return { verified: result.status === "paid", status: result.status };
+    await consumeRateLimit("marketplace-verify-payment", uid, 12, 60 * 60 * 1000);
+    throw new HttpsError(
+      "failed-precondition",
+      "Marketplace online payments are not enabled yet. Razorpay is available only for Live Arena."
+    );
   });
-  
+
+  // Retain the old endpoint during client transition, but reject all requests.
+  // No Marketplace payment event can be processed through the Razorpay webhook.
   exports.razorpayMarketplaceWebhook = onRequest({
     region: REGION,
-    maxInstances: 10,
-    secrets: [RAZORPAY_WEBHOOK_SECRET]
-  }, async (req, res) => {
-    if (req.method !== "POST") return res.status(405).send("Method not allowed");
-    const signature = req.get("X-Razorpay-Signature") || "";
-    const webhookSecret = RAZORPAY_WEBHOOK_SECRET.value();
-    if (!webhookSecret || !verifyWebhookSignature(req.rawBody, signature, webhookSecret)) {
-      return res.status(401).send("Invalid webhook signature");
-    }
-    const eventId = req.get("X-Razorpay-Event-Id") ||
-      createHash("sha256").update(req.rawBody).digest("hex");
-    const eventRef = db.collection("marketplacePaymentEvents").doc(eventId.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 140));
-    const event = req.body?.event;
-    const entity = req.body?.payload?.payment?.entity;
-    try {
-      if (!["payment.captured", "payment.failed"].includes(event) || !entity?.order_id) {
-        await eventRef.create({ event, ignored: true, receivedAt: FieldValue.serverTimestamp() }).catch(() => {});
-        return res.status(200).send("Ignored");
-      }
-      const matches = await db.collection("marketplaceOrders")
-        .where("providerOrderId", "==", entity.order_id).limit(1).get();
-      if (matches.empty) {
-        await eventRef.create({ event, unmatched: true, receivedAt: FieldValue.serverTimestamp() }).catch(() => {});
-        return res.status(200).send("Order not found");
-      }
-      const orderDoc = matches.docs[0];
-      if (event === "payment.failed") {
-        await db.runTransaction(async (tx) => {
-          const seen = await tx.get(eventRef);
-          if (seen.exists) return;
-          const freshOrder = await tx.get(orderDoc.ref);
-          tx.create(eventRef, { event, orderId: orderDoc.id, receivedAt: FieldValue.serverTimestamp() });
-          if (freshOrder.exists && freshOrder.get("paymentStatus") !== "captured") {
-            tx.update(orderDoc.ref, {
-              paymentStatus: "failed",
-              providerPaymentId: entity.id,
-              updatedAt: FieldValue.serverTimestamp()
-            });
-          }
-        });
-        return res.status(200).send("Recorded");
-      }
-      const expectedAmount = Number(orderDoc.get("totalAmountPaise"));
-      if (Number(entity.amount) !== expectedAmount || entity.currency !== "INR") {
-        await eventRef.create({ event, orderId: orderDoc.id, amountMismatch: true,
-          receivedAt: FieldValue.serverTimestamp() }).catch(() => {});
-        return res.status(200).send("Amount mismatch flagged");
-      }
-      const result = await db.runTransaction(async (tx) => {
-        const seen = await tx.get(eventRef);
-        if (seen.exists) return { duplicate: true };
-        const orderSnap = await tx.get(orderDoc.ref);
-        const listingRef = db.collection("listings").doc(orderDoc.get("listingId"));
-        const listingSnap = await tx.get(listingRef);
-        tx.create(eventRef, { event, orderId: orderDoc.id, receivedAt: FieldValue.serverTimestamp() });
-        if (!orderSnap.exists || orderSnap.get("paymentStatus") === "captured") return { duplicate: true };
-        if (!listingSnap.exists || Number(listingSnap.get("stock") || 0) < Number(orderSnap.get("quantity") || 1)) {
-          tx.update(orderDoc.ref, { paymentStatus: "refund_required", status: "payment_review",
-            providerPaymentId: entity.id, updatedAt: FieldValue.serverTimestamp() });
-          return { refundRequired: true };
-        }
-        const remaining = Number(listingSnap.get("stock") || 0) - Number(orderSnap.get("quantity") || 1);
-        tx.update(listingRef, { stock: remaining, ...(remaining === 0 ? { status: "sold" } : {}),
-          updatedAt: FieldValue.serverTimestamp() });
-        tx.update(orderDoc.ref, { paymentStatus: "captured", status: "paid",
-          providerPaymentId: entity.id, paidAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp() });
-        return { paid: true };
-      });
-      return res.status(200).send(result.refundRequired ? "Refund review required" : "Recorded");
-    } catch (error) {
-      console.error("Marketplace Razorpay webhook failed", error);
-      return res.status(500).send("Webhook processing failed");
-    }
+    maxInstances: 2
+  }, async (_req, res) => {
+    return res.status(410).send("Razorpay is reserved for Live Arena. Marketplace payments are not enabled.");
   });
 }
 
