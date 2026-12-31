@@ -2136,7 +2136,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onSaved = { showAppMenuDrawer = false; navigateTo("Saved") },
                 onMemories = { showAppMenuDrawer = false; navigateTo("Memories") },
                 onStoryArchive = { showAppMenuDrawer = false; navigateTo("StoryArchive") },
-                onStoryHighlights = { showAppMenuDrawer = false; navigateTo("StoryHighlights") }
+                onStoryHighlights = { showAppMenuDrawer = false; navigateTo("StoryHighlights") },
+                onOpenGroups = { showAppMenuDrawer = false; navigateTo("Groups") },
+                onOpenBusinessPages = { showAppMenuDrawer = false; navigateTo("BusinessPages") }
             )
         }
     }
@@ -2158,7 +2160,9 @@ private fun PpaConnectMenuDrawer(
     onSaved: () -> Unit,
     onMemories: () -> Unit,
     onStoryArchive: () -> Unit,
-    onStoryHighlights: () -> Unit
+    onStoryHighlights: () -> Unit,
+    onOpenGroups: () -> Unit = {},
+    onOpenBusinessPages: () -> Unit = {}
 ) {
     var showMore by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
@@ -2263,7 +2267,8 @@ private fun PpaConnectMenuDrawer(
                     }
                 }
                 if (showMore) {
-                    listOf("Your profile" to onOpenProfile, "Search" to onSearch, "Create Reel" to onCreateReel)
+                    listOf("Your profile" to onOpenProfile, "Search" to onSearch, "Create Reel" to onCreateReel,
+                        "Your Groups" to onOpenGroups, "Your Business Pages" to onOpenBusinessPages)
                         .forEach { (label, action) ->
                             Row(Modifier.fillMaxWidth().clickable { action() }.padding(start = 38.dp, top = 11.dp, bottom = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
