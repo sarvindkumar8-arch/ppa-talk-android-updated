@@ -9257,7 +9257,7 @@ fun CreatePostScreen(
                                         value = originalAudioVolume,
                                         onValueChange = { volume ->
                                             originalAudioVolume = volume.coerceIn(0f, 1f)
-                                            editorPlayer.volume = originalAudioVolume.coerceIn(0f, 1f)
+                                            editorPlayer.volume = reelVoiceGain(originalAudioVolume)
                                         },
                                         valueRange = 0f..1f,
                                         colors = SliderDefaults.colors(thumbColor = Color.White,
