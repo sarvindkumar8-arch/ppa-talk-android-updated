@@ -44,7 +44,8 @@ export default function AdminAuditLogs() {
       const raw = String(value ?? "");
       // Prevent spreadsheet formula injection from user-controlled audit text.
       const safe = /^\s*[=+\-@]/.test(raw) ? "'" + raw : raw;
-      return '"' + safe.replace(/"/g, '""') + '"'
+      return '"' + safe.replace(/"/g, '""') + '";
+    };
     const csv = [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
