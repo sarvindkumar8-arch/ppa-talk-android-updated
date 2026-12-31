@@ -13267,6 +13267,7 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
     var website by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var myPages by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var selectedPageId by remember(uid) { mutableStateOf("") }
     var publicPages by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
     var search by remember { mutableStateOf("") }
     var loading by remember(uid) { mutableStateOf(true) }
@@ -13356,7 +13357,14 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
                     Text(page["businessName"].toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(page["category"].toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(if (published) "Published" else "Draft", color = if (published) Color(0xFF16834A) else MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            selectedPageId = pageId
+                            message = "Selected page: " + page["businessName"].toString()
+                            error = ""
+                        }) { Text(if (selectedPageId == pageId) "Selected ✓" else "Select Page") }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = {
                         error = ""; message = ""
                         db.collection("businessPages").document(pageId).update(
                             mapOf("status" to if (published) "draft" else "published",
@@ -13364,6 +13372,7 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
                             .addOnSuccessListener { message = if (published) "Page moved to drafts." else "Business page published."; loadPages() }
                             .addOnFailureListener { error = it.localizedMessage ?: "Could not update page status." }
                     }) { Text(if (published) "Unpublish" else "Publish page") }
+                    }
                 }
             }
         }
