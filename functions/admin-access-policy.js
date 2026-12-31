@@ -24,6 +24,18 @@ function canManageAdminTarget(actorUid, targetUid) {
     typeof targetUid === "string" && targetUid.length > 0 && actorUid !== targetUid;
 }
 
+function canClaimInvitationActivation(status, leaseUntilMs, nowMs = Date.now()) {
+  if (status === "pending_setup") return true;
+  return status === "activating" && Number.isFinite(leaseUntilMs) && leaseUntilMs <= nowMs;
+}
+
+function getAdminInvitationStatus(record, nowMs = Date.now()) {
+  const value = record && typeof record === "object" ? record : {};
+  if (value.status === "pending_setup" && Number.isFinite(value.invitationExpiresAtMs) &&
+      value.invitationExpiresAtMs <= nowMs) return "expired";
+  return typeof value.status === "string" && value.status ? value.status : "unknown";
+}
+
 function canActivateInvitation(input) {
   const value = input && typeof input === "object" ? input : {};
   const tokenEmail = typeof value.tokenEmail === "string" ? value.tokenEmail.trim().toLowerCase() : "";

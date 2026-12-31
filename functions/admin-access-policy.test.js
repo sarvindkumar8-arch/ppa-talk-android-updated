@@ -60,3 +60,21 @@ test("invitation activation requires verified matching email, enabled account an
   ]) assert.equal(canActivateInvitation({ ...valid, ...patch }), false);
   assert.equal(canActivateInvitation(null), false);
 });
+
+test("activation claims allow pending invitations and only expired activation leases", () => {
+  assert.equal(canClaimInvitationActivation("pending_setup", null, 1000), true);
+  assert.equal(canClaimInvitationActivation("activating", 999, 1000), true);
+  assert.equal(canClaimInvitationActivation("activating", 1000, 1000), true);
+  assert.equal(canClaimInvitationActivation("activating", 1001, 1000), false);
+  assert.equal(canClaimInvitationActivation("active", 1, 1000), false);
+  assert.equal(canClaimInvitationActivation("suspended", 1, 1000), false);
+  assert.equal(canClaimInvitationActivation("activating", null, 1000), false);
+});
+
+test("directory status reports expired pending invitations without changing other states", () => {
+  assert.equal(getAdminInvitationStatus({ status: "pending_setup", invitationExpiresAtMs: 999 }, 1000), "expired");
+  assert.equal(getAdminInvitationStatus({ status: "pending_setup", invitationExpiresAtMs: 1001 }, 1000), "pending_setup");
+  assert.equal(getAdminInvitationStatus({ status: "active", invitationExpiresAtMs: 1 }, 1000), "active");
+  assert.equal(getAdminInvitationStatus({ status: "pending_setup" }, 1000), "pending_setup");
+  assert.equal(getAdminInvitationStatus(null, 1000), "unknown");
+});

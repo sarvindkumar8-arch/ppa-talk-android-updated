@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canActivateInvitation } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -2215,8 +2215,7 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
   const role = await db.runTransaction(async (tx) => {
     const snap = await tx.get(directoryRef);
     const data = snap.exists ? snap.data() : {};
-    const statusAvailable = data.status === "pending_setup" ||
-      (data.status === "activating" && Number(data.activationLeaseUntilMs || 0) <= nowMs);
+    const statusAvailable = canClaimInvitationActivation(data.status, data.activationLeaseUntilMs, nowMs);
     const invitationValid = canActivateInvitation({
       tokenEmailVerified: claims.email_verified === true,
       tokenEmail: claims.email,
@@ -2662,11 +2661,10 @@ exports.adminListAdministrators = onCall({ region: REGION, maxInstances: 5 }, as
         uid: doc.id,
         email: data.email || null,
         role: data.role || null,
-        status: data.status === "pending_setup" &&
-          typeof data.expiresAt?.toMillis === "function" &&
-          data.expiresAt.toMillis() <= Date.now()
-          ? "expired"
-          : (data.status || "unknown"),
+        status: getAdminInvitationStatus({
+          status: data.status,
+          invitationExpiresAtMs: data.expiresAt?.toMillis?.()
+        }),
         updatedAt: data.updatedAt?.toMillis?.() || null
       };
     })
