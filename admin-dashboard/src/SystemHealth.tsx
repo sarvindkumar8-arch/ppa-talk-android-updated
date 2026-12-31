@@ -3,7 +3,7 @@ import { Activity, AlertTriangle, BadgeCheck, CheckCircle2, Clock3, RefreshCw, S
 import { auth, firebaseConfigured } from "./firebase";
 import { loadAdminSystemHealth, type AdminSystemHealth } from "./adminApi";
 
-const icons = { Firestore: Database, "Cloud Storage": HardDrive, "Firebase Authentication": KeyRound };
+const icons = { Firestore: Database, "Cloud Storage": HardDrive, "Firebase Authentication": KeyRound, "Scheduled chat cleanup": Clock3 };
 function formatTime(value: number) {
   return Number.isFinite(value) ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
@@ -34,10 +34,10 @@ export default function SystemHealth() {
       <div className="analytics-grid">
         <article className="analytics-metric"><span className="analytics-metric-icon"><Activity size={17}/></span><div><small>Firebase web configuration</small><strong>{firebaseConfigured ? "Configured" : "Missing"}</strong><small>{firebaseConfigured ? "Required public web-app configuration values are present." : "One or more Firebase web configuration values are missing."}</small></div></article>
         <article className="analytics-metric"><span className="analytics-metric-icon"><ShieldCheck size={17}/></span><div><small>Administrator authentication</small><strong>{auth?.currentUser ? "Signed in" : "Signed out"}</strong><small>{auth?.currentUser?.email || "No authenticated Firebase user."}</small></div></article>
-        {checks.map((item) => { const ServiceIcon = icons[item.name as keyof typeof icons] || Server; return <article className="analytics-metric" key={item.name}><span className="analytics-metric-icon"><ServiceIcon size={17}/></span><div><small>{item.name}</small><strong>{item.status === "ok" ? "Passed" : "Failed"} · {item.latencyMs} ms</strong><small>{item.detail}</small></div></article>; })}
+        {checks.map((item) => { const ServiceIcon = icons[item.name as keyof typeof icons] || Server; return <article className="analytics-metric" key={item.name}><span className="analytics-metric-icon"><ServiceIcon size={17}/></span><div><small>{item.name}</small><strong>{item.status === "ok" ? "Passed" : item.status === "unknown" ? "No recent run" : "Failed"} · {item.latencyMs} ms</strong><small>{item.detail}</small></div></article>; })}
       </div>
       <div className="analytics-meta"><span><Clock3 size={14}/> Last checked: {data ? formatTime(data.generatedAt) : "—"}</span><span><CheckCircle2 size={14}/> Read-only probes</span></div>
     </section>
-    <div className="module-error analytics-limitation"><AlertTriangle size={16}/><span><b>Monitoring boundary:</b> These checks verify Firestore, Cloud Storage and Firebase Authentication reachability from the Functions backend. They do not measure app crash rates, push delivery, media playback, client network quality or scheduled-job backlog.</span></div>
+    <div className="module-error analytics-limitation"><AlertTriangle size={16}/><span><b>Monitoring boundary:</b> These checks verify Firebase service reachability and the last recorded execution of the scheduled chat cleanup job. They do not measure app crash rates, end-user push receipt, media playback or client network quality.</span></div>
   </div>;
 }

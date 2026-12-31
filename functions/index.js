@@ -390,22 +390,50 @@ exports.deleteExpiredChatMessages = onSchedule({
   maxInstances: 1,
   timeZone: "UTC"
 }, async () => {
+  const jobRef = db.collection("adminSystemJobs").doc("deleteExpiredChatMessages");
+  const startedAt = Date.now();
   let deleted = 0;
-  // Bound each invocation so a large backlog cannot run indefinitely.
-  for (let page = 0; page < 10; page++) {
-    const expired = await db.collectionGroup("messages")
-      .where("expireAt", "<=", new Date())
-      .orderBy("expireAt", "asc")
-      .limit(400)
-      .get();
-    if (expired.empty) break;
-    const batch = db.batch();
-    expired.docs.forEach((doc) => batch.delete(doc.ref));
-    await batch.commit();
-    deleted += expired.size;
-    if (expired.size < 400) break;
+  await jobRef.set({
+    status: "running",
+    lastStartedAt: FieldValue.serverTimestamp(),
+    lastStartedAtMs: startedAt
+  }, { merge: true });
+  try {
+    // Bound each invocation so a large backlog cannot run indefinitely.
+    for (let page = 0; page < 10; page++) {
+      const expired = await db.collectionGroup("messages")
+        .where("expireAt", "<=", new Date())
+        .orderBy("expireAt", "asc")
+        .limit(400)
+        .get();
+      if (expired.empty) break;
+      const batch = db.batch();
+      expired.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+      deleted += expired.size;
+      if (expired.size < 400) break;
+    }
+    const finishedAt = Date.now();
+    await jobRef.set({
+      status: "success",
+      lastRunAt: FieldValue.serverTimestamp(),
+      lastRunAtMs: finishedAt,
+      lastFinishedAt: FieldValue.serverTimestamp(),
+      deletedCount: deleted,
+      durationMs: finishedAt - startedAt,
+      errorCode: FieldValue.delete()
+    }, { merge: true });
+    console.info("Expired chat message cleanup completed", { deleted, durationMs: finishedAt - startedAt });
+  } catch (error) {
+    await jobRef.set({
+      status: "error",
+      lastFinishedAt: FieldValue.serverTimestamp(),
+      lastFinishedAtMs: Date.now(),
+      durationMs: Date.now() - startedAt,
+      errorCode: String(error?.code || "unknown").slice(0, 80)
+    }, { merge: true }).catch(() => {});
+    throw error;
   }
-  console.info("Expired chat message cleanup completed", { deleted });
 });
 
 // Send an FCM push whenever a new outgoing call session is created.
@@ -3922,6 +3950,34 @@ exports.adminGetSystemHealth = onCall({ region: REGION, maxInstances: 3, timeout
     probe("Cloud Storage", async () => { await getStorage().bucket().getMetadata(); }),
     probe("Firebase Authentication", async () => { await getAuth().getUser(uid); })
   ]);
+  const jobStartedAt = Date.now();
+  try {
+    const jobSnapshot = await db.collection("adminSystemJobs").doc("deleteExpiredChatMessages").get();
+    const job = jobSnapshot.exists ? jobSnapshot.data() : {};
+    const lastRunAtMs = Number(job.lastRunAtMs || 0);
+    const ageMs = lastRunAtMs > 0 ? Math.max(0, jobStartedAt - lastRunAtMs) : null;
+    const isFresh = ageMs !== null && ageMs <= 45 * 60 * 1000;
+    const status = job.status === "error" ? "error" : job.status === "success" && isFresh ? "ok" : "unknown";
+    checks.push({
+      name: "Scheduled chat cleanup",
+      status,
+      latencyMs: Date.now() - jobStartedAt,
+      detail: status === "ok"
+        ? "Last successful run " + Math.round(ageMs / 60000) + " minutes ago; " + Number(job.deletedCount || 0) + " messages deleted."
+        : status === "error"
+          ? "Latest scheduled run reported an error. Check Cloud Functions logs."
+          : "No recent successful run is recorded. Check scheduler deployment and Cloud Functions logs.",
+      lastRunAt: lastRunAtMs || null,
+      deletedCount: Number.isSafeInteger(job.deletedCount) ? job.deletedCount : null
+    });
+  } catch (error) {
+    checks.push({
+      name: "Scheduled chat cleanup",
+      status: "error",
+      latencyMs: Date.now() - jobStartedAt,
+      detail: "Job heartbeat could not be read. Check Firestore access and Cloud Functions logs."
+    });
+  }
   await db.collection("adminAuditLogs").add({
     actorUid: uid,
     actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
