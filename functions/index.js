@@ -20,6 +20,7 @@ const { canChangeAdminRole } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
+const { registerCreatorPayoutSubmissions } = require("./creator-payout-submissions");
 const {
   canManageFinancialAdjustments,
   validateFinancialAdjustment,
@@ -3903,3 +3904,10 @@ exports.adminGetPlatformAnalytics = onCall({ region: REGION, maxInstances: 5 }, 
   });
   return result;
 });
+
+
+// Creator-facing KYC and withdrawal submission endpoints. All private records and
+// wallet holds are written through authenticated server-side transactions.
+Object.assign(exports, registerCreatorPayoutSubmissions({
+  onCall, HttpsError, db, FieldValue, consumeRateLimit, getStorage
+}));
