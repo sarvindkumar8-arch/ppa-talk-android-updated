@@ -2018,8 +2018,15 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "Menu" -> Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Menu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
-                listOf("Profile", "Settings", "Search", "Explore", "Groups", "Business Pages", "Polls", "Story Archive", "Story Highlights", "Creator Dashboard").forEach { item ->
-                    OutlinedButton(onClick = { navigateTo(when (item) { "Story Archive" -> "StoryArchive"; "Story Highlights" -> "StoryHighlights"; "Creator Dashboard" -> "CreatorDashboard"; "Business Pages" -> "BusinessPages"; else -> item }) }, modifier = Modifier.fillMaxWidth()) { Text(item) }
+                listOf("Profile", "Settings", "Search", "Explore", "Create Group", "Create Business Page", "Groups", "Business Pages", "Polls", "Story Archive", "Story Highlights", "Creator Dashboard").forEach { item ->
+                    OutlinedButton(onClick = { navigateTo(when (item) {
+                        "Story Archive" -> "StoryArchive"
+                        "Story Highlights" -> "StoryHighlights"
+                        "Creator Dashboard" -> "CreatorDashboard"
+                        "Business Pages", "Create Business Page" -> "BusinessPages"
+                        "Create Group", "Groups" -> "Groups"
+                        else -> item
+                    }) }, modifier = Modifier.fillMaxWidth()) { Text(item) }
                 }
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
             }
