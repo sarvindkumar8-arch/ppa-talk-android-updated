@@ -2205,27 +2205,72 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
   if (!uid) throw new HttpsError("unauthenticated", "Sign in with the invited email account.");
   await consumeRateLimit("admin-activate-invitation", uid, 5, 60 * 60 * 1000);
   const directoryRef = db.collection("adminDirectory").doc(uid);
-  const snap = await directoryRef.get();
-  const role = snap.exists ? snap.get("role") : null;
   const user = await getAuth().getUser(uid);
-  if (!canActivateInvitation({
-    tokenEmailVerified: claims.email_verified === true,
-    tokenEmail: claims.email,
-    userEmailVerified: user.emailVerified === true,
-    userDisabled: user.disabled === true,
-    invitationStatus: snap.exists ? snap.get("status") : null,
-    invitationExpiresAtMs: snap.exists ? snap.get("expiresAt")?.toMillis?.() : null,
-    invitationEmail: snap.exists ? snap.get("email") : null,
-    invitationRole: role
-  })) {
-    throw new HttpsError("permission-denied", "A verified, enabled account with a matching pending administrator invitation is required.");
+  const activationId = randomBytes(24).toString("hex");
+  const nowMs = Date.now();
+  const leaseUntilMs = nowMs + 2 * 60 * 1000;
+
+  // Claim activation atomically so parallel requests cannot both activate
+  // the same invitation. An expired lease can be safely recovered on retry.
+  const role = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(directoryRef);
+    const data = snap.exists ? snap.data() : {};
+    const statusAvailable = data.status === "pending_setup" ||
+      (data.status === "activating" && Number(data.activationLeaseUntilMs || 0) <= nowMs);
+    const invitationValid = canActivateInvitation({
+      tokenEmailVerified: claims.email_verified === true,
+      tokenEmail: claims.email,
+      userEmailVerified: user.emailVerified === true,
+      userDisabled: user.disabled === true,
+      invitationStatus: statusAvailable ? "pending_setup" : data.status,
+      invitationExpiresAtMs: data.expiresAt?.toMillis?.(),
+      invitationEmail: data.email,
+      invitationRole: data.role,
+      nowMs
+    });
+    if (!invitationValid) {
+      throw new HttpsError("permission-denied", "A verified, enabled account with a matching pending administrator invitation is required.");
+    }
+    tx.update(directoryRef, {
+      status: "activating",
+      activationId,
+      activationLeaseUntilMs: leaseUntilMs,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return data.role;
+  });
+
+  try {
+    await getAuth().setCustomUserClaims(uid, { ...(user.customClaims || {}), admin: true, adminRole: role });
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(directoryRef);
+      if (!snap.exists || snap.get("status") !== "activating" || snap.get("activationId") !== activationId) {
+        throw new HttpsError("aborted", "Administrator activation changed. Please sign in and retry.");
+      }
+      tx.update(directoryRef, {
+        status: "active",
+        activationId: FieldValue.delete(),
+        activationLeaseUntilMs: FieldValue.delete(),
+        activatedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    });
+  } catch (error) {
+    // Release only our own claim; never overwrite a newer activation attempt.
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(directoryRef);
+      if (snap.exists && snap.get("status") === "activating" && snap.get("activationId") === activationId) {
+        tx.update(directoryRef, {
+          status: "pending_setup",
+          activationId: FieldValue.delete(),
+          activationLeaseUntilMs: FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      }
+    }).catch(() => {});
+    throw error;
   }
-  await getAuth().setCustomUserClaims(uid, { ...(user.customClaims || {}), admin: true, adminRole: role });
-  await directoryRef.set({
-    status: "active",
-    activatedAt: FieldValue.serverTimestamp(),
-    updatedAt: FieldValue.serverTimestamp()
-  }, { merge: true });
+
   await db.collection("adminAuditLogs").add({
     actorUid: uid,
     actorEmail: claims.email.slice(0, 254),
