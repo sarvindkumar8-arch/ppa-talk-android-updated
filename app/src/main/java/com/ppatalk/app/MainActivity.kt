@@ -1736,6 +1736,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var returnToProfileAfterChat by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showAppMenuDrawer by remember { mutableStateOf(false) }
+    var activeBusinessPageId by remember(uid) { mutableStateOf<String?>(null) }
+    var activeBusinessPageName by remember(uid) { mutableStateOf("") }
     val backStack = remember { mutableStateListOf<String>() }
 
     // Route notification taps after authentication and Compose state are ready.
@@ -1897,6 +1899,11 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             }
                             Text("Create. Connect. Share.", color = Color.Black,
                                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            if (activeBusinessPageId != null) {
+                                Text("Using Page: " + activeBusinessPageName,
+                                    color = RoyalBlue, style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold)
+                            }
                         }
                     },
                     actions = {
@@ -2138,7 +2145,26 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onStoryArchive = { showAppMenuDrawer = false; navigateTo("StoryArchive") },
                 onStoryHighlights = { showAppMenuDrawer = false; navigateTo("StoryHighlights") },
                 onOpenGroups = { showAppMenuDrawer = false; navigateTo("Groups") },
-                onOpenBusinessPages = { showAppMenuDrawer = false; navigateTo("BusinessPages") }
+                onOpenBusinessPages = { showAppMenuDrawer = false; navigateTo("BusinessPages") },
+                onSelectBusinessPage = { pageId ->
+                    showAppMenuDrawer = false
+                    FirebaseFirestore.getInstance().collection("businessPages").document(pageId).get()
+                        .addOnSuccessListener { page ->
+                            if (page.exists() && page.getString("ownerUid") == uid) {
+                                activeBusinessPageId = pageId
+                                activeBusinessPageName = page.getString("businessName").orEmpty()
+                                backStack.clear()
+                                selected = "Home"
+                            }
+                        }
+                },
+                onSwitchToPersonalAccount = {
+                    activeBusinessPageId = null
+                    activeBusinessPageName = ""
+                    showAppMenuDrawer = false
+                    backStack.clear()
+                    selected = "Home"
+                }
             )
         }
     }
@@ -2162,7 +2188,9 @@ private fun PpaConnectMenuDrawer(
     onStoryArchive: () -> Unit,
     onStoryHighlights: () -> Unit,
     onOpenGroups: () -> Unit = {},
-    onOpenBusinessPages: () -> Unit = {}
+    onOpenBusinessPages: () -> Unit = {},
+    onSelectBusinessPage: (String) -> Unit = {},
+    onSwitchToPersonalAccount: () -> Unit = {}
 ) {
     var showMore by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
@@ -2222,7 +2250,7 @@ private fun PpaConnectMenuDrawer(
                         ownedBusinessPages.forEach { (pageId, pageName) ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                    .clickable { onOpenBusinessPages() }
+                                    .clickable { onSelectBusinessPage(pageId) }
                                     .padding(horizontal = 6.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -2314,6 +2342,14 @@ private fun PpaConnectMenuDrawer(
                         Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(23.dp))
                         Text(label, color = textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(start = 14.dp))
+                    }
+                }
+                if (activeBusinessPageId != null) {
+                    Row(Modifier.fillMaxWidth().clickable { onSwitchToPersonalAccount() }
+                        .padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Person, contentDescription = null, tint = RoyalBlue)
+                        Text("Switch to personal account", color = textColor, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 12.dp))
                     }
                 }
                 if (showMore) {
