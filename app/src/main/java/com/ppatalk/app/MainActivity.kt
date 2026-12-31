@@ -13267,7 +13267,7 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
     var website by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var myPages by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
-    var selectedPageId by remember(uid) { mutableStateOf("") }
+    var activePage by remember(uid) { mutableStateOf<Map<String, Any?>?>(null) }
     var publicPages by remember(uid) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
     var search by remember { mutableStateOf("") }
     var loading by remember(uid) { mutableStateOf(true) }
@@ -13300,6 +13300,11 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
             }.addOnFailureListener { e -> loading = false; error = e.localizedMessage ?: "Your business pages could not load." }
     }
     LaunchedEffect(uid) { loadPages() }
+
+    activePage?.let { page ->
+        BusinessPageAccountHome(page = page, modifier = modifier, onBack = { activePage = null })
+        return
+    }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -13359,10 +13364,10 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
                     Text(if (published) "Published" else "Draft", color = if (published) Color(0xFF16834A) else MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
-                            selectedPageId = pageId
-                            message = "Selected page: " + page["businessName"].toString()
+                            activePage = page
                             error = ""
-                        }) { Text(if (selectedPageId == pageId) "Selected ✓" else "Select Page") }
+                            message = ""
+                        }) { Text("Open Page") }
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = {
                         error = ""; message = ""
@@ -13392,6 +13397,84 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
                     if (page["phone"].toString().isNotBlank()) Text("Phone: " + page["phone"].toString(), style = MaterialTheme.typography.bodySmall)
                     if (page["email"].toString().isNotBlank()) Text("Email: " + page["email"].toString(), style = MaterialTheme.typography.bodySmall)
                     if (page["website"].toString().isNotBlank()) Text(page["website"].toString(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BusinessPageAccountHome(
+    page: Map<String, Any?>,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit
+) {
+    var selectedTab by remember { mutableStateOf("Posts") }
+    val pageName = page["businessName"]?.toString().orEmpty().ifBlank { "Business Page" }
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("← Personal account") }
+            Spacer(Modifier.weight(1f))
+            Text("Page account", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
+        }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Box(
+                Modifier.fillMaxWidth().height(150.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Page cover photo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    Modifier.padding(top = 0.dp).size(88.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(pageName.take(1).uppercase(), style = MaterialTheme.typography.headlineLarge)
+                    }
+                }
+                Text(pageName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(page["category"]?.toString().orEmpty(), color = MaterialTheme.colorScheme.primary)
+                Text(page["description"]?.toString().orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(onClick = {}, label = { Text("Manage") })
+                    AssistChip(onClick = {}, label = { Text("Share Page") })
+                }
+                Divider()
+                Text("Create as $pageName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("What's on your Page?", fontWeight = FontWeight.Medium)
+                        Text("Page posts and publishing tools will appear here as Page publishing is connected.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("Posts", "About", "Photos", "Videos").forEach { tab ->
+                        TextButton(onClick = { selectedTab = tab }) {
+                            Text(tab, color = if (selectedTab == tab) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                Divider()
+                when (selectedTab) {
+                    "Posts" -> Text("No Page posts yet. Page-specific post publishing is the next integration step.",
+                        modifier = Modifier.padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    "About" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Page information", fontWeight = FontWeight.Bold)
+                        listOf("Phone" to "phone", "Email" to "email", "Website" to "website", "Address" to "address").forEach { (label, key) ->
+                            val value = page[key]?.toString().orEmpty()
+                            if (value.isNotBlank()) Text("$label: $value")
+                        }
+                    }
+                    "Photos" -> Text("Page photos will appear here.", modifier = Modifier.padding(vertical = 20.dp))
+                    "Videos" -> Text("Page videos will appear here.", modifier = Modifier.padding(vertical = 20.dp))
                 }
             }
         }
