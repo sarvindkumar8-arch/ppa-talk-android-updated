@@ -13,7 +13,8 @@ const {
   getAdminInvitationStatus,
   canViewCreatorKyc,
   canManageCreatorPayouts,
-  canViewAdminPayments
+  canViewAdminPayments,
+  shouldRevokeAdminSessions
 } = require("./admin-access-policy");
 
 test("only supported roles can be assigned", () => {
@@ -105,4 +106,9 @@ test("creator payout and payment access is limited to Finance and Super Admin", 
   }
   assert.equal(canManageCreatorPayouts({ admin: false, adminRole: "finance" }), false);
   assert.equal(canViewAdminPayments(null), false);
+});
+
+test("admin role, suspension and reactivation changes revoke existing sessions", () => {
+  for (const operation of ["set_role", "suspend", "reactivate"]) assert.equal(shouldRevokeAdminSessions(operation), true);
+  for (const operation of ["read", "invite", "unknown", null]) assert.equal(shouldRevokeAdminSessions(operation), false);
 });

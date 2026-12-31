@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -2115,6 +2115,10 @@ exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, asy
 
   await getAuth().setCustomUserClaims(targetUid, nextClaims);
   await getAuth().updateUser(targetUid, { disabled: nextDisabled });
+  if (shouldRevokeAdminSessions(operation)) {
+    // Force a fresh sign-in/token refresh after an administrator permission change.
+    await getAuth().revokeRefreshTokens(targetUid);
+  }
   await directoryRef.set({
     uid: targetUid,
     email: target.email || null,

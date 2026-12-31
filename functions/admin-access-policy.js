@@ -36,6 +36,10 @@ function getAdminInvitationStatus(record, nowMs = Date.now()) {
   return typeof value.status === "string" && value.status ? value.status : "unknown";
 }
 
+function shouldRevokeAdminSessions(operation) {
+  return ["set_role", "suspend", "reactivate"].includes(operation);
+}
+
 function canViewCreatorKyc(claims) {
   return !!claims && claims.admin === true && ["kyc", "super_admin"].includes(claims.adminRole);
 }
@@ -74,5 +78,6 @@ module.exports = {
   getAdminInvitationStatus,
   canViewCreatorKyc,
   canManageCreatorPayouts,
-  canViewAdminPayments
+  canViewAdminPayments,
+  shouldRevokeAdminSessions
 };
