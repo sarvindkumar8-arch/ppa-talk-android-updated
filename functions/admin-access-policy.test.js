@@ -16,7 +16,8 @@ const {
   canViewAdminPayments,
   shouldRevokeAdminSessions,
   ownsInvitationActivation,
-  hasActiveAdminDirectoryAccess
+  hasActiveAdminDirectoryAccess,
+  canRecoverInvitationRollback
 } = require("./admin-access-policy");
 
 test("only supported roles can be assigned", () => {
@@ -134,4 +135,23 @@ test("live admin authorization requires active directory status and an exact tok
   assert.equal(hasActiveAdminDirectoryAccess({ admin: false, adminRole: "finance" }, { status: "active", role: "finance" }), false);
   assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: "unknown" }, { status: "active", role: "unknown" }), false);
   assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: "finance" }, null), false);
+});
+
+test("only rollback-pending invitations with a saved claims snapshot can be recovered", () => {
+  assert.equal(canRecoverInvitationRollback({
+    status: "rollback_pending", activationId: "activation-a", rollbackCustomClaims: {}
+  }), true);
+  assert.equal(canRecoverInvitationRollback({
+    status: "rollback_pending", activationId: "activation-a", rollbackCustomClaims: { admin: false }
+  }), true);
+  assert.equal(canRecoverInvitationRollback({
+    status: "rollback_pending", activationId: "activation-a"
+  }), false);
+  assert.equal(canRecoverInvitationRollback({
+    status: "activating", activationId: "activation-a", rollbackCustomClaims: {}
+  }), false);
+  assert.equal(canRecoverInvitationRollback({
+    status: "rollback_pending", activationId: "", rollbackCustomClaims: {}
+  }), false);
+  assert.equal(canRecoverInvitationRollback(null), false);
 });

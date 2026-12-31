@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions, ownsInvitationActivation, hasActiveAdminDirectoryAccess } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions, ownsInvitationActivation, hasActiveAdminDirectoryAccess, canRecoverInvitationRollback } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -2288,6 +2288,7 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
         if (!snap.exists || !ownsInvitationActivation(snap.data(), activationId)) return false;
         tx.update(directoryRef, {
           status: "rollback_pending",
+          rollbackCustomClaims: user.customClaims || {},
           updatedAt: FieldValue.serverTimestamp()
         });
         return true;
@@ -2337,6 +2338,70 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
     createdAt: FieldValue.serverTimestamp()
   });
   return { success: true, role };
+});
+
+
+// Super Admin recovery for invitations whose activation rollback could not
+// complete. The previous claims snapshot is private in adminDirectory and is
+// written atomically with rollback_pending before any restore attempt.
+exports.adminRecoverInvitationRollback = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const actorUid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!actorUid) throw new HttpsError("unauthenticated", "Sign in as a Super Admin.");
+  if (claims.admin !== true || claims.adminRole !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only a Super Admin can recover invitation rollback.");
+  }
+  const targetUid = request.data?.targetUid;
+  if (typeof targetUid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid)) {
+    throw new HttpsError("invalid-argument", "Provide a valid invited administrator UID.");
+  }
+  if (targetUid === actorUid) {
+    throw new HttpsError("failed-precondition", "You cannot recover your own invitation rollback.");
+  }
+  await consumeRateLimit("admin-invitation-rollback-recovery", actorUid, 10, 60 * 60 * 1000);
+  const directoryRef = db.collection("adminDirectory").doc(targetUid);
+  const snapshot = await directoryRef.get();
+  const record = snapshot.exists ? snapshot.data() : null;
+  if (!canRecoverInvitationRollback(record)) {
+    throw new HttpsError("failed-precondition", "This invitation does not have a recoverable rollback.");
+  }
+  const activationId = record.activationId;
+  const previousClaims = record.rollbackCustomClaims || {};
+  try {
+    await getAuth().setCustomUserClaims(targetUid, previousClaims);
+    await getAuth().revokeRefreshTokens(targetUid);
+    await db.runTransaction(async (tx) => {
+      const current = await tx.get(directoryRef);
+      if (!current.exists || !ownsInvitationActivation(current.data(), activationId, "rollback_pending")) {
+        throw new HttpsError("aborted", "Invitation rollback state changed. Refresh and retry.");
+      }
+      tx.update(directoryRef, {
+        status: "pending_setup",
+        activationId: FieldValue.delete(),
+        activationLeaseUntilMs: FieldValue.delete(),
+        rollbackCustomClaims: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    });
+  } catch (error) {
+    console.error("Administrator invitation rollback recovery failed", {
+      actorUid, targetUid, code: error?.code || "unknown"
+    });
+    throw new HttpsError("unavailable", "Rollback recovery could not be completed. The invitation remains blocked; retry later.");
+  }
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: "super_admin",
+    action: "admin.invitation.rollback_recover",
+    target: targetUid,
+    targetEmail: typeof record.email === "string" ? record.email.slice(0, 254) : null,
+    targetRole: record.role || null,
+    reason: "Recovered a failed administrator invitation activation rollback",
+    outcome: "success",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, status: "pending_setup" };
 });
 
 

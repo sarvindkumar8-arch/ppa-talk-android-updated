@@ -36,6 +36,14 @@ function getAdminInvitationStatus(record, nowMs = Date.now()) {
   return typeof value.status === "string" && value.status ? value.status : "unknown";
 }
 
+function canRecoverInvitationRollback(record) {
+  const value = record && typeof record === "object" ? record : {};
+  return value.status === "rollback_pending" &&
+    typeof value.activationId === "string" && value.activationId.length > 0 &&
+    value.rollbackCustomClaims !== null && typeof value.rollbackCustomClaims === "object" &&
+    !Array.isArray(value.rollbackCustomClaims);
+}
+
 function hasActiveAdminDirectoryAccess(claims, record) {
   const token = claims && typeof claims === "object" ? claims : {};
   const directory = record && typeof record === "object" ? record : {};
@@ -94,5 +102,6 @@ module.exports = {
   canViewAdminPayments,
   shouldRevokeAdminSessions,
   ownsInvitationActivation,
-  hasActiveAdminDirectoryAccess
+  hasActiveAdminDirectoryAccess,
+  canRecoverInvitationRollback
 };
