@@ -2642,6 +2642,17 @@ exports.adminListCreatorKycCases = onCall({ region: REGION, maxInstances: 5 }, a
   const actor = requireKycAdmin(request);
   await consumeRateLimit("admin-kyc-list", actor.uid, 60, 60 * 60 * 1000);
   const snap = await db.collection("creatorKycCases").orderBy("submittedAt", "desc").limit(100).get();
+  await db.collection("adminAuditLogs").add({
+    actorUid: actor.uid,
+    actorEmail: typeof actor.claims.email === "string" ? actor.claims.email.slice(0, 254) : null,
+    actorRole: actor.role,
+    action: "kyc.cases.read",
+    target: "creatorKycCases",
+    reason: "Administrator viewed the creator identity review queue",
+    outcome: "success",
+    recordCount: snap.size,
+    createdAt: FieldValue.serverTimestamp()
+  });
   return {
     cases: snap.docs.map((doc) => {
       const data = doc.data();
@@ -2686,6 +2697,17 @@ exports.adminGetCreatorKycDocumentUrl = onCall({ region: REGION, maxInstances: 5
   const [exists] = await file.exists();
   if (!exists) throw new HttpsError("not-found", "KYC document file was not found.");
   const [url] = await file.getSignedUrl({ action: "read", expires: Date.now() + 5 * 60 * 1000 });
+  await db.collection("adminAuditLogs").add({
+    actorUid: actor.uid,
+    actorEmail: typeof actor.claims.email === "string" ? actor.claims.email.slice(0, 254) : null,
+    actorRole: actor.role,
+    action: "kyc.document.accessed",
+    target: uid,
+    reason: "Issued a five-minute signed URL for an attached identity document",
+    outcome: "success",
+    storagePath,
+    createdAt: FieldValue.serverTimestamp()
+  });
   return { url, expiresInSeconds: 300 };
 });
 
@@ -2753,6 +2775,17 @@ exports.adminListCreatorWithdrawals = onCall({ region: REGION, maxInstances: 5 }
   const actor = requirePayoutAdmin(request);
   await consumeRateLimit("admin-withdrawal-list", actor.uid, 60, 60 * 60 * 1000);
   const snap = await db.collection("creatorWithdrawalRequests").orderBy("createdAt", "desc").limit(100).get();
+  await db.collection("adminAuditLogs").add({
+    actorUid: actor.uid,
+    actorEmail: typeof actor.claims.email === "string" ? actor.claims.email.slice(0, 254) : null,
+    actorRole: actor.role,
+    action: "finance.withdrawals.read",
+    target: "creatorWithdrawalRequests",
+    reason: "Administrator viewed creator withdrawal and payout destination records",
+    outcome: "success",
+    recordCount: snap.size,
+    createdAt: FieldValue.serverTimestamp()
+  });
   return {
     requests: snap.docs.map((doc) => {
       const data = doc.data();
