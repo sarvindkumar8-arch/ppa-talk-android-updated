@@ -27,7 +27,9 @@ export default function AdminAuditLogs() {
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return entries.filter((entry) => {
-      const normalizedOutcome = entry.outcome?.trim().toLowerCase() || "";\n      const matchesOutcome = outcome === "all" ||\n        (outcome === "other" ? !["success", "failure"].includes(normalizedOutcome) : normalizedOutcome === outcome);
+      const normalizedOutcome = entry.outcome?.trim().toLowerCase() || "";
+      const matchesOutcome = outcome === "all" ||
+        (outcome === "other" ? !["success", "failure"].includes(normalizedOutcome) : normalizedOutcome === outcome);
       const haystack = [entry.actorEmail, entry.actorUid, entry.actorRole, entry.action, entry.target,
         entry.targetEmail, entry.targetRole, entry.reason, entry.outcome].filter(Boolean).join(" ").toLowerCase();
       return matchesOutcome && (!term || haystack.includes(term));
@@ -38,7 +40,11 @@ export default function AdminAuditLogs() {
     const columns = ["Time", "Actor email", "Actor UID", "Actor role", "Action", "Target", "Target email", "Target role", "Reason", "Outcome"];
     const rows = filtered.map((entry) => [date(entry.createdAt), entry.actorEmail || "", entry.actorUid,
       entry.actorRole, entry.action, entry.target, entry.targetEmail || "", entry.targetRole || "", entry.reason, entry.outcome]);
-    const csvCell = (value: string) => {\n      const raw = String(value ?? "");\n      // Prevent spreadsheet formula injection from user-controlled audit text.\n      const safe = /^[\\s]*[=+\\-@]/.test(raw) ? "'" + raw : raw;\n      return '"' + safe.replace(/"/g, '""') + '"';\n    };
+    const csvCell = (value: string) => {
+      const raw = String(value ?? "");
+      // Prevent spreadsheet formula injection from user-controlled audit text.
+      const safe = /^[\\s]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';\n    };
     const csv = [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
