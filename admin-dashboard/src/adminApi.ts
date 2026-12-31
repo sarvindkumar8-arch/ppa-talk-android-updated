@@ -485,7 +485,7 @@ export async function loadPlatformAnalytics(): Promise<AdminPlatformAnalytics> {
 
 export type AdminSystemHealth = {
   generatedAt: number;
-  checks: { name: string; status: "ok" | "error" | "unknown"; latencyMs: number; detail: string; lastRunAt?: number | null; deletedCount?: number | null }[];
+  checks: { name: string; status: "ok" | "error" | "unknown"; latencyMs: number; detail: string; lastRunAt?: number | null; deletedCount?: number | null; sentCount?: number; partialCount?: number; failedCount?: number; deviceSuccessCount?: number; deviceFailureCount?: number }[];
 };
 export async function loadAdminSystemHealth(): Promise<AdminSystemHealth> {
   const response = await adminCallable<void, AdminSystemHealth>("adminGetSystemHealth")();

@@ -3,7 +3,7 @@ import { Activity, AlertTriangle, BadgeCheck, CheckCircle2, Clock3, RefreshCw, S
 import { auth, firebaseConfigured } from "./firebase";
 import { loadAdminSystemHealth, type AdminSystemHealth } from "./adminApi";
 
-const icons = { Firestore: Database, "Cloud Storage": HardDrive, "Firebase Authentication": KeyRound, "Scheduled chat cleanup": Clock3 };
+const icons = { Firestore: Database, "Cloud Storage": HardDrive, "Firebase Authentication": KeyRound, "Scheduled chat cleanup": Clock3, "Announcement push dispatch": Activity };
 function formatTime(value: number) {
   return Number.isFinite(value) ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
@@ -38,6 +38,6 @@ export default function SystemHealth() {
       </div>
       <div className="analytics-meta"><span><Clock3 size={14}/> Last checked: {data ? formatTime(data.generatedAt) : "—"}</span><span><CheckCircle2 size={14}/> Read-only probes</span></div>
     </section>
-    <div className="module-error analytics-limitation"><AlertTriangle size={16}/><span><b>Monitoring boundary:</b> These checks verify Firebase service reachability and the last recorded execution of the scheduled chat cleanup job. They do not measure app crash rates, end-user push receipt, media playback or client network quality.</span></div>
+    <div className="module-error analytics-limitation"><AlertTriangle size={16}/><span><b>Monitoring boundary:</b> These checks verify Firebase service reachability, scheduled chat cleanup execution and recorded FCM announcement dispatch results. FCM acceptance is not proof that a notification appeared on a user device; app crash rates, media playback and client network quality are not measured.</span></div>
   </div>;
 }

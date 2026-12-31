@@ -3950,6 +3950,41 @@ exports.adminGetSystemHealth = onCall({ region: REGION, maxInstances: 3, timeout
     probe("Cloud Storage", async () => { await getStorage().bucket().getMetadata(); }),
     probe("Firebase Authentication", async () => { await getAuth().getUser(uid); })
   ]);
+  const announcementStartedAt = Date.now();
+  try {
+    const cutoff = new Date(announcementStartedAt - 24 * 60 * 60 * 1000);
+    const announcements = await db.collection("adminAnnouncements")
+      .where("createdAt", ">=", cutoff)
+      .orderBy("createdAt", "desc")
+      .limit(50)
+      .get();
+    const records = announcements.docs.map(doc => doc.data());
+    const sentCount = records.filter(item => item.status === "sent").length;
+    const partialCount = records.filter(item => item.status === "partially_sent").length;
+    const failedCount = records.filter(item => ["failed", "delivery_error"].includes(item.status)).length;
+    const deviceSuccessCount = records.reduce((sum, item) => sum + (Number.isSafeInteger(item.successCount) ? item.successCount : 0), 0);
+    const deviceFailureCount = records.reduce((sum, item) => sum + (Number.isSafeInteger(item.failureCount) ? item.failureCount : 0), 0);
+    checks.push({
+      name: "Announcement push dispatch",
+      status: records.length === 0 ? "unknown" : failedCount > 0 || partialCount > 0 ? "error" : "ok",
+      latencyMs: Date.now() - announcementStartedAt,
+      detail: records.length === 0
+        ? "No platform announcement dispatches were recorded in the last 24 hours."
+        : records.length + " announcements in the last 24 hours: " + sentCount + " sent, " + partialCount + " partially sent, " + failedCount + " failed; FCM accepted " + deviceSuccessCount + " device sends and reported " + deviceFailureCount + " failures.",
+      sentCount,
+      partialCount,
+      failedCount,
+      deviceSuccessCount,
+      deviceFailureCount
+    });
+  } catch (error) {
+    checks.push({
+      name: "Announcement push dispatch",
+      status: "error",
+      latencyMs: Date.now() - announcementStartedAt,
+      detail: "Announcement delivery history could not be read. Check Firestore access and Cloud Functions logs."
+    });
+  }
   const jobStartedAt = Date.now();
   try {
     const jobSnapshot = await db.collection("adminSystemJobs").doc("deleteExpiredChatMessages").get();
