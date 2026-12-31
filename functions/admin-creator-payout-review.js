@@ -2,7 +2,7 @@
 
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
 
-function registerCreatorPayoutAdminReview({ onCall, HttpsError, db, FieldValue, consumeRateLimit, getStorage }) {
+function registerCreatorPayoutAdminReview({ onCall, HttpsError, db, FieldValue, consumeRateLimit, getStorage, REGION }) {
 
 
 function requireKycAdmin(request) {
