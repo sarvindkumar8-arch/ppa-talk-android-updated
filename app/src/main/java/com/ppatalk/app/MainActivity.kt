@@ -2158,6 +2158,18 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             }
                         }
                 },
+                onSelectGroup = { groupId ->
+                    showAppMenuDrawer = false
+                    FirebaseFirestore.getInstance().collection("groups").document(groupId).get()
+                        .addOnSuccessListener { group ->
+                            if (group.exists() && group.getString("ownerUid") == uid) {
+                                activeBusinessPageId = "group:$groupId"
+                                activeBusinessPageName = group.getString("name").orEmpty()
+                                backStack.clear()
+                                selected = "Home"
+                            }
+                        }
+                },
                 onSwitchToPersonalAccount = {
                     activeBusinessPageId = null
                     activeBusinessPageName = ""
@@ -2190,6 +2202,7 @@ private fun PpaConnectMenuDrawer(
     onOpenGroups: () -> Unit = {},
     onOpenBusinessPages: () -> Unit = {},
     onSelectBusinessPage: (String) -> Unit = {},
+    onSelectGroup: (String) -> Unit = {},
     onSwitchToPersonalAccount: () -> Unit = {}
 ) {
     var showMore by remember { mutableStateOf(false) }
@@ -2198,12 +2211,24 @@ private fun PpaConnectMenuDrawer(
     var professionalDashboardEnabled by remember { mutableStateOf(false) }
     var professionalDashboardBusy by remember { mutableStateOf(false) }
     var ownedBusinessPages by remember(currentUid) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var ownedGroups by remember(currentUid) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     DisposableEffect(currentUid) {
         val registration = FirebaseFirestore.getInstance().collection("businessPages")
             .whereEqualTo("ownerUid", currentUid)
             .addSnapshotListener { snapshot, _ ->
                 ownedBusinessPages = snapshot?.documents?.mapNotNull { doc ->
                     val name = doc.getString("businessName")?.takeIf { it.isNotBlank() }
+                    if (name == null) null else doc.id to name
+                } ?: emptyList()
+            }
+        onDispose { registration.remove() }
+    }
+    DisposableEffect(currentUid) {
+        val registration = FirebaseFirestore.getInstance().collection("groups")
+            .whereEqualTo("ownerUid", currentUid)
+            .addSnapshotListener { snapshot, _ ->
+                ownedGroups = snapshot?.documents?.mapNotNull { doc ->
+                    val name = doc.getString("name")?.takeIf { it.isNotBlank() }
                     if (name == null) null else doc.id to name
                 } ?: emptyList()
             }
@@ -2271,6 +2296,41 @@ private fun PpaConnectMenuDrawer(
                                     Text("Switch to Page", color = Color(0xFF65676B), fontSize = 11.sp)
                                 }
                                 Icon(Icons.Default.ChevronRight, contentDescription = "Open Page",
+                                    tint = Color(0xFF65676B))
+                            }
+                        }
+                    }
+                }
+                if (ownedGroups.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFFF0F2F5))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Your Groups", color = textColor, fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+                        ownedGroups.forEach { (groupId, groupName) ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .clickable { onSelectGroup(groupId) }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(Modifier.size(38.dp), shape = CircleShape,
+                                    color = RoyalBlue.copy(alpha = 0.12f)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(groupName.take(1).uppercase(), color = RoyalBlue,
+                                            fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    }
+                                }
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(groupName, color = textColor, fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp, maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text("Switch to Group", color = Color(0xFF65676B), fontSize = 11.sp)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Open Group",
                                     tint = Color(0xFF65676B))
                             }
                         }
