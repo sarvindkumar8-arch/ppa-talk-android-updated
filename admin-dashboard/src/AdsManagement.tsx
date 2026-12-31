@@ -5,6 +5,21 @@ import { useAdminSession } from "./useAdminSession";
 
 const dateTime = (value: number | null) => value ? new Date(value).toLocaleString("en-IN") : "—";
 const statusTone = (status: string) => status === "approved" ? "good" : status === "paused" ? "danger" : "pending";
+const localDate = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const scheduleState = (item: AdminAdCampaign, today: string) => {
+  if (item.status === "paused") return "Paused";
+  if (item.status !== "approved") return "Awaiting approval";
+  if (item.startDate > today) return "Scheduled";
+  if (item.endDate < today) return "Date range ended";
+  return "Within date range";
+};
+const scheduleTone = (state: string) => state === "Within date range" ? "good" : state === "Date range ended" ? "danger" : "pending";
 
 export default function AdsManagement() {
   const session = useAdminSession();
@@ -23,7 +38,7 @@ export default function AdsManagement() {
   const [search,setSearch] = useState("");
   const [statusFilter,setStatusFilter] = useState("all");
   const [placementFilter,setPlacementFilter] = useState("all");
-  const canManage = session.role === "super_admin";
+  const canManage = session.role === "super_admin";\n  const today = localDate();
 
   const refresh = async () => {
     setLoading(true); setError("");
@@ -51,7 +66,7 @@ export default function AdsManagement() {
 
   const filteredItems = items.filter(item => {
     const q=search.trim().toLowerCase();
-    const matchesSearch=!q || [item.id,item.name,item.advertiser,item.placement,item.status].some(value=>String(value).toLowerCase().includes(q));
+    const matchesSearch=!q || [item.id,item.name,item.advertiser,item.placement,item.status,scheduleState(item,today)].some(value=>String(value).toLowerCase().includes(q));
     return matchesSearch && (statusFilter==="all" || item.status===statusFilter) && (placementFilter==="all" || item.placement===placementFilter);
   });
   const exportCsv = () => {
@@ -94,7 +109,7 @@ export default function AdsManagement() {
     <section className="panel-card ads-list">
       <div className="panel-heading"><div><h3><Megaphone size={17}/> Campaign registry</h3><p>Latest 100 campaigns · approval is not proof of ad delivery.</p></div><div className="ads-registry-actions"><span className="count-pill">{filteredItems.length} / {items.length} campaigns</span><button className="secondary-button" onClick={exportCsv} disabled={!filteredItems.length}><Download size={14}/> Export CSV</button></div></div><div className="ads-registry-filters"><label><Search size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search campaign, advertiser or ID"/></label><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="draft">Draft</option><option value="approved">Approved</option><option value="paused">Paused</option></select><select value={placementFilter} onChange={e=>setPlacementFilter(e.target.value)}><option value="all">All placements</option><option value="feed">Feed</option><option value="reels">Reels</option><option value="live">Live Arena</option></select></div>
       {loading?<div className="module-loading"><RefreshCw size={17}/> Loading campaigns…</div>:!filteredItems.length?<div className="empty-state">{items.length?"No campaigns match these filters.":"No campaign drafts created yet."}</div>:filteredItems.map(item=><article className="ads-campaign-row" key={item.id}>
-        <div className="ads-campaign-main"><div><b>{item.name}</b><small>{item.advertiser} · {item.placement.toUpperCase()}</small></div><span className={`payment-status ${statusTone(item.status)}`}>{item.status}</span></div>
+        <div className="ads-campaign-main"><div><b>{item.name}</b><small>{item.advertiser} · {item.placement.toUpperCase()}</small></div><span className={`payment-status ${statusTone(item.status)}`}>{item.status}</span></div>\n        <div className="ads-campaign-meta"><span>Schedule <b className={`payment-status ${scheduleTone(scheduleState(item,today))}`}>{scheduleState(item,today)}</b></span></div>
         <div className="ads-campaign-meta"><span>Budget <b>₹{item.budgetRupees.toLocaleString("en-IN")}</b></span><span><CalendarDays size={12}/> {item.startDate} → {item.endDate}</span><span>Created {dateTime(item.createdAt)}</span></div>
         <a href={item.destinationUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> Open destination</a>
         {canManage&&<div className="ads-actions">{item.status!=="approved"&&<button className="secondary-button" disabled={busy} onClick={()=>void changeStatus(item,"approved")}><BadgeCheck size={14}/> Approve</button>}{item.status!=="paused"&&<button className="secondary-button" disabled={busy} onClick={()=>void changeStatus(item,"paused")}><PauseCircle size={14}/> Pause</button>}</div>}
