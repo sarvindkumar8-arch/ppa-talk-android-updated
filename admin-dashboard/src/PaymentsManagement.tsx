@@ -32,7 +32,7 @@ export default function PaymentsManagement() {
   const coinOrders = useMemo(() => (data?.coinOrders ?? []).filter((o) =>
     [o.id,o.uid,o.paymentStatus,o.providerOrderId,o.providerPaymentId].join(" ").toLowerCase().includes(query.toLowerCase()) && (statusFilter === "all" || o.paymentStatus.toLowerCase() === statusFilter)), [data,query,statusFilter]);
   const marketplaceOrders = useMemo(() => (data?.marketplaceOrders ?? []).filter((o) =>
-    [o.id,o.buyerId,o.sellerId,o.listingTitle,o.paymentStatus,o.orderStatus,o.providerOrderId,o.providerPaymentId].join(" ").toLowerCase().includes(query.toLowerCase()) && (statusFilter === "all" || o.paymentStatus.toLowerCase() === statusFilter || o.orderStatus.toLowerCase() === statusFilter)), [data,query]);
+    [o.id,o.buyerId,o.sellerId,o.listingTitle,o.paymentStatus,o.orderStatus,o.providerOrderId,o.providerPaymentId].join(" ").toLowerCase().includes(query.toLowerCase()) && (statusFilter === "all" || o.paymentStatus.toLowerCase() === statusFilter || o.orderStatus.toLowerCase() === statusFilter)), [data,query,statusFilter]);
   const refundReview = (data?.coinOrders ?? []).filter(o => /refund_required/i.test(o.paymentStatus)).length +
     (data?.marketplaceOrders ?? []).filter(o => /refund_required/i.test(o.paymentStatus) || /payment_review/i.test(o.orderStatus)).length;
   const paidCount = (data?.coinOrders ?? []).filter(o => o.paymentStatus === "captured").length +
