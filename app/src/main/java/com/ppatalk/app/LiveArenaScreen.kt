@@ -141,7 +141,7 @@ private fun CreatorKycWithdrawalSection(
             count <= 100000 -> 35
             else -> 40
         }
-        count * paise / 100.0
+        count.toLong() * paise / 100.0
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
