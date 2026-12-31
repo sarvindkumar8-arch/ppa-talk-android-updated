@@ -175,7 +175,7 @@ function registerCreatorPayoutSubmissions({ onCall, HttpsError, db, FieldValue, 
           createdAt: item.createdAt?.toMillis?.() || null,
           paidAt: item.paidAt?.toMillis?.() || null
         };
-      })
+      }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20)
     };
   });
 
