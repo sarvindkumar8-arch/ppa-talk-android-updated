@@ -15,7 +15,8 @@ const {
   canManageCreatorPayouts,
   canViewAdminPayments,
   shouldRevokeAdminSessions,
-  ownsInvitationActivation
+  ownsInvitationActivation,
+  hasActiveAdminDirectoryAccess
 } = require("./admin-access-policy");
 
 test("only supported roles can be assigned", () => {
@@ -121,4 +122,16 @@ test("invitation rollback is restricted to the activation attempt that still own
   assert.equal(ownsInvitationActivation({ status: "active", activationId: "activation-a" }, "activation-a"), false);
   assert.equal(ownsInvitationActivation({ status: "activating", activationId: "activation-a" }, "activation-a", "rollback_pending"), false);
   assert.equal(ownsInvitationActivation(null, "activation-a"), false);
+});
+
+test("live admin authorization requires active directory status and an exact token role match", () => {
+  for (const role of ADMIN_ROLES) {
+    assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: role }, { status: "active", role }), true);
+    assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: role }, { status: "suspended", role }), false);
+    assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: role }, { status: "pending_setup", role }), false);
+    assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: role }, { status: "active", role: "finance" }), role === "finance");
+  }
+  assert.equal(hasActiveAdminDirectoryAccess({ admin: false, adminRole: "finance" }, { status: "active", role: "finance" }), false);
+  assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: "unknown" }, { status: "active", role: "unknown" }), false);
+  assert.equal(hasActiveAdminDirectoryAccess({ admin: true, adminRole: "finance" }, null), false);
 });

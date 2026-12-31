@@ -36,6 +36,13 @@ function getAdminInvitationStatus(record, nowMs = Date.now()) {
   return typeof value.status === "string" && value.status ? value.status : "unknown";
 }
 
+function hasActiveAdminDirectoryAccess(claims, record) {
+  const token = claims && typeof claims === "object" ? claims : {};
+  const directory = record && typeof record === "object" ? record : {};
+  return token.admin === true && ADMIN_ROLES.includes(token.adminRole) &&
+    directory.status === "active" && directory.role === token.adminRole;
+}
+
 function ownsInvitationActivation(record, activationId, status = "activating") {
   const value = record && typeof record === "object" ? record : {};
   return typeof activationId === "string" && activationId.length > 0 &&
@@ -86,5 +93,6 @@ module.exports = {
   canManageCreatorPayouts,
   canViewAdminPayments,
   shouldRevokeAdminSessions,
-  ownsInvitationActivation
+  ownsInvitationActivation,
+  hasActiveAdminDirectoryAccess
 };

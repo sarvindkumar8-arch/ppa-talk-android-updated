@@ -1,4 +1,4 @@
-const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { onCall: firebaseOnCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, FieldPath } = require("firebase-admin/firestore");
@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions, ownsInvitationActivation } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions, ownsInvitationActivation, hasActiveAdminDirectoryAccess } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -34,6 +34,26 @@ const REGION = "asia-south1";
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
+
+// Central live authorization check for every callable carrying admin claims.
+// Firebase ID tokens can outlive refresh-token revocation; the directory is
+// therefore checked on each request and must agree with the token role.
+function onCall(options, handler) {
+  return firebaseOnCall(options, async (request) => {
+    const claims = request.auth?.token || {};
+    if (claims.admin === true) {
+      const uid = request.auth?.uid;
+      const snapshot = uid
+        ? await db.collection("adminDirectory").doc(uid).get()
+        : null;
+      const record = snapshot?.exists ? snapshot.data() : null;
+      if (!hasActiveAdminDirectoryAccess(claims, record)) {
+        throw new HttpsError("permission-denied", "Administrator access is no longer active. Sign in again or contact a Super Admin.");
+      }
+    }
+    return handler(request);
+  });
+}
 
 // Per-recipient push delivery lease. Stable document IDs make event retries
 // idempotent; a lease permits recovery after a crashed invocation.
