@@ -762,7 +762,7 @@ fun LiveArenaScreen(
                 }
             }
         }
-        if (registered == true) {
+        if (registered == true && section != "Profile") {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Card(
