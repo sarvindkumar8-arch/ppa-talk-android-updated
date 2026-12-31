@@ -38,7 +38,8 @@ export default function AdsManagement() {
   const [search,setSearch] = useState("");
   const [statusFilter,setStatusFilter] = useState("all");
   const [placementFilter,setPlacementFilter] = useState("all");
-  const canManage = session.role === "super_admin";\n  const today = localDate();
+  const canManage = session.role === "super_admin";
+  const today = localDate();
 
   const refresh = async () => {
     setLoading(true); setError("");
