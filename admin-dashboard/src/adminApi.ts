@@ -476,6 +476,7 @@ export type AdminPlatformAnalytics = {
   liveRooms: number | null; openReports: number | null;
   giftTransactions: number | null; coinOrders: number | null; marketplaceOrders: number | null;
   withdrawalRequests: number | null; pendingKyc: number | null;
+  dailyGrowth?: { date: string; users: number; posts: number; stories: number }[];
 };
 export async function loadPlatformAnalytics(): Promise<AdminPlatformAnalytics> {
   const response = await adminCallable<void, AdminPlatformAnalytics>("adminGetPlatformAnalytics")();

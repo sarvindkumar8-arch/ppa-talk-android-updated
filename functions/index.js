@@ -1,7 +1,7 @@
 const { onCall: firebaseOnCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
-const { getFirestore, FieldValue, FieldPath } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue, FieldPath, Timestamp } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { getStorage } = require("firebase-admin/storage");
 const { createHash, randomBytes } = require("node:crypto");
@@ -3959,6 +3959,26 @@ exports.adminGetPlatformAnalytics = onCall({ region: REGION, maxInstances: 5 }, 
   };
   const tasks = [];
   if (scopes.community) {
+    // UTC day buckets from real server-created records; no client event estimates.
+    const dailyGrowth = [];
+    const utcToday = new Date();
+    utcToday.setUTCHours(0, 0, 0, 0);
+    for (let offset = 6; offset >= 0; offset--) {
+      const dayStart = new Date(utcToday.getTime() - offset * 86400000);
+      const dayEnd = new Date(dayStart.getTime() + 86400000);
+      const countCreated = async (collection) => {
+        const snapshot = await db.collection(collection)
+          .where("createdAt", ">=", Timestamp.fromDate(dayStart))
+          .where("createdAt", "<", Timestamp.fromDate(dayEnd))
+          .count().get();
+        return snapshot.data().count;
+      };
+      const [users, posts, stories] = await Promise.all([
+        countCreated("users"), countCreated("posts"), countCreated("stories")
+      ]);
+      dailyGrowth.push({ date: dayStart.toISOString().slice(0, 10), users, posts, stories });
+    }
+    result.dailyGrowth = dailyGrowth;
     tasks.push(
       count("users").then(v => result.totalUsers = v),
       count("posts").then(v => result.totalPosts = v),

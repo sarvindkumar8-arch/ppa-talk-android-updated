@@ -69,6 +69,10 @@ export default function AnalyticsManagement() {
       <div className="panel-heading"><div><h3><BarChart3 size={17}/>{group.title}</h3><p>{group.desc}</p></div></div>
       <div className="analytics-grid">{group.items.map(item=><article className="analytics-metric" key={item.label}><span className="analytics-metric-icon"><item.icon size={17}/></span><div><small>{item.label}</small><strong>{number(item.value??null)}</strong></div></article>)}</div>
     </section>)}
-    <div className="module-error analytics-limitation"><AlertTriangle size={16}/><span><b>Data limitation:</b> Current source does not provide a complete event/telemetry pipeline for daily growth charts, retention, watch time, reach, ad impressions, clicks or conversion rates. This screen reports verified collection counts only; restricted role metrics are not queried.</span></div>
+    {data?.dailyGrowth?.length===7&&<section className="panel-card analytics-group">
+      <div className="panel-heading"><div><h3><BarChart3 size={17}/> Last 7 days · daily activity</h3><p>UTC day totals from records with server-created timestamps. These are new records, not active-user or retention metrics.</p></div></div>
+      <div className="analytics-grid">{data.dailyGrowth.map(day=><article className="analytics-metric" key={day.date}><div><small>{new Date(day.date+"T00:00:00Z").toLocaleDateString("en-IN",{day:"2-digit",month:"short",timeZone:"UTC"})}</small><strong>{day.users.toLocaleString("en-IN")} users</strong><small>{day.posts.toLocaleString("en-IN")} posts · {day.stories.toLocaleString("en-IN")} stories</small></div></article>)}</div>
+    </section>}
+    <div className="module-error analytics-limitation"><AlertTriangle size={16}/><span><b>Data limitation:</b> Daily new-record counts are now available for community roles. Retention, active users, watch time, reach, ad impressions, clicks and conversion still require dedicated Android/backend event instrumentation; they are not estimated here. Restricted role metrics are not queried.</span></div>
   </div>;
 }
