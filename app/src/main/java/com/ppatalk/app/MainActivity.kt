@@ -1985,6 +1985,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onCreatePost = { navigateTo("Create") },
                 onCreatePhoto = { navigateTo("CreatePhoto") },
                 onCreateVideo = { navigateTo("CreateReel") },
+                onCreateGroup = { navigateTo("Groups") },
+                onCreateBusinessPage = { navigateTo("BusinessPages") },
                 onSearch = { navigateTo("Search") },
                 onOpenFriends = { navigateTo("Friends") },
                 onOpenLiveArena = { navigateTo("Live") },
@@ -3992,6 +3994,8 @@ fun HomeFeed(
     onCreatePost: () -> Unit = {},
     onCreatePhoto: () -> Unit = onCreatePost,
     onCreateVideo: () -> Unit = onCreatePost,
+    onCreateGroup: () -> Unit = {},
+    onCreateBusinessPage: () -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
     onOpenLiveArena: () -> Unit = {},
@@ -4226,6 +4230,8 @@ fun HomeFeed(
                 onCreatePost = onCreatePost,
                 onCreatePhoto = onCreatePhoto,
                 onCreateVideo = onCreateVideo,
+                onCreateGroup = onCreateGroup,
+                onCreateBusinessPage = onCreateBusinessPage,
                 onOpenProfile = onOpenProfile
             )
         }
@@ -4560,8 +4566,17 @@ fun HomeFeed(
 
 
 @Composable
-fun HomeComposerCard(uid: String, onCreatePost: () -> Unit, onCreatePhoto: () -> Unit, onCreateVideo: () -> Unit, onOpenProfile: () -> Unit) {
+fun HomeComposerCard(
+    uid: String,
+    onCreatePost: () -> Unit,
+    onCreatePhoto: () -> Unit,
+    onCreateVideo: () -> Unit,
+    onCreateGroup: () -> Unit,
+    onCreateBusinessPage: () -> Unit,
+    onOpenProfile: () -> Unit
+) {
     var profilePhotoUrl by remember(uid) { mutableStateOf("") }
+    var showCreateMore by remember { mutableStateOf(false) }
 
     DisposableEffect(uid) {
         val db = FirebaseFirestore.getInstance()
@@ -4642,8 +4657,42 @@ fun HomeComposerCard(uid: String, onCreatePost: () -> Unit, onCreatePhoto: () ->
                     Spacer(Modifier.width(5.dp))
                     Text("Write")
                 }
+                TextButton(onClick = { showCreateMore = true }) {
+                    Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = Orange)
+                    Spacer(Modifier.width(5.dp))
+                    Text("More")
+                }
             }
         }
+    }
+    if (showCreateMore) {
+        AlertDialog(
+            onDismissRequest = { showCreateMore = false },
+            title = { Text("Create on PPA CONNECT") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showCreateMore = false; onCreateGroup() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Groups, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Create Group")
+                    }
+                    OutlinedButton(
+                        onClick = { showCreateMore = false; onCreateBusinessPage() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Business, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Create Business Page")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCreateMore = false }) { Text("Close") }
+            }
+        )
     }
 }
 
