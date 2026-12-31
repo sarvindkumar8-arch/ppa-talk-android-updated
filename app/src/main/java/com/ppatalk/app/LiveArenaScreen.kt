@@ -90,6 +90,212 @@ private fun LiveSponsoredCampaignCard(campaign: LiveSponsoredCampaign, uid: Stri
     }
 }
 
+
+@Composable
+private fun CreatorKycWithdrawalSection(
+    uid: String,
+    walletDiamonds: Int,
+    onWalletRefresh: () -> Unit
+) {
+    val context = LocalContext.current
+    val functions = remember { FirebaseFunctions.getInstance("asia-south1") }
+    var legalName by remember { mutableStateOf("") }
+    var dateOfBirth by remember { mutableStateOf("") }
+    var selectedDocument by remember { mutableStateOf<Uri?>(null) }
+    var kycStatus by remember { mutableStateOf("not_submitted") }
+    var reviewReason by remember { mutableStateOf("") }
+    var diamondsText by remember { mutableStateOf("1000") }
+    var payoutMethod by remember { mutableStateOf("upi") }
+    var upiId by remember { mutableStateOf("") }
+    var accountHolder by remember { mutableStateOf("") }
+    var bankName by remember { mutableStateOf("") }
+    var accountNumber by remember { mutableStateOf("") }
+    var ifsc by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf("") }
+    var withdrawals by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+
+    fun refreshStatus() {
+        functions.getHttpsCallable("getOwnCreatorPayoutStatus").call()
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                val kyc = data?.get("kyc") as? Map<*, *>
+                kycStatus = kyc?.get("status") as? String ?: "not_submitted"
+                reviewReason = kyc?.get("reviewReason") as? String ?: ""
+                if (legalName.isBlank()) legalName = kyc?.get("legalName") as? String ?: ""
+                if (dateOfBirth.isBlank()) dateOfBirth = kyc?.get("dateOfBirth") as? String ?: ""
+                withdrawals = (data?.get("withdrawals") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+            }
+            .addOnFailureListener { statusMessage = it.localizedMessage ?: "Creator payout status could not be loaded." }
+    }
+    LaunchedEffect(uid) { refreshStatus() }
+
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        selectedDocument = uri
+        if (uri != null) statusMessage = "Identity document selected. Submit KYC to upload it securely."
+    }
+
+    val amountEstimate = diamondsText.toIntOrNull()?.takeIf { it >= 1000 }?.let { count ->
+        val paise = when {
+            count <= 10000 -> 30
+            count <= 100000 -> 35
+            else -> 40
+        }
+        count * paise / 100.0
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Creator KYC & Withdrawal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("KYC verification", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val statusLabel = when (kycStatus) {
+                    "pending" -> "Under review"
+                    "approved" -> "Approved"
+                    "rejected" -> "Rejected"
+                    "more_info" -> "More information required"
+                    else -> "Not submitted"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Status", modifier = Modifier.weight(1f))
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Text(statusLabel, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text("Your legal name and date of birth must match your identity document. Age 18+ is checked only for withdrawal KYC. Your Live display name can be different.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(legalName, { legalName = it }, label = { Text("Legal name as on ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(dateOfBirth, { dateOfBirth = it }, label = { Text("Date of birth (YYYY-MM-DD)") }, placeholder = { Text("1990-12-31") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = { documentPicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.AttachFile, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (selectedDocument == null) "Choose identity document (PDF/JPG/PNG)" else "Change selected identity document")
+                }
+                if (selectedDocument != null) Text("Document selected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                if (reviewReason.isNotBlank()) Text("Admin note: $reviewReason", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Button(
+                    enabled = !busy && kycStatus != "pending" && kycStatus != "approved" && legalName.trim().length >= 2 && dateOfBirth.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && selectedDocument != null,
+                    onClick = {
+                        val uri = selectedDocument ?: return@Button
+                        val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
+                        val extension = when (mime) {
+                            "application/pdf" -> "pdf"
+                            "image/jpeg" -> "jpg"
+                            "image/png" -> "png"
+                            "image/webp" -> "webp"
+                            else -> ""
+                        }
+                        if (extension.isBlank()) {
+                            statusMessage = "Choose a PDF, JPG, PNG or WebP identity document."
+                            return@Button
+                        }
+                        busy = true
+                        statusMessage = "Uploading identity document securely…"
+                        val storagePath = "creator-kyc/$uid/${UUID.randomUUID()}.$extension"
+                        FirebaseStorage.getInstance().reference.child(storagePath).putFile(uri)
+                            .addOnSuccessListener {
+                                val payload = hashMapOf(
+                                    "legalName" to legalName.trim(),
+                                    "dateOfBirth" to dateOfBirth.trim(),
+                                    "documents" to listOf(mapOf("label" to "Identity document", "storagePath" to storagePath))
+                                )
+                                functions.getHttpsCallable("submitCreatorKyc").call(payload)
+                                    .addOnSuccessListener {
+                                        busy = false
+                                        statusMessage = "KYC submitted successfully. Admin review is pending."
+                                        selectedDocument = null
+                                        refreshStatus()
+                                    }
+                                    .addOnFailureListener { error ->
+                                        busy = false
+                                        statusMessage = error.localizedMessage ?: "KYC submission failed."
+                                    }
+                            }
+                            .addOnFailureListener { error ->
+                                busy = false
+                                statusMessage = error.localizedMessage ?: "Identity document upload failed."
+                            }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "Please wait…" else if (kycStatus == "more_info" || kycStatus == "rejected") "Resubmit KYC" else "Submit KYC for verification") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Diamond withdrawal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Available Diamonds: $walletDiamonds", fontWeight = FontWeight.SemiBold, color = LiveOrange)
+                Text("Minimum withdrawal: 1,000 Diamonds. No additional withdrawal fee.")
+                Text("Rate per 100 Diamonds: ₹30 (1–10,000), ₹35 (10,001–1,00,000), ₹40 (1,00,001+).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(diamondsText, { diamondsText = it.filter(Char::isDigit).take(9) }, label = { Text("Diamonds to withdraw") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (amountEstimate != null) Text("Estimated payout: ₹${"%.2f".format(java.util.Locale.ROOT, amountEstimate)}", fontWeight = FontWeight.Bold)
+                else Text("Enter at least 1,000 Diamonds to see the payout estimate.", style = MaterialTheme.typography.bodySmall)
+                Text("Payout method", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = payoutMethod == "upi", onClick = { payoutMethod = "upi" }, label = { Text("UPI") })
+                    FilterChip(selected = payoutMethod == "bank", onClick = { payoutMethod = "bank" }, label = { Text("Bank transfer") })
+                }
+                if (payoutMethod == "upi") {
+                    OutlinedTextField(upiId, { upiId = it }, label = { Text("UPI ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                } else {
+                    OutlinedTextField(accountHolder, { accountHolder = it }, label = { Text("Account holder name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(bankName, { bankName = it }, label = { Text("Bank name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(accountNumber, { accountNumber = it.filter(Char::isDigit).take(18) }, label = { Text("Account number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(ifsc, { ifsc = it.uppercase().take(11) }, label = { Text("IFSC code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                Button(
+                    enabled = !busy && kycStatus == "approved" && (diamondsText.toIntOrNull() ?: 0) >= 1000 && (diamondsText.toIntOrNull() ?: Int.MAX_VALUE) <= walletDiamonds,
+                    onClick = {
+                        val count = diamondsText.toIntOrNull() ?: 0
+                        val payload = hashMapOf<String, Any>("diamonds" to count, "payoutMethod" to payoutMethod)
+                        if (payoutMethod == "upi") payload["upiId"] = upiId.trim()
+                        else payload["bankAccount"] = mapOf(
+                            "accountHolderName" to accountHolder.trim(),
+                            "bankName" to bankName.trim(),
+                            "accountNumber" to accountNumber.trim(),
+                            "ifsc" to ifsc.trim().uppercase()
+                        )
+                        busy = true
+                        functions.getHttpsCallable("createCreatorWithdrawalRequest").call(payload)
+                            .addOnSuccessListener {
+                                busy = false
+                                statusMessage = "Withdrawal request submitted. Diamonds have been placed on hold pending admin review."
+                                onWalletRefresh()
+                                refreshStatus()
+                            }
+                            .addOnFailureListener { error ->
+                                busy = false
+                                statusMessage = error.localizedMessage ?: "Withdrawal request failed."
+                            }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Request Diamond withdrawal") }
+                Text("Withdrawal is enabled only after approved 18+ KYC. A request is paid only after Finance records the bank/UPI transfer.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        if (statusMessage.isNotBlank()) Text(statusMessage, style = MaterialTheme.typography.bodySmall,
+            color = if (statusMessage.contains("failed", true) || statusMessage.contains("error", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        OutlinedButton(onClick = { refreshStatus(); onWalletRefresh() }, modifier = Modifier.fillMaxWidth()) { Text("Refresh KYC, withdrawals & wallet") }
+        if (withdrawals.isNotEmpty()) {
+            Text("Recent withdrawal requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            withdrawals.forEach { item ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("${item["diamonds"] ?: 0} Diamonds", fontWeight = FontWeight.SemiBold)
+                        Text("₹${((item["amountPaise"] as? Number)?.toLong() ?: 0L) / 100.0} • ${item["status"] ?: "unknown"}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val reason = item["reviewReason"] as? String ?: ""
+                        if (reason.isNotBlank()) Text(reason, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun LiveArenaScreen(
     uid: String,
@@ -1479,34 +1685,11 @@ fun LiveArenaScreen(
                 }
                 "KYC & Withdrawal" -> {
                     item {
-                        Text("Creator KYC & Withdrawal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("KYC Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Verification", modifier = Modifier.weight(1f))
-                                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                                        Text("Not enabled yet", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                                Text("KYC submission is not enabled yet. When withdrawal KYC opens, age and legal identity will be checked at that stage only. Your Live display name does not need to match your legal KYC name.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Divider()
-                                Text("Withdrawals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Minimum withdrawal: 1,000 Diamonds")
-                                Text("Creator share: 70%  •  PPA CONNECT: 30%")
-                                Text("No additional withdrawal fee.")
-                                Text("Withdrawal requests require completed payment-provider, business and KYC onboarding, followed by Admin Approval.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                OutlinedButton(onClick = { message = "KYC and withdrawals will open after payment and business onboarding is enabled." },
-                                    enabled = false, modifier = Modifier.fillMaxWidth()) {
-                                    Text("KYC verification / Withdraw")
-                                }
-                            }
-                        }
+                        CreatorKycWithdrawalSection(
+                            uid = uid,
+                            walletDiamonds = walletDiamonds,
+                            onWalletRefresh = { refreshWallet() }
+                        )
                     }
                 }
                 "Wallet" -> {
