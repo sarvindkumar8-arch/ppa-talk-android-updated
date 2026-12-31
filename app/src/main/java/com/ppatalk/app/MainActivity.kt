@@ -1899,7 +1899,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             }
                             Text("Create. Connect. Share.", color = Color.Black,
                                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            if (isPageOrGroupAccountActive) {
+                            if (activeBusinessPageId != null) {
                                 Text((if (activeBusinessPageId?.startsWith("group:") == true) "Using Group: " else "Using Page: ") + activeBusinessPageName,
                                     color = RoyalBlue, style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold)
@@ -2406,7 +2406,7 @@ private fun PpaConnectMenuDrawer(
                             modifier = Modifier.padding(start = 14.dp))
                     }
                 }
-                if (activeBusinessPageId != null) {
+                if (isPageOrGroupAccountActive) {
                     Row(Modifier.fillMaxWidth().clickable { onSwitchToPersonalAccount() }
                         .padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Person, contentDescription = null, tint = RoyalBlue)
