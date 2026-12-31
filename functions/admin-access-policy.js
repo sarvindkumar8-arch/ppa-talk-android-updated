@@ -5,7 +5,6 @@ const ADMIN_ROLES = Object.freeze(["super_admin", "finance", "kyc", "moderation"
 function canChangeAdminRole(currentClaims, requestedRole) {
   if (!ADMIN_ROLES.includes(requestedRole)) return false;
   const claims = currentClaims && typeof currentClaims === "object" ? currentClaims : {};
-  // Super Admin access is the recovery root and cannot be demoted here.
   if (claims.admin === true && claims.adminRole === "super_admin" && requestedRole !== "super_admin") return false;
   return true;
 }
@@ -25,10 +24,24 @@ function canManageAdminTarget(actorUid, targetUid) {
     typeof targetUid === "string" && targetUid.length > 0 && actorUid !== targetUid;
 }
 
+function canActivateInvitation(input) {
+  const value = input && typeof input === "object" ? input : {};
+  const tokenEmail = typeof value.tokenEmail === "string" ? value.tokenEmail.trim().toLowerCase() : "";
+  const invitationEmail = typeof value.invitationEmail === "string" ? value.invitationEmail.trim().toLowerCase() : "";
+  return value.tokenEmailVerified === true &&
+    value.userEmailVerified === true &&
+    value.userDisabled === false &&
+    value.invitationStatus === "pending_setup" &&
+    tokenEmail.length > 0 &&
+    tokenEmail === invitationEmail &&
+    ADMIN_ROLES.includes(value.invitationRole);
+}
+
 module.exports = {
   ADMIN_ROLES,
   canChangeAdminRole,
   canSuspendAdmin,
   canReactivateAdmin,
-  canManageAdminTarget
+  canManageAdminTarget,
+  canActivateInvitation
 };
