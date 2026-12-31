@@ -39,7 +39,7 @@ export default function PaymentsManagement() {
     (data?.marketplaceOrders ?? []).filter(o => o.paymentStatus === "captured" || o.orderStatus === "paid").length;
 
   return <div className="payments-management">
-    <div className="module-toolbar"><div><span className="eyebrow">FINANCE · RECONCILIATION</span><h2>Payments</h2><p>Coin purchases and Marketplace checkouts from verified server records.</p></div>
+    <div className="module-toolbar"><div><span className="eyebrow">FINANCE · RECONCILIATION</span><h2>Payments</h2><p>Live Arena Coin purchases and Marketplace order records. Razorpay is reserved for Live Arena; Marketplace payments are currently disabled.</p></div>
       <button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
     {error && <div className="module-error"><AlertTriangle size={16}/>{error}</div>}
     <div className="payments-kpis">
@@ -77,13 +77,13 @@ export default function PaymentsManagement() {
         {data?.coinOrdersMayBePartial && <p className="partial-note"><Clock3 size={13}/> Showing latest 100 of {data.coinOrderCount} Coin orders.</p>}
       </section>}
       {(kind==="all" || kind==="marketplace") && <section className="panel-card payments-panel">
-        <div className="panel-heading"><div><h3><ShoppingBag size={17}/> Marketplace payments</h3><p>{marketplaceOrders.length} records shown · payment and order states are separate</p></div></div>
-        <div className="table-scroll"><table className="admin-data-table"><thead><tr><th>Order / Listing</th><th>Buyer / Seller</th><th>Amount</th><th>Payment / Order</th><th>Provider IDs</th><th>Created / Paid</th></tr></thead>
+        <div className="panel-heading"><div><h3><ShoppingBag size={17}/> Marketplace orders</h3><p>{marketplaceOrders.length} records shown · payment and order states are separate · no payment provider enabled</p></div></div>
+        <div className="table-scroll"><table className="admin-data-table"><thead><tr><th>Order / Listing</th><th>Buyer / Seller</th><th>Amount</th><th>Payment / Order</th><th>Historical provider reference</th><th>Created / Paid</th></tr></thead>
           <tbody>{marketplaceOrders.map(o=><tr key={o.id}><td><b>{o.listingTitle}</b><small>{o.id} · {o.listingId}</small></td><td><small>Buyer: {o.buyerId}</small><small>Seller: {o.sellerId}</small></td><td>{money(o.totalAmountPaise)}</td><td><span className={statusClass(o.paymentStatus)}>{o.paymentStatus}</span><small>Order: {o.orderStatus}</small><small>{o.fulfillmentMethod}</small></td><td><small>Order: {o.providerOrderId || "—"}</small><small>Payment: {o.providerPaymentId || "—"}</small></td><td><small>{date(o.createdAt)}</small><small>Paid: {date(o.paidAt)}</small></td></tr>)}
           {!marketplaceOrders.length && <tr><td colSpan={6} className="empty-cell">{loading?"Refreshing…":"No matching Marketplace orders."}</td></tr>}</tbody></table></div>
         {data?.marketplaceOrdersMayBePartial && <p className="partial-note"><Clock3 size={13}/> Showing latest 100 of {data.marketplaceOrderCount} Marketplace orders.</p>}
       </section>}
-      <p className="payments-footnote">Read-only reconciliation. Refunds and chargebacks must be processed and confirmed through the payment provider; this dashboard does not mark a refund as completed.</p>
+      <p className="payments-footnote">Read-only reconciliation. Razorpay is used only for Live Arena Coin purchases. Marketplace online checkout is disabled until a separate payment provider is selected and approved; historical provider references, if present, do not mean Marketplace Razorpay checkout is active.</p>
     </>}
   </div>;
 }
