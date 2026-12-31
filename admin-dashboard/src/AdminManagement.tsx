@@ -40,7 +40,12 @@ export default function AdminManagement() {
   });
 
   const exportAdministrators = () => {
-    const quote = (value: string | null | undefined) => '"' + (value || "").replace(/"/g, '""') + '"';
+    const quote = (value: string | null | undefined) => {
+      const raw = String(value ?? "");
+      // Prevent spreadsheet formula injection from administrator directory data.
+      const safe = /^\\s*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
     const rows = [
       ["Email", "UID", "Role", "Status", "Updated at"],
       ...filteredAdministrators.map((admin) => [
