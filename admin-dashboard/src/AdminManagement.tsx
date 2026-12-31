@@ -43,7 +43,7 @@ export default function AdminManagement() {
     const quote = (value: string | null | undefined) => {
       const raw = String(value ?? "");
       // Prevent spreadsheet formula injection from administrator directory data.
-      const safe = /^\\s*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+      const safe = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
       return '"' + safe.replace(/"/g, '""') + '"';
     };
     const rows = [
@@ -53,8 +53,8 @@ export default function AdminManagement() {
         admin.updatedAt ? new Date(admin.updatedAt).toISOString() : ""
       ])
     ];
-    const csv = rows.map((row) => row.map((value) => quote(String(value))).join(",")).join("\\r\\n");
-    const url = URL.createObjectURL(new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+    const csv = rows.map((row) => row.map((value) => quote(String(value))).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "ppa-connect-administrators.csv";
