@@ -16,6 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { buildFeedPostIndex } = require("./feed-post-index");
 const { canViewerReadPost, getNextFeedScanEnd } = require("./feed-page");
+const { registerCreatorPayoutSubmissions } = require("./creator-payout-submissions");
 
 initializeApp();
 const db = getFirestore();
@@ -2329,3 +2330,6 @@ exports.issueOwnAccountSessionToken = onCall(
 Object.assign(exports, require("./live-arena-firestore")({
   onCall, HttpsError, db, FieldValue, consumeRateLimit, REGION
 }));
+
+// Creator KYC and withdrawal requests are authenticated server-side workflows.
+Object.assign(exports, registerCreatorPayoutSubmissions({ onCall, HttpsError, db, FieldValue, consumeRateLimit, getStorage }));
