@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -2676,7 +2676,7 @@ function requireKycAdmin(request) {
   const uid = request.auth?.uid;
   const claims = request.auth?.token || {};
   if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
-  if (claims.admin !== true || !["kyc", "super_admin"].includes(claims.adminRole)) {
+  if (!canViewCreatorKyc(claims)) {
     throw new HttpsError("permission-denied", "Only KYC or Super Admin can access identity documents and KYC cases.");
   }
   return { uid, claims, role: claims.adminRole };
@@ -2686,7 +2686,7 @@ function requirePayoutAdmin(request) {
   const uid = request.auth?.uid;
   const claims = request.auth?.token || {};
   if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
-  if (claims.admin !== true || !["finance", "super_admin"].includes(claims.adminRole)) {
+  if (!canManageCreatorPayouts(claims)) {
     throw new HttpsError("permission-denied", "Only Finance or Super Admin can access creator withdrawals.");
   }
   return { uid, claims, role: claims.adminRole };
@@ -3351,7 +3351,7 @@ exports.adminListGiftsAndDiamonds = onCall({ region: REGION, maxInstances: 5 }, 
   const claims = request.auth?.token || {};
   const role = claims.adminRole;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
-  if (claims.admin !== true || !["super_admin", "finance"].includes(role)) {
+  if (!canViewAdminPayments(claims)) {
     throw new HttpsError("permission-denied", "Only Super Admin or Finance can view Gifts & Diamonds.");
   }
   await consumeRateLimit("admin-gifts-diamonds-list", uid, 30, 60 * 60 * 1000);

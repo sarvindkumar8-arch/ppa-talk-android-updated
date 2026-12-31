@@ -10,7 +10,10 @@ const {
   canManageAdminTarget,
   canActivateInvitation,
   canClaimInvitationActivation,
-  getAdminInvitationStatus
+  getAdminInvitationStatus,
+  canViewCreatorKyc,
+  canManageCreatorPayouts,
+  canViewAdminPayments
 } = require("./admin-access-policy");
 
 test("only supported roles can be assigned", () => {
@@ -79,4 +82,27 @@ test("directory status reports expired pending invitations without changing othe
   assert.equal(getAdminInvitationStatus({ status: "active", invitationExpiresAtMs: 1 }, 1000), "active");
   assert.equal(getAdminInvitationStatus({ status: "pending_setup" }, 1000), "pending_setup");
   assert.equal(getAdminInvitationStatus(null, 1000), "unknown");
+});
+
+test("creator KYC access is limited to KYC and Super Admin roles", () => {
+  assert.equal(canViewCreatorKyc({ admin: true, adminRole: "kyc" }), true);
+  assert.equal(canViewCreatorKyc({ admin: true, adminRole: "super_admin" }), true);
+  for (const role of ["finance", "moderation", "unknown"]) assert.equal(canViewCreatorKyc({ admin: true, adminRole: role }), false);
+  assert.equal(canViewCreatorKyc({ admin: false, adminRole: "kyc" }), false);
+  assert.equal(canViewCreatorKyc(null), false);
+});
+
+test("creator payout and payment access is limited to Finance and Super Admin", () => {
+  for (const role of ["finance", "super_admin"]) {
+    const claims = { admin: true, adminRole: role };
+    assert.equal(canManageCreatorPayouts(claims), true);
+    assert.equal(canViewAdminPayments(claims), true);
+  }
+  for (const role of ["kyc", "moderation", "unknown"]) {
+    const claims = { admin: true, adminRole: role };
+    assert.equal(canManageCreatorPayouts(claims), false);
+    assert.equal(canViewAdminPayments(claims), false);
+  }
+  assert.equal(canManageCreatorPayouts({ admin: false, adminRole: "finance" }), false);
+  assert.equal(canViewAdminPayments(null), false);
 });

@@ -36,6 +36,18 @@ function getAdminInvitationStatus(record, nowMs = Date.now()) {
   return typeof value.status === "string" && value.status ? value.status : "unknown";
 }
 
+function canViewCreatorKyc(claims) {
+  return !!claims && claims.admin === true && ["kyc", "super_admin"].includes(claims.adminRole);
+}
+
+function canManageCreatorPayouts(claims) {
+  return !!claims && claims.admin === true && ["finance", "super_admin"].includes(claims.adminRole);
+}
+
+function canViewAdminPayments(claims) {
+  return !!claims && claims.admin === true && ["finance", "super_admin"].includes(claims.adminRole);
+}
+
 function canActivateInvitation(input) {
   const value = input && typeof input === "object" ? input : {};
   const tokenEmail = typeof value.tokenEmail === "string" ? value.tokenEmail.trim().toLowerCase() : "";
@@ -59,5 +71,8 @@ module.exports = {
   canManageAdminTarget,
   canActivateInvitation,
   canClaimInvitationActivation,
-  getAdminInvitationStatus
+  getAdminInvitationStatus,
+  canViewCreatorKyc,
+  canManageCreatorPayouts,
+  canViewAdminPayments
 };
