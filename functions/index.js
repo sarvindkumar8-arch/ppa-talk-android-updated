@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -2060,7 +2060,7 @@ exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, asy
       reason.length < 10 || reason.length > 500) {
     throw new HttpsError("invalid-argument", "Provide a valid target, action and reason (10–500 characters).");
   }
-  if (targetUid === actorUid) {
+  if (!canManageAdminTarget(actorUid, targetUid)) {
     throw new HttpsError("failed-precondition", "You cannot change or suspend your own administrator access.");
   }
   if (operation === "set_role" && !validRoles.includes(role)) {
@@ -2094,7 +2094,7 @@ exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, asy
     nextRole = role;
     nextClaims = { ...nextClaims, admin: true, adminRole: role };
   } else if (operation === "suspend") {
-    if (target.customClaims?.admin !== true || !validRoles.includes(target.customClaims?.adminRole)) {
+    if (!canSuspendAdmin(target.customClaims || {})) {
       throw new HttpsError("failed-precondition", "The target account is not an active administrator.");
     }
     if (target.customClaims.adminRole === "super_admin") {
@@ -2105,7 +2105,7 @@ exports.adminUpdateAdminAccess = onCall({ region: REGION, maxInstances: 5 }, asy
     nextDisabled = true;
     nextStatus = "suspended";
   } else {
-    if (directory.status !== "suspended" || !validRoles.includes(directory.role)) {
+    if (!canReactivateAdmin(directory)) {
       throw new HttpsError("failed-precondition", "No suspended administrator record with a recoverable role was found.");
     }
     nextRole = directory.role;
