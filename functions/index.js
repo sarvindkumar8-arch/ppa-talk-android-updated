@@ -3898,6 +3898,44 @@ exports.adminSetAdCampaignStatus = onCall({ region: REGION, maxInstances: 5 }, a
 });
 
 
+// Super Admin diagnostics for core Firebase services. Read-only probes only.
+exports.adminGetSystemHealth = onCall({ region: REGION, maxInstances: 3, timeoutSeconds: 30 }, async (request) => {
+  const uid = request.auth?.uid;
+  const claims = request.auth?.token || {};
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in with an administrator account.");
+  if (claims.admin !== true || claims.adminRole !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only Super Admin can view system diagnostics.");
+  }
+  await consumeRateLimit("admin-system-health", uid, 20, 60 * 60 * 1000);
+  const probe = async (name, operation) => {
+    const startedAt = Date.now();
+    try {
+      await operation();
+      return { name, status: "ok", latencyMs: Date.now() - startedAt, detail: "Service responded successfully." };
+    } catch (error) {
+      console.error("Admin system health probe failed", { service: name, code: error?.code || "unknown" });
+      return { name, status: "error", latencyMs: Date.now() - startedAt, detail: "Service probe failed. Check Firebase service configuration and logs." };
+    }
+  };
+  const checks = await Promise.all([
+    probe("Firestore", async () => { await db.collection("adminDirectory").limit(1).get(); }),
+    probe("Cloud Storage", async () => { await getStorage().bucket().getMetadata(); }),
+    probe("Firebase Authentication", async () => { await getAuth().getUser(uid); })
+  ]);
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: claims.adminRole,
+    action: "system.health.read",
+    target: "firebase-services",
+    reason: "Ran read-only Firebase service diagnostics",
+    outcome: checks.every((item) => item.status === "ok") ? "success" : "partial_failure",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { generatedAt: Date.now(), checks };
+});
+
+
 // Aggregate platform analytics from existing Firestore collections.
 // Role scopes prevent community, financial and KYC metrics from crossing boundaries.
 exports.adminGetPlatformAnalytics = onCall({ region: REGION, maxInstances: 5 }, async (request) => {

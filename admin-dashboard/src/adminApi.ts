@@ -481,3 +481,12 @@ export async function loadPlatformAnalytics(): Promise<AdminPlatformAnalytics> {
   const response = await adminCallable<void, AdminPlatformAnalytics>("adminGetPlatformAnalytics")();
   return response.data;
 }
+
+export type AdminSystemHealth = {
+  generatedAt: number;
+  checks: { name: string; status: "ok" | "error"; latencyMs: number; detail: string }[];
+};
+export async function loadAdminSystemHealth(): Promise<AdminSystemHealth> {
+  const response = await adminCallable<void, AdminSystemHealth>("adminGetSystemHealth")();
+  return response.data;
+}
