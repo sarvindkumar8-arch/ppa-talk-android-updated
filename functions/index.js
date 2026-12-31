@@ -2978,6 +2978,17 @@ exports.adminListFinancialAdjustmentRequests = onCall({ region: REGION, maxInsta
     .orderBy("createdAt", "desc")
     .limit(100)
     .get();
+  await db.collection("adminAuditLogs").add({
+    actorUid: actor.uid,
+    actorEmail: typeof actor.claims.email === "string" ? actor.claims.email.slice(0, 254) : null,
+    actorRole: actor.role,
+    action: "finance.adjustments.read",
+    target: "adminFinancialAdjustmentRequests",
+    reason: "Administrator viewed wallet adjustment requests",
+    outcome: "success",
+    recordCount: snap.size,
+    createdAt: FieldValue.serverTimestamp()
+  });
   return {
     requests: snap.docs.map((doc) => {
       const data = doc.data();
@@ -3003,6 +3014,7 @@ exports.adminListFinancialAdjustmentRequests = onCall({ region: REGION, maxInsta
     })
   };
 });
+
 
 exports.adminReviewFinancialAdjustmentRequest = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
   const actor = requireFinancialAdmin(request);
