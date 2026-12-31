@@ -151,7 +151,7 @@ function registerCreatorPayoutSubmissions({ onCall, HttpsError, db, FieldValue, 
     await consumeRateLimit("creator-payout-status", uid, 60, 60 * 60 * 1000);
     const [kycSnap, withdrawalSnap] = await Promise.all([
       db.collection("creatorKycCases").doc(uid).get(),
-      db.collection("creatorWithdrawalRequests").where("uid", "==", uid).orderBy("createdAt", "desc").limit(20).get()
+      db.collection("creatorWithdrawalRequests").where("uid", "==", uid).limit(50).get()
     ]);
     const kyc = kycSnap.exists ? kycSnap.data() : null;
     return {
