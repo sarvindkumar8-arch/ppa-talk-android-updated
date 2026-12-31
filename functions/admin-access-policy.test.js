@@ -48,13 +48,14 @@ test("invitation activation requires verified matching email, enabled account an
     tokenEmailVerified: true, tokenEmail: "Admin@Example.com",
     userEmailVerified: true, userDisabled: false,
     invitationStatus: "pending_setup", invitationEmail: "admin@example.com",
-    invitationRole: "moderation"
+    invitationExpiresAtMs: 2000, nowMs: 1000, invitationRole: "moderation"
   };
   assert.equal(canActivateInvitation(valid), true);
   for (const patch of [
     { tokenEmailVerified: false }, { userEmailVerified: false }, { userDisabled: true },
     { invitationStatus: "active" }, { invitationStatus: "suspended" },
     { invitationEmail: "someone-else@example.com" }, { invitationRole: "owner" },
+    { invitationExpiresAtMs: 1000 }, { invitationExpiresAtMs: null },
     { tokenEmail: "" }
   ]) assert.equal(canActivateInvitation({ ...valid, ...patch }), false);
   assert.equal(canActivateInvitation(null), false);
