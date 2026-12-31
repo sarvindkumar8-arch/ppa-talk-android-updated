@@ -2597,6 +2597,17 @@ exports.adminListAdministrators = onCall({ region: REGION, maxInstances: 5 }, as
   }
   await consumeRateLimit("admin-list-administrators", uid, 30, 60 * 60 * 1000);
   const snap = await db.collection("adminDirectory").orderBy("updatedAt", "desc").limit(100).get();
+  await db.collection("adminAuditLogs").add({
+    actorUid: uid,
+    actorEmail: typeof claims.email === "string" ? claims.email.slice(0, 254) : null,
+    actorRole: "super_admin",
+    action: "admin.directory.read",
+    target: "adminDirectory",
+    reason: "Viewed the managed administrator directory",
+    outcome: "success",
+    recordCount: snap.size,
+    createdAt: FieldValue.serverTimestamp()
+  });
   return {
     administrators: snap.docs.map((doc) => {
       const data = doc.data();
