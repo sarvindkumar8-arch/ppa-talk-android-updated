@@ -32,8 +32,18 @@ export default function AnalyticsManagement() {
       ["Coin orders", number(data.coinOrders)],
       ["Marketplace orders", number(data.marketplaceOrders)],
       ["Withdrawal requests", number(data.withdrawalRequests)],
-      ["Pending KYC", number(data.pendingKyc)]
+      ["Pending KYC", number(data.pendingKyc)],
+      ["", ""],
+      ["Last 7 days · daily activity", ""],
+      ["Date (UTC)", "New users"],
+      ...((data.dailyGrowth ?? []).map((day) => [day.date, String(day.users)] as [string, string])),
     ];
+    if (data.dailyGrowth?.length) {
+      rows.push(["Date (UTC)", "New posts"]);
+      rows.push(...data.dailyGrowth.map((day) => [day.date, String(day.posts)] as [string, string]));
+      rows.push(["Date (UTC)", "New stories"]);
+      rows.push(...data.dailyGrowth.map((day) => [day.date, String(day.stories)] as [string, string]));
+    }
     const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
     const csv = rows.map((row) => row.map(quote).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
