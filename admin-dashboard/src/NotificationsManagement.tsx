@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bell, CheckCircle2, Clock3, Download, RefreshCw, Search, Send, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, Bell, CheckCircle2, Clock3, Download, RefreshCw, Search, Send, ShieldCheck, Users } from "lucide-react";
 import { loadAdminAnnouncements, sendAdminAnnouncement, type AdminAnnouncement } from "./adminApi";
 
 const stamp = (value: number | null) => value ? new Date(value).toLocaleString("en-IN") : "—";
@@ -29,6 +29,15 @@ export default function NotificationsManagement() {
     const matchesSearch = !term || [item.id, item.title, item.body, item.status].some((value) => value.toLowerCase().includes(term));
     return matchesStatus && matchesSearch;
   });
+  const deliverySummary = items.reduce((summary, item) => ({
+    announcements: summary.announcements + 1,
+    sent: summary.sent + (item.status === "sent" ? 1 : 0),
+    partial: summary.partial + (item.status === "partially_sent" ? 1 : 0),
+    failed: summary.failed + (item.status === "failed" || item.status === "delivery_error" ? 1 : 0),
+    deliveredTokens: summary.deliveredTokens + item.successCount,
+    failedTokens: summary.failedTokens + item.failureCount
+  }), { announcements: 0, sent: 0, partial: 0, failed: 0, deliveredTokens: 0, failedTokens: 0 });
+
   const exportCsv = () => {
     const cell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
     const rows = [
@@ -62,6 +71,16 @@ export default function NotificationsManagement() {
     <div className="module-toolbar"><div><span className="eyebrow">GROWTH · COMMUNICATION</span><h2>Notifications & Announcements</h2><p>Send a platform-wide push announcement to registered Android devices.</p></div>
       <button className="secondary-button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
     <div className="module-error notification-info"><ShieldCheck size={17}/><span><b>Access protected:</b> Super Admin only. Sending is rate-limited and every announcement is audited. No automatic repeat or scheduled sends.</span></div>
+    {!loading && items.length > 0 && <section className="panel-card analytics-group" aria-label="Announcement delivery summary">
+      <div className="panel-heading"><div><h3><BarChart3 size={17}/> Delivery overview</h3><p>Aggregate of the latest {deliverySummary.announcements} announcements returned by history (maximum 50); token deliveries are not unique people.</p></div></div>
+      <div className="analytics-grid">
+        <article className="analytics-metric"><div><small>Sent successfully</small><strong>{deliverySummary.sent.toLocaleString("en-IN")}</strong></div></article>
+        <article className="analytics-metric"><div><small>Partially sent</small><strong>{deliverySummary.partial.toLocaleString("en-IN")}</strong></div></article>
+        <article className="analytics-metric"><div><small>Failed / delivery error</small><strong>{deliverySummary.failed.toLocaleString("en-IN")}</strong></div></article>
+        <article className="analytics-metric"><div><small>Successful device deliveries</small><strong>{deliverySummary.deliveredTokens.toLocaleString("en-IN")}</strong></div></article>
+        <article className="analytics-metric"><div><small>Failed device deliveries</small><strong>{deliverySummary.failedTokens.toLocaleString("en-IN")}</strong></div></article>
+      </div>
+    </section>}
     <div className="notification-layout">
       <section className="panel-card notification-compose">
         <div className="panel-heading"><div><h3><Send size={17}/> Compose announcement</h3><p>Audience: all registered devices with an active FCM token</p></div><span className="notification-audience"><Users size={14}/> All devices</span></div>
