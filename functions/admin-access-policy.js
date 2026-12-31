@@ -57,5 +57,7 @@ module.exports = {
   canSuspendAdmin,
   canReactivateAdmin,
   canManageAdminTarget,
-  canActivateInvitation
+  canActivateInvitation,
+  canClaimInvitationActivation,
+  getAdminInvitationStatus
 };

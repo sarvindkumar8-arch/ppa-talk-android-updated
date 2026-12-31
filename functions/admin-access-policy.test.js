@@ -8,7 +8,9 @@ const {
   canSuspendAdmin,
   canReactivateAdmin,
   canManageAdminTarget,
-  canActivateInvitation
+  canActivateInvitation,
+  canClaimInvitationActivation,
+  getAdminInvitationStatus
 } = require("./admin-access-policy");
 
 test("only supported roles can be assigned", () => {
