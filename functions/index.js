@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canActivateInvitation } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -2202,23 +2202,21 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
   const uid = request.auth?.uid;
   const claims = request.auth?.token || {};
   if (!uid) throw new HttpsError("unauthenticated", "Sign in with the invited email account.");
-  if (claims.email_verified !== true || typeof claims.email !== "string") {
-    throw new HttpsError("failed-precondition", "Verify your invited email address before activating administrator access.");
-  }
   await consumeRateLimit("admin-activate-invitation", uid, 5, 60 * 60 * 1000);
   const directoryRef = db.collection("adminDirectory").doc(uid);
   const snap = await directoryRef.get();
-  if (!snap.exists || snap.get("status") !== "pending_setup" ||
-      String(snap.get("email") || "").toLowerCase() !== claims.email.toLowerCase()) {
-    throw new HttpsError("permission-denied", "No pending administrator invitation matches this verified account.");
-  }
-  const role = snap.get("role");
-  if (!["super_admin", "finance", "kyc", "moderation"].includes(role)) {
-    throw new HttpsError("failed-precondition", "The invitation contains an invalid administrator role.");
-  }
+  const role = snap.exists ? snap.get("role") : null;
   const user = await getAuth().getUser(uid);
-  if (!user.emailVerified || user.disabled) {
-    throw new HttpsError("failed-precondition", "The invited account must be enabled and email-verified.");
+  if (!canActivateInvitation({
+    tokenEmailVerified: claims.email_verified === true,
+    tokenEmail: claims.email,
+    userEmailVerified: user.emailVerified === true,
+    userDisabled: user.disabled === true,
+    invitationStatus: snap.exists ? snap.get("status") : null,
+    invitationEmail: snap.exists ? snap.get("email") : null,
+    invitationRole: role
+  })) {
+    throw new HttpsError("permission-denied", "A verified, enabled account with a matching pending administrator invitation is required.");
   }
   await getAuth().setCustomUserClaims(uid, { ...(user.customClaims || {}), admin: true, adminRole: role });
   await directoryRef.set({
