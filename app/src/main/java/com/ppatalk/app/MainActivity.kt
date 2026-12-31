@@ -1900,7 +1900,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             Text("Create. Connect. Share.", color = Color.Black,
                                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             if (activeBusinessPageId != null) {
-                                Text("Using Page: " + activeBusinessPageName,
+                                Text((if (activeBusinessPageId?.startsWith("group:") == true) "Using Group: " else "Using Page: ") + activeBusinessPageName,
                                     color = RoyalBlue, style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold)
                             }
