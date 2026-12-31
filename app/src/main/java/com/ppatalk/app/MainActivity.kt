@@ -1899,7 +1899,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             }
                             Text("Create. Connect. Share.", color = Color.Black,
                                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            if (activeBusinessPageId != null) {
+                            if (isPageOrGroupAccountActive) {
                                 Text((if (activeBusinessPageId?.startsWith("group:") == true) "Using Group: " else "Using Page: ") + activeBusinessPageName,
                                     color = RoyalBlue, style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold)
@@ -2158,6 +2158,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             }
                         }
                 },
+                isPageOrGroupAccountActive = activeBusinessPageId != null,
                 onSelectGroup = { groupId ->
                     showAppMenuDrawer = false
                     FirebaseFirestore.getInstance().collection("groups").document(groupId).get()
@@ -2203,6 +2204,7 @@ private fun PpaConnectMenuDrawer(
     onOpenBusinessPages: () -> Unit = {},
     onSelectBusinessPage: (String) -> Unit = {},
     onSelectGroup: (String) -> Unit = {},
+    isPageOrGroupAccountActive: Boolean = false,
     onSwitchToPersonalAccount: () -> Unit = {}
 ) {
     var showMore by remember { mutableStateOf(false) }
