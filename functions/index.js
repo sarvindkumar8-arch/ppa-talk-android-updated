@@ -2617,7 +2617,11 @@ exports.adminListAdministrators = onCall({ region: REGION, maxInstances: 5 }, as
         uid: doc.id,
         email: data.email || null,
         role: data.role || null,
-        status: data.status || "unknown",
+        status: data.status === "pending_setup" &&
+          typeof data.expiresAt?.toMillis === "function" &&
+          data.expiresAt.toMillis() <= Date.now()
+          ? "expired"
+          : (data.status || "unknown"),
         updatedAt: data.updatedAt?.toMillis?.() || null
       };
     })
