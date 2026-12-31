@@ -101,13 +101,13 @@ export default function NotificationsManagement() {
         <div className="audit-toolbar">
           <label className="audit-search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search title, message, ID…"/></label>
           <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} aria-label="Filter announcement status">
-            <option value="all">All statuses</option><option value="sent">Sent</option><option value="partially_sent">Partially sent</option><option value="failed">Failed</option><option value="pending">Pending</option>
+            <option value="all">All statuses</option><option value="sent">Sent</option><option value="partially_sent">Partially sent</option><option value="failed">Failed</option><option value="delivery_error">Delivery error</option><option value="pending">Pending</option>
           </select>
           <button type="button" className="audit-export" onClick={exportCsv} disabled={!filteredItems.length}><Download size={15}/> Export CSV</button>
           <span className="audit-count">{filteredItems.length} of {items.length} records</span>
         </div>
         {loading ? <div className="module-loading"><RefreshCw size={17}/> Loading history…</div> : !items.length ? <div className="empty-state">No announcements sent yet.</div> : !filteredItems.length ? <div className="empty-state">No announcements match these filters.</div> : filteredItems.map(item=><article className="announcement-row" key={item.id}>
-          <div className="announcement-row-head"><b>{item.title}</b><span className={`payment-status ${statusTone(item.status)}`}>{item.status.replace(/_/g," ")}</span></div>
+          <div className="announcement-row-head"><b>{item.title}</b><span className={`payment-status ${statusTone(item.status)}`}>{item.status === "delivery_error" ? "delivery error" : item.status.replace(/_/g," ")}</span></div>
           <p>{item.body}</p><small><Clock3 size={12}/> {stamp(item.createdAt)}</small>
           <div className="announcement-delivery"><span><CheckCircle2 size={13}/> {item.successCount} delivered</span><span><AlertTriangle size={13}/> {item.failureCount} failed</span><span><Users size={13}/> {item.registeredTokensFound} tokens</span></div>
           {item.recipientLimitReached && <small className="partial-note">5,000-token safety cap reached; some devices may not be included.</small>}
