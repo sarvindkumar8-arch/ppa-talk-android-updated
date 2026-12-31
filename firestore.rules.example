@@ -1097,6 +1097,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Creator identity and payout records are callable-only. No browser or
+    // mobile client can read or mutate KYC cases, withdrawal requests or admin logs.
+    match /creatorKycCases/{uid} {
+      allow read, create, update, delete: if false;
+    }
+    match /creatorWithdrawalRequests/{requestId} {
+      allow read, create, update, delete: if false;
+    }
+
+
     match /liveArenaWallets/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create, update, delete: if false;
