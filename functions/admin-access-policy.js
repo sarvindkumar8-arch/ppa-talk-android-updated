@@ -32,6 +32,8 @@ function canActivateInvitation(input) {
     value.userEmailVerified === true &&
     value.userDisabled === false &&
     value.invitationStatus === "pending_setup" &&
+    Number.isFinite(value.invitationExpiresAtMs) &&
+    value.invitationExpiresAtMs > (Number.isFinite(value.nowMs) ? value.nowMs : Date.now()) &&
     tokenEmail.length > 0 &&
     tokenEmail === invitationEmail &&
     ADMIN_ROLES.includes(value.invitationRole);
