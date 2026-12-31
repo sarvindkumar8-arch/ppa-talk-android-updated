@@ -36,6 +36,12 @@ function getAdminInvitationStatus(record, nowMs = Date.now()) {
   return typeof value.status === "string" && value.status ? value.status : "unknown";
 }
 
+function ownsInvitationActivation(record, activationId, status = "activating") {
+  const value = record && typeof record === "object" ? record : {};
+  return typeof activationId === "string" && activationId.length > 0 &&
+    value.status === status && value.activationId === activationId;
+}
+
 function shouldRevokeAdminSessions(operation) {
   return ["set_role", "suspend", "reactivate"].includes(operation);
 }
@@ -79,5 +85,6 @@ module.exports = {
   canViewCreatorKyc,
   canManageCreatorPayouts,
   canViewAdminPayments,
-  shouldRevokeAdminSessions
+  shouldRevokeAdminSessions,
+  ownsInvitationActivation
 };

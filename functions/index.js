@@ -16,7 +16,7 @@ const {
 const { isStrongPassword, isValidLoginPassword } = require("./password-policy");
 const { verifyPaymentSignature, verifyWebhookSignature, toAmountPaise } = require("./marketplace-payments");
 const { calculateAgeFromDateOfBirth } = require("./admin-payout-workflows");
-const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions } = require("./admin-access-policy");
+const { canChangeAdminRole, canSuspendAdmin, canReactivateAdmin, canManageAdminTarget, canClaimInvitationActivation, getAdminInvitationStatus, canActivateInvitation, canViewCreatorKyc, canManageCreatorPayouts, canViewAdminPayments, shouldRevokeAdminSessions, ownsInvitationActivation } = require("./admin-access-policy");
 const { validateAdminAnnouncement, isAnnouncementAdmin } = require("./admin-notifications");
 const { validateCampaign, canManageCampaigns, canViewCampaigns, validateCampaignStatus } = require("./admin-ads");
 const { canViewAnalytics, analyticsScopes } = require("./admin-analytics");
@@ -2259,18 +2259,48 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
       });
     });
   } catch (error) {
-    // Release only our own claim; never overwrite a newer activation attempt.
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(directoryRef);
-      if (snap.exists && snap.get("status") === "activating" && snap.get("activationId") === activationId) {
+    // Move our own failed activation into a fail-closed rollback state before
+    // restoring claims. Other activation attempts cannot take over this record.
+    let rollbackOwned = false;
+    try {
+      rollbackOwned = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(directoryRef);
+        if (!snap.exists || !ownsInvitationActivation(snap.data(), activationId)) return false;
         tx.update(directoryRef, {
-          status: "pending_setup",
-          activationId: FieldValue.delete(),
-          activationLeaseUntilMs: FieldValue.delete(),
+          status: "rollback_pending",
           updatedAt: FieldValue.serverTimestamp()
         });
+        return true;
+      });
+    } catch (rollbackClaimError) {
+      console.error("Could not claim administrator invitation rollback", {
+        uid, code: rollbackClaimError?.code || "unknown"
+      });
+    }
+
+    if (rollbackOwned) {
+      try {
+        // Restore every pre-existing custom claim, not just the admin fields.
+        await getAuth().setCustomUserClaims(uid, user.customClaims || {});
+        await getAuth().revokeRefreshTokens(uid);
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(directoryRef);
+          if (!snap.exists || !ownsInvitationActivation(snap.data(), activationId, "rollback_pending")) return;
+          tx.update(directoryRef, {
+            status: "pending_setup",
+            activationId: FieldValue.delete(),
+            activationLeaseUntilMs: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp()
+          });
+        });
+      } catch (rollbackError) {
+        // Leave rollback_pending in place. This deliberately blocks another
+        // activation until the claims rollback can be recovered safely.
+        console.error("Administrator invitation claims rollback failed", {
+          uid, code: rollbackError?.code || "unknown"
+        });
       }
-    }).catch(() => {});
+    }
     throw error;
   }
 

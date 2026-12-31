@@ -14,7 +14,8 @@ const {
   canViewCreatorKyc,
   canManageCreatorPayouts,
   canViewAdminPayments,
-  shouldRevokeAdminSessions
+  shouldRevokeAdminSessions,
+  ownsInvitationActivation
 } = require("./admin-access-policy");
 
 test("only supported roles can be assigned", () => {
@@ -111,4 +112,13 @@ test("creator payout and payment access is limited to Finance and Super Admin", 
 test("admin role, suspension and reactivation changes revoke existing sessions", () => {
   for (const operation of ["set_role", "suspend", "reactivate"]) assert.equal(shouldRevokeAdminSessions(operation), true);
   for (const operation of ["read", "invite", "unknown", null]) assert.equal(shouldRevokeAdminSessions(operation), false);
+});
+
+test("invitation rollback is restricted to the activation attempt that still owns the directory state", () => {
+  const own = { status: "activating", activationId: "activation-a" };
+  assert.equal(ownsInvitationActivation(own, "activation-a"), true);
+  assert.equal(ownsInvitationActivation(own, "activation-b"), false);
+  assert.equal(ownsInvitationActivation({ status: "active", activationId: "activation-a" }, "activation-a"), false);
+  assert.equal(ownsInvitationActivation({ status: "activating", activationId: "activation-a" }, "activation-a", "rollback_pending"), false);
+  assert.equal(ownsInvitationActivation(null, "activation-a"), false);
 });
