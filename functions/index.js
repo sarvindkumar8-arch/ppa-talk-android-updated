@@ -2171,6 +2171,7 @@ exports.adminCreateAdminInvitation = onCall({ region: REGION, maxInstances: 5 },
     });
     await db.collection("adminDirectory").doc(createdUser.uid).set({
       uid: createdUser.uid, email, role, status: "pending_setup",
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(), updatedBy: actorUid
     });
@@ -2213,6 +2214,7 @@ exports.adminActivateInvitedAccess = onCall({ region: REGION, maxInstances: 5 },
     userEmailVerified: user.emailVerified === true,
     userDisabled: user.disabled === true,
     invitationStatus: snap.exists ? snap.get("status") : null,
+    invitationExpiresAtMs: snap.exists ? snap.get("expiresAt")?.toMillis?.() : null,
     invitationEmail: snap.exists ? snap.get("email") : null,
     invitationRole: role
   })) {
