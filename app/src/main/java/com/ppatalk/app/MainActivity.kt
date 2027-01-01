@@ -4234,6 +4234,9 @@ fun HomeFeed(
             else emptyList()
         )
     }
+    var activeAccountPosts by remember(currentUid, activeAccountId) {
+        mutableStateOf<List<FeedPost>>(emptyList())
+    }
     var loading by remember(currentUid, activeAccountId) {
         mutableStateOf(
             if (activeAccountId.isBlank()) OfflineFeedSnapshotCache.read(feedContext, currentUid).isEmpty()
@@ -4419,14 +4422,19 @@ fun HomeFeed(
     }
 
     LaunchedEffect(currentUid, activeAccountId) {
-        if (activeAccountId.isBlank()) loadPersonalizedFeedPage(true) else {
-            loading = true; error = ""; posts = emptyList()
+        activeAccountPosts = emptyList()
+        if (activeAccountId.isBlank()) {
+            loadPersonalizedFeedPage(true)
+        } else {
+            // Keep the normal personalized feed (friends/public posts) while adding
+            // posts published as the currently selected Page or Group.
+            loadPersonalizedFeedPage(true)
             val kind = if (activeAccountId.startsWith("group:")) "group" else "businessPage"
             val accountId = activeAccountId.removePrefix("group:")
             FirebaseFirestore.getInstance().collection("posts").whereEqualTo("accountType", kind)
                 .whereEqualTo("accountId", accountId).limit(50).get()
                 .addOnSuccessListener { snapshot ->
-                    posts = snapshot.documents.mapNotNull { doc ->
+                    activeAccountPosts = snapshot.documents.mapNotNull { doc ->
                         val data = doc.data ?: return@mapNotNull null
                         FeedPost(id = doc.id, uid = data["uid"] as? String ?: currentUid,
                             authorName = activeAccountName.ifBlank { "Page" }, text = data["text"] as? String ?: "",
@@ -4434,8 +4442,9 @@ fun HomeFeed(
                             mediaType = data["mediaType"] as? String ?: "", postType = data["postType"] as? String ?: "post",
                             storagePath = data["storagePath"] as? String ?: "", thumbnailUrl = data["thumbnailUrl"] as? String ?: "")
                     }.sortedByDescending { it.createdAt?.time ?: 0L }
-                    loading = false
-                }.addOnFailureListener { e -> error = e.localizedMessage ?: "Account feed could not load."; loading = false }
+                }.addOnFailureListener { e ->
+                    android.util.Log.w("PpaFeed", "Selected account posts could not load", e)
+                }
         }
     }
     // Prefetch the next ranked page shortly before the current list ends.
@@ -4540,10 +4549,11 @@ fun HomeFeed(
         }
         if (!loading && posts.isEmpty() && error.isBlank()) item { Text("No posts yet. Be the first to share something!") }
         // Preserve the server's personalized order; do not re-sort by date on the client.
-        val filteredPosts = posts
+        val filteredPosts = (if (activeAccountId.isBlank()) posts else (posts + activeAccountPosts).distinctBy { it.id })
             .filterNot { it.id in hiddenPostIds }
             .filterNot { it.uid in blockedUserUids }
-        val feedPage = filteredPosts
+        val feedPage = if (activeAccountId.isBlank()) filteredPosts else
+            filteredPosts.sortedByDescending { it.createdAt?.time ?: 0L }
         items(feedPage.take(1), key = { it.id }) { post ->
             FeedPostCard(post, currentUid, sharedFeedPlayer = sharedFeedPlayer,
                 sharedPlayerActive = post.id == activeFeedVideoId,
