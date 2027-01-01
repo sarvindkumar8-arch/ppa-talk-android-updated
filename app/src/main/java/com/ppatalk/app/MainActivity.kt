@@ -2018,7 +2018,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "CreatorDashboard" -> CreatorDashboardScreen(uid) { handleBack() }
             "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() }, onOpenProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
-            "Profile" -> if (viewedProfileUid == uid) {
+            "Profile" -> if (activeBusinessPageId != null && viewedProfileUid == uid) {
+                BusinessPageAccountHome(page = activeAccountData, modifier = Modifier.padding(padding), onBack = { handleBack() })
+            } else if (viewedProfileUid == uid) {
                 ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") }, onOpenHighlights = { navigateTo("StoryHighlights") }, onOpenFriends = { navigateTo("Friends") })
             } else {
                 PublicProfileScreen(viewedProfileUid, currentUid = uid, currentName = effectiveDisplayName, onOpenChat = { friendUid, friendName ->
@@ -4429,9 +4431,7 @@ fun HomeFeed(
                 onOpenProfile = onOpenProfile
             )
         }
-        item {
-            StoriesStrip(uid = currentUid, displayName = displayName)
-        }
+        if (activeAccountId.isBlank()) item { StoriesStrip(uid = currentUid, displayName = displayName) }
         if (reelUploadStatus.isNotBlank()) {
             item {
                 val uploadFailed = reelUploadStatus.contains("failed", ignoreCase = true) ||
