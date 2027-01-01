@@ -1040,7 +1040,8 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly([
           'ownerUid', 'businessName', 'category', 'description', 'phone',
           'email', 'website', 'address', 'status', 'createdAt', 'updatedAt',
-          'photoUrl', 'coverPhotoUrl', 'photoStoragePath', 'coverPhotoStoragePath'
+          'photoUrl', 'coverPhotoUrl', 'photoStoragePath', 'coverPhotoStoragePath',
+          'photoDisplayPath', 'coverPhotoDisplayPath'
         ])
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.businessName is string
@@ -1062,6 +1063,8 @@ service cloud.firestore {
           && (!('coverPhotoUrl' in request.resource.data) || (request.resource.data.coverPhotoUrl is string && request.resource.data.coverPhotoUrl.size() <= 2048))
           && (!('photoStoragePath' in request.resource.data) || (request.resource.data.photoStoragePath is string && request.resource.data.photoStoragePath.size() <= 500))
           && (!('coverPhotoStoragePath' in request.resource.data) || (request.resource.data.coverPhotoStoragePath is string && request.resource.data.coverPhotoStoragePath.size() <= 500))
+          && (!('photoDisplayPath' in request.resource.data) || (request.resource.data.photoDisplayPath is string && request.resource.data.photoDisplayPath.size() <= 500))
+          && (!('coverPhotoDisplayPath' in request.resource.data) || (request.resource.data.coverPhotoDisplayPath is string && request.resource.data.coverPhotoDisplayPath.size() <= 500))
           && request.resource.data.status in ['draft', 'published'];
       }
       allow read: if signedIn()
