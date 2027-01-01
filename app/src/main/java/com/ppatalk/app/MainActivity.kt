@@ -13747,7 +13747,8 @@ private fun BusinessPageAccountHome(
                 db.collection("businessPages").document(pageId)
                     .update(mapOf(
                         field to download.toString(),
-                        (if (isCover) "coverPhotoStoragePath" else "photoStoragePath") to path
+                        (if (isCover) "coverPhotoStoragePath" else "photoStoragePath") to path,
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                     ))
                     .addOnSuccessListener {
                         if (isCover) pageCoverPhoto = download.toString() else pageProfilePhoto = download.toString()
