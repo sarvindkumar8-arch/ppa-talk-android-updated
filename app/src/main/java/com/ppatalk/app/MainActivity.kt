@@ -13683,14 +13683,6 @@ private fun BusinessPageAccountHome(
     var selectedTab by remember { mutableStateOf("Posts") }
     val pageName = page["businessName"]?.toString().orEmpty().ifBlank { "Business Page" }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onBack) { Text("← Personal account") }
-            Spacer(Modifier.weight(1f))
-            Text("Page account", style = MaterialTheme.typography.labelMedium, color = RoyalBlue)
-        }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Box(
                 Modifier.fillMaxWidth().height(150.dp)
@@ -13717,14 +13709,6 @@ private fun BusinessPageAccountHome(
                     AssistChip(onClick = {}, label = { Text("Share Page") })
                 }
                 Divider()
-                Text("Create as $pageName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("What's on your Page?", fontWeight = FontWeight.Medium)
-                        Text("Page posts and publishing tools will appear here as Page publishing is connected.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("Posts", "About", "Photos", "Videos").forEach { tab ->
                         TextButton(onClick = { selectedTab = tab }) {
@@ -13735,7 +13719,7 @@ private fun BusinessPageAccountHome(
                 }
                 Divider()
                 when (selectedTab) {
-                    "Posts" -> Text("No Page posts yet. Page-specific post publishing is the next integration step.",
+                    "Posts" -> Text("Page posts will appear in the Home feed.",
                         modifier = Modifier.padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     "About" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Page information", fontWeight = FontWeight.Bold)
