@@ -1733,6 +1733,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var activeChatName by remember { mutableStateOf("") }
     var pendingGroupNotificationId by remember { mutableStateOf<String?>(null) }
     var viewedProfileUid by remember { mutableStateOf(uid) }
+    // Distinguish the Page's own profile from the Page owner's personal profile.
+    // A user can own the active Page and still need their personal profile opened.
+    var forcePersonalProfile by remember { mutableStateOf(false) }
     var returnToProfileAfterChat by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showAppMenuDrawer by remember { mutableStateOf(false) }
@@ -1998,8 +2001,8 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onSearch = { navigateTo("Search") },
                 onOpenFriends = { navigateTo("Friends") },
                 onOpenLiveArena = { navigateTo("Live") },
-                onOpenProfile = { viewedProfileUid = uid; navigateTo("Profile") },
-                onOpenUserProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") },
+                onOpenProfile = { forcePersonalProfile = false; viewedProfileUid = uid; navigateTo("Profile") },
+                onOpenUserProfile = { profileUid -> forcePersonalProfile = true; viewedProfileUid = profileUid; navigateTo("Profile") },
                 displayName = activeBusinessPageName.ifBlank { displayName },
                 activeAccountName = activeBusinessPageName,
                 activeAccountPhotoUrl = activeAccountData["photoUrl"]?.toString().orEmpty(),
@@ -2016,9 +2019,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "StoryArchive" -> StoryArchiveScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "StoryHighlights" -> StoryHighlightsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "CreatorDashboard" -> CreatorDashboardScreen(uid) { handleBack() }
-            "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() }, onOpenProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") })
+            "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() }, onOpenProfile = { profileUid -> forcePersonalProfile = true; viewedProfileUid = profileUid; navigateTo("Profile") })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
-            "Profile" -> if (activeBusinessPageId != null && viewedProfileUid == uid) {
+            "Profile" -> if (activeBusinessPageId != null && viewedProfileUid == uid && !forcePersonalProfile) {
                 BusinessPageAccountHome(page = activeAccountData, modifier = Modifier.padding(padding), onBack = { handleBack() })
             } else if (viewedProfileUid == uid) {
                 ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") }, onOpenHighlights = { navigateTo("StoryHighlights") }, onOpenFriends = { navigateTo("Friends") })
@@ -2143,6 +2146,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onDismiss = { showAppMenuDrawer = false },
                 onProfileHeaderClick = {
                     showAppMenuDrawer = false
+                    forcePersonalProfile = false
                     viewedProfileUid = uid
                     backStack.clear()
                     selected = "Profile"
