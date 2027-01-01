@@ -2888,7 +2888,7 @@ fun ReelsScreen(
     onAddAccount: () -> Unit = {}
 ) {
     var reels by remember(currentUid) { mutableStateOf<List<FeedPost>>(emptyList()) }
-    var loading by remember(currentUid, activeAccountId) { mutableStateOf(true) }
+    var loading by remember(currentUid) { mutableStateOf(true) }
     var pageLoading by remember(currentUid) { mutableStateOf(false) }
     var hasMore by remember(currentUid) { mutableStateOf(false) }
     var sessionId by remember(currentUid) { mutableStateOf("") }
