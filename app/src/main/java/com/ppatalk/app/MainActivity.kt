@@ -4454,7 +4454,10 @@ fun HomeFeed(
                             authorName = activeAccountName.ifBlank { "Page" }, text = data["text"] as? String ?: "",
                             createdAt = doc.getTimestamp("createdAt")?.toDate(), mediaUrl = data["mediaUrl"] as? String ?: "",
                             mediaType = data["mediaType"] as? String ?: "", postType = data["postType"] as? String ?: "post",
-                            storagePath = data["storagePath"] as? String ?: "", thumbnailUrl = data["thumbnailUrl"] as? String ?: "")
+                            storagePath = data["storagePath"] as? String ?: "",
+                            mediaPaths = (data["mediaPaths"] as? List<*>)?.filterIsInstance<String>()
+                                .orEmpty().ifEmpty { listOfNotNull((data["storagePath"] as? String)?.takeIf { it.isNotBlank() }) },
+                            thumbnailUrl = data["thumbnailUrl"] as? String ?: "")
                     }.sortedByDescending { it.createdAt?.time ?: 0L }
                 }.addOnFailureListener { e ->
                     android.util.Log.w("PpaFeed", "Selected account posts could not load", e)
@@ -13908,21 +13911,30 @@ private fun BusinessPageAccountHome(
                                 val text = post["text"]?.toString().orEmpty()
                                 val mediaUrl = post["mediaUrl"]?.toString().orEmpty()
                                 val mediaType = post["mediaType"]?.toString().orEmpty()
+                                val storagePath = post["storagePath"]?.toString().orEmpty()
+                                val postId = post["id"]?.toString().orEmpty()
+                                val securePageMediaUrl = rememberSecureMediaUrl(
+                                    if (post["postType"]?.toString() == "reel") "reel" else "post",
+                                    postId, storagePath, mediaUrl
+                                )
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyLarge)
-                                        if (mediaUrl.isNotBlank() && mediaType.startsWith("image")) {
-                                            AsyncImage(model = mediaUrl, contentDescription = "Page photo",
+                                        if (mediaType.startsWith("image") && securePageMediaUrl.startsWith("https://")) {
+                                            AsyncImage(model = securePageMediaUrl, contentDescription = "Page photo",
                                                 modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                                                 contentScale = ContentScale.Fit)
-                                        } else if (mediaUrl.isNotBlank() && mediaType.startsWith("video")) {
+                                        } else if (mediaType.startsWith("video") || post["postType"]?.toString() == "reel") {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(Icons.Default.PlayCircle, contentDescription = "Page video")
-                                                Text("Page video", modifier = Modifier.padding(start = 8.dp))
+                                                Text(if (securePageMediaUrl.startsWith("MEDIA_ERROR:")) "Video unavailable" else "Page video",
+                                                    modifier = Modifier.padding(start = 8.dp))
                                             }
-                                        } else if (post["storagePath"]?.toString().orEmpty().isNotBlank()) {
-                                            Text(if (mediaType.startsWith("video")) "Page video uploaded" else "Page media uploaded",
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        } else if (securePageMediaUrl.startsWith("MEDIA_ERROR:")) {
+                                            Text("Photo could not load: " + securePageMediaUrl.removePrefix("MEDIA_ERROR:"),
+                                                color = MaterialTheme.colorScheme.error)
+                                        } else if (storagePath.isNotBlank() && securePageMediaUrl.isBlank()) {
+                                            Text("Loading Page media…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
