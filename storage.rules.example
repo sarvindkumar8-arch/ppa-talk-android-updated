@@ -97,6 +97,54 @@ service firebase.storage {
         && request.resource.contentType.matches("^(image|video|audio)/.*$");
       allow delete: if owns(uid) && isChatParticipant();
     }
+    match /business_page_media/{ownerUid}/{pageId}/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if owns(ownerUid)
+        && firestore.exists(/databases/(default)/documents/businessPages/$(pageId))
+        && firestore.get(/databases/(default)/documents/businessPages/$(pageId)).data.ownerUid == ownerUid
+        && request.resource.size < 15 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp']
+        && fileName.matches('^(profile|cover)_[A-Za-z0-9_-]+[.](jpg|jpeg|png|webp)
+      function isGroupMember() {
+        let groupPath = /databases/(default)/documents/groups/$(groupId);
+        return signedIn() && firestore.exists(groupPath)
+          && request.auth.uid in firestore.get(groupPath).data.memberIds;
+      }
+      allow read: if isGroupMember();
+      allow create, update: if owns(uid) && isGroupMember()
+        && request.resource.size < 50 * 1024 * 1024
+        && request.resource.contentType.matches("^(image|video|audio)/.*$");
+      allow delete: if owns(uid) && isGroupMember();
+    }
+    // Private creator withdrawal KYC evidence. Direct client reads are denied.
+    match /creator-kyc/{uid}/{fileName} {
+      function canManageKycUpload() {
+        let casePath = /databases/(default)/documents/creatorKycCases/$(uid);
+        return owns(uid) && (!firestore.exists(casePath)
+          || firestore.get(casePath).data.status in ['rejected', 'more_info']);
+      }
+      allow read: if false;
+      // Submitted/approved evidence is immutable; edits are allowed only before
+      // first submission or after a reviewer requests more information.
+      allow create, update: if canManageKycUpload()
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+        && fileName.matches('^[A-Za-z0-9_-]+[.](pdf|jpg|jpeg|png|webp)');
+      allow delete: if canManageKycUpload();
+    }
+    match /reels/{uid}/{fileName} {
+      allow read: if false;
+      allow create, update: if owns(uid) && validReelUpload(fileName);
+      allow delete: if owns(uid);
+    }
+  }
+}
+);
+      allow delete: if owns(ownerUid)
+        && firestore.exists(/databases/(default)/documents/businessPages/$(pageId))
+        && firestore.get(/databases/(default)/documents/businessPages/$(pageId)).data.ownerUid == ownerUid;
+    }
+
     match /group_media/{groupId}/{uid}/{fileName} {
       function isGroupMember() {
         let groupPath = /databases/(default)/documents/groups/$(groupId);
