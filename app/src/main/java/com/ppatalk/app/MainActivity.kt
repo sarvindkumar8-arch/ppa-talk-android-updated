@@ -236,8 +236,8 @@ private fun exportPhotoSlideshow(
 
 // Use a perceptual curve so intermediate slider positions sound clearly quieter.
 private fun reelVoiceGain(sliderLevel: Float): Float {
-    val normalized = sliderLevel.coerceIn(0f, 1f)
-    return normalized * normalized
+    val normalized = sliderLevel.coerceIn(0f, 2f)
+    return if (normalized <= 1f) normalized * normalized else normalized
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
@@ -259,7 +259,7 @@ private class ReelPcmVolumeProcessor(private val gain: Float) : androidx.media3.
     override fun isActive(): Boolean = true
 
     override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
-        val volume = gain.coerceIn(0f, 1f)
+        val volume = gain.coerceIn(0f, 2f)
         val remaining = inputBuffer.remaining()
         val output = replaceOutputBuffer(remaining).order(java.nio.ByteOrder.nativeOrder())
         if (pcmEncoding == androidx.media3.common.C.ENCODING_PCM_FLOAT) {
@@ -9271,10 +9271,14 @@ fun CreatePostScreen(
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(selectedMedia!!))
                 repeatMode = Player.REPEAT_MODE_ONE
-                volume = reelVoiceGain(originalAudioVolume)
+                volume = reelVoiceGain(originalAudioVolume).coerceAtMost(1f)
                 prepare()
                 playWhenReady = true
             }
+        }
+        val originalAudioBooster = remember(editorPlayer) {
+            androidx.media3.common.audio.AudioProcessor::class.java // keep the preview effect scoped to this player
+            android.media.audiofx.LoudnessEnhancer(editorPlayer.audioSessionId).apply { enabled = false }
         }
         DisposableEffect(editorPlayer) {
             val listener = object : Player.Listener {
@@ -9288,11 +9292,20 @@ fun CreatePostScreen(
             editorPlayer.addListener(listener)
             onDispose {
                 editorPlayer.removeListener(listener)
+                runCatching { originalAudioBooster.release() }
                 editorPlayer.release()
             }
         }
         LaunchedEffect(editorPlayer, originalAudioVolume) {
-            editorPlayer.volume = reelVoiceGain(originalAudioVolume)
+            val level = originalAudioVolume.coerceIn(0f, 2f)
+            editorPlayer.volume = level.coerceAtMost(1f)
+            val boost = level > 1f
+            runCatching {
+                originalAudioBooster.setTargetGain(
+                    if (boost) (2000f * kotlin.math.log10(level)).toInt().coerceIn(0, 6000) else 0
+                )
+                originalAudioBooster.enabled = boost
+            }
         }
         LaunchedEffect(editorPlayer, editorPlaying) {
             if (editorPlaying) editorPlayer.play() else editorPlayer.pause()
@@ -9560,14 +9573,22 @@ fun CreatePostScreen(
                                     Slider(
                                         value = originalAudioVolume,
                                         onValueChange = { volume ->
-                                            originalAudioVolume = volume.coerceIn(0f, 1f)
-                                            editorPlayer.volume = reelVoiceGain(originalAudioVolume)
+                                            originalAudioVolume = volume.coerceIn(0f, 2f)
+                                            val level = originalAudioVolume
+                                            editorPlayer.volume = level.coerceAtMost(1f)
+                                            val boost = level > 1f
+                                            runCatching {
+                                                originalAudioBooster.setTargetGain(
+                                                    if (boost) (2000f * kotlin.math.log10(level)).toInt().coerceIn(0, 6000) else 0
+                                                )
+                                                originalAudioBooster.enabled = boost
+                                            }
                                         },
-                                        valueRange = 0f..1f,
+                                        valueRange = 0f..2f,
                                         colors = SliderDefaults.colors(thumbColor = Color.White,
                                             activeTrackColor = Color(0xFF1685FF), inactiveTrackColor = Color.DarkGray)
                                     )
-                                    Text("0% mute · 50% low · 100% original voice. Music volume remains separate.",
+                                    Text("0% mute · 100% original · 200% boosted. Music volume remains separate.",
                                         color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                 }
                                 "Edit" -> {
