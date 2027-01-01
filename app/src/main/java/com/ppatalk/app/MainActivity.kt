@@ -2022,7 +2022,15 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             "Explore" -> ExploreScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() }, onOpenProfile = { profileUid -> forcePersonalProfile = true; viewedProfileUid = profileUid; navigateTo("Profile") })
             "ProfileSettings" -> ProfileSettingsScreen(uid = uid, modifier = Modifier.padding(padding), onBack = { handleBack() })
             "Profile" -> if (activeBusinessPageId != null && viewedProfileUid == uid && !forcePersonalProfile) {
-                BusinessPageAccountHome(page = activeAccountData, modifier = Modifier.padding(padding), onBack = { handleBack() })
+                if (activeBusinessPageId?.startsWith("group:") == true) {
+                    GroupAccountHome(
+                        groupId = activeBusinessPageId!!.removePrefix("group:"),
+                        initialGroup = activeAccountData,
+                        modifier = Modifier.padding(padding)
+                    )
+                } else {
+                    BusinessPageAccountHome(page = activeAccountData, modifier = Modifier.padding(padding), onBack = { handleBack() })
+                }
             } else if (viewedProfileUid == uid) {
                 ProfileScreen(uid = uid, email = email, initialName = effectiveDisplayName, modifier = Modifier.padding(padding), onOpenProfileSettings = { navigateTo("ProfileSettings") }, onOpenHighlights = { navigateTo("StoryHighlights") }, onOpenFriends = { navigateTo("Friends") })
             } else {

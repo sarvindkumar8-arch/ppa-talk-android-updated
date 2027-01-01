@@ -5,6 +5,7 @@ on:
     branches:
       - feature/chat-voice-video-calling
       - phase-1-final
+      - feature/full-account-identity-switch
   pull_request:
     branches:
       - feature/chat-voice-video-calling
