@@ -4448,7 +4448,7 @@ fun HomeFeed(
             FirebaseFirestore.getInstance().collection("posts").whereEqualTo("accountType", kind)
                 .whereEqualTo("accountId", accountId).limit(50).get()
                 .addOnSuccessListener { snapshot ->
-                    activeAccountPosts = snapshot.documents.mapNotNull { doc ->
+                    val contentPosts = snapshot.documents.mapNotNull { doc ->
                         val data = doc.data ?: return@mapNotNull null
                         FeedPost(id = doc.id, uid = data["uid"] as? String ?: currentUid,
                             authorName = activeAccountName.ifBlank { "Page" }, text = data["text"] as? String ?: "",
@@ -4458,7 +4458,23 @@ fun HomeFeed(
                             mediaPaths = (data["mediaPaths"] as? List<*>)?.filterIsInstance<String>()
                                 .orEmpty().ifEmpty { listOfNotNull((data["storagePath"] as? String)?.takeIf { it.isNotBlank() }) },
                             thumbnailUrl = data["thumbnailUrl"] as? String ?: "")
-                    }.sortedByDescending { it.createdAt?.time ?: 0L }
+                    }
+                    FirebaseFirestore.getInstance().collection("businessPages").document(accountId).get()
+                        .addOnSuccessListener { pageDoc ->
+                            val identityPhotos = listOf(
+                                "page-profile-" + accountId to (pageDoc.getString("photoUrl") ?: ""),
+                                "page-cover-" + accountId to (pageDoc.getString("coverPhotoUrl") ?: "")
+                            ).mapNotNull { (id, url) ->
+                                url.takeIf { it.isNotBlank() }?.let { imageUrl ->
+                                    FeedPost(id = id, uid = currentUid,
+                                        authorName = activeAccountName.ifBlank { "Page" },
+                                        text = if (id.startsWith("page-profile")) "updated the Page profile photo." else "updated the Page cover photo.",
+                                        createdAt = null, mediaUrl = imageUrl, mediaType = "image", postType = "post")
+                                }
+                            }
+                            activeAccountPosts = (contentPosts + identityPhotos).distinctBy { it.id }
+                                .sortedByDescending { it.createdAt?.time ?: 0L }
+                        }.addOnFailureListener { activeAccountPosts = contentPosts }
                 }.addOnFailureListener { e ->
                     android.util.Log.w("PpaFeed", "Selected account posts could not load", e)
                 }
@@ -13881,9 +13897,15 @@ private fun BusinessPageAccountHome(
                     }
                 }
                 Divider()
+                val pageIdentityPhotos = listOf(
+                    mapOf("id" to "page-profile-current", "text" to "Page profile photo",
+                        "mediaUrl" to pageProfilePhoto, "mediaType" to "image", "storagePath" to ""),
+                    mapOf("id" to "page-cover-current", "text" to "Page cover photo",
+                        "mediaUrl" to pageCoverPhoto, "mediaType" to "image", "storagePath" to "")
+                ).filter { it["mediaUrl"]?.toString()?.isNotBlank() == true }
                 val visiblePagePosts = when (selectedTab) {
-                    "Photos" -> pagePosts.filter { (it["mediaType"]?.toString().orEmpty().startsWith("image")) }
-                    "Videos" -> pagePosts.filter { (it["mediaType"]?.toString().orEmpty().startsWith("video")) || it["postType"]?.toString() == "reel" }
+                    "Photos" -> pagePosts.filter { it["mediaType"]?.toString().orEmpty().startsWith("image") } + pageIdentityPhotos
+                    "Videos" -> pagePosts.filter { it["mediaType"]?.toString().orEmpty().startsWith("video") || it["postType"]?.toString() == "reel" }
                     else -> pagePosts
                 }
                 when (selectedTab) {
@@ -13913,7 +13935,8 @@ private fun BusinessPageAccountHome(
                                 val mediaType = post["mediaType"]?.toString().orEmpty()
                                 val storagePath = post["storagePath"]?.toString().orEmpty()
                                 val postId = post["id"]?.toString().orEmpty()
-                                val securePageMediaUrl = rememberSecureMediaUrl(
+                                val isPageIdentityPhoto = postId == "page-profile-current" || postId == "page-cover-current"
+                                val securePageMediaUrl = if (isPageIdentityPhoto) mediaUrl else rememberSecureMediaUrl(
                                     if (post["postType"]?.toString() == "reel") "reel" else "post",
                                     postId, storagePath, mediaUrl
                                 )
