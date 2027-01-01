@@ -2074,17 +2074,21 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onInitialGroupOpened = { pendingGroupNotificationId = null }
             )
             "Polls" -> PollsScreen(uid, Modifier.padding(padding))
-            "Create" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding),
+            "Create" -> CreatePostScreen(uid, activeBusinessPageName.ifBlank { effectiveDisplayName }, email, Modifier.padding(padding),
+                accountId = activeBusinessPageId.orEmpty(), accountName = activeBusinessPageName,
                 onPublished = { backStack.clear(); selected = "Home" },
                 onClose = { backStack.clear(); selected = "Home" })
-            "CreatePhoto" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding), initialPicker = "image",
+            "CreatePhoto" -> CreatePostScreen(uid, activeBusinessPageName.ifBlank { effectiveDisplayName }, email, Modifier.padding(padding), initialPicker = "image",
+                accountId = activeBusinessPageId.orEmpty(), accountName = activeBusinessPageName,
                 onPublished = { backStack.clear(); selected = "Home" },
                 onClose = { backStack.clear(); selected = "Home" })
-            "CreateVideo" -> CreatePostScreen(uid, effectiveDisplayName, email, Modifier.padding(padding), initialPicker = "video",
+            "CreateVideo" -> CreatePostScreen(uid, activeBusinessPageName.ifBlank { effectiveDisplayName }, email, Modifier.padding(padding), initialPicker = "video",
+                accountId = activeBusinessPageId.orEmpty(), accountName = activeBusinessPageName,
                 onPublished = { backStack.clear(); selected = "Home" },
                 onClose = { backStack.clear(); selected = "Home" })
             "CreateReel" -> CreatePostScreen(
-                uid, displayName, email, Modifier.padding(padding), initialPicker = "media",
+                uid, activeBusinessPageName.ifBlank { displayName }, email, Modifier.padding(padding), initialPicker = "media",
+                accountId = activeBusinessPageId.orEmpty(), accountName = activeBusinessPageName,
                 onPublished = {
                     reelUploadStatus = ""
                     reelUploadProgress = 0
@@ -7314,7 +7318,9 @@ private fun ReelCoverEditorDialog(
 fun CreatePostScreen(
     uid: String, displayName: String, email: String, modifier: Modifier = Modifier,
     initialPicker: String? = null, onPublished: () -> Unit = {}, onClose: () -> Unit = {},
-    onReelUploadProgress: (String, Int) -> Unit = { _, _ -> }
+    onReelUploadProgress: (String, Int) -> Unit = { _, _ -> },
+    accountId: String = "",
+    accountName: String = ""
 ) {
     var composerProfilePhotoUrl by remember(uid) { mutableStateOf("") }
     DisposableEffect(uid) {
@@ -8284,6 +8290,9 @@ fun CreatePostScreen(
                     val post = hashMapOf(
                         "uid" to uid,
                         "authorName" to displayName.trim().ifEmpty { uid },
+                        "accountType" to if (accountId.startsWith("group:")) "group" else if (accountId.isNotBlank()) "businessPage" else "personal",
+                        "accountId" to accountId.removePrefix("group:"),
+                        "accountName" to accountName,
 
                         "text" to postText.trim(),
                         "textBackgroundColor" to (postBackgroundColor?.toArgb() ?: 0),
@@ -8728,7 +8737,10 @@ fun CreatePostScreen(
                             fun saveReel(mediaUrl: String, storagePath: String, thumbnailUrl: String = "") {
                                 val reelAuthorName = displayName.trim().ifBlank { "PPA Talk user" }.take(80)
                                 val post = hashMapOf(
-                                    "uid" to uid, "authorName" to reelAuthorName, "text" to postText.trim(),
+                                    "uid" to uid, "authorName" to reelAuthorName,
+                                    "accountType" to if (accountId.startsWith("group:")) "group" else if (accountId.isNotBlank()) "businessPage" else "personal",
+                                    "accountId" to accountId.removePrefix("group:"), "accountName" to accountName,
+                                    "text" to postText.trim(),
                                     "mediaUrl" to if (storagePath.isBlank()) mediaUrl else "", "storagePath" to storagePath, "mediaType" to "video", "postType" to "reel",
                                     "thumbnailUrl" to thumbnailUrl,
                                     "audience" to reelAudience.lowercase(), "location" to reelLocation.trim(),
