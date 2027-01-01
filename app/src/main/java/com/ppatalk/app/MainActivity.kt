@@ -4385,8 +4385,25 @@ fun HomeFeed(
             }
     }
 
-    LaunchedEffect(currentUid) {
-        loadPersonalizedFeedPage(true)
+    LaunchedEffect(currentUid, activeAccountId) {
+        if (activeAccountId.isBlank()) loadPersonalizedFeedPage(true) else {
+            loading = true; error = ""; posts = emptyList()
+            val kind = if (activeAccountId.startsWith("group:")) "group" else "businessPage"
+            val accountId = activeAccountId.removePrefix("group:")
+            FirebaseFirestore.getInstance().collection("posts").whereEqualTo("accountType", kind)
+                .whereEqualTo("accountId", accountId).limit(50).get()
+                .addOnSuccessListener { snapshot ->
+                    posts = snapshot.documents.mapNotNull { doc ->
+                        val data = doc.data ?: return@mapNotNull null
+                        FeedPost(id = doc.id, uid = data["uid"] as? String ?: currentUid,
+                            authorName = activeAccountName.ifBlank { "Page" }, text = data["text"] as? String ?: "",
+                            createdAt = doc.getTimestamp("createdAt")?.toDate(), mediaUrl = data["mediaUrl"] as? String ?: "",
+                            mediaType = data["mediaType"] as? String ?: "", postType = data["postType"] as? String ?: "post",
+                            storagePath = data["storagePath"] as? String ?: "", thumbnailUrl = data["thumbnailUrl"] as? String ?: "")
+                    }.sortedByDescending { it.createdAt?.time ?: 0L }
+                    loading = false
+                }.addOnFailureListener { e -> error = e.localizedMessage ?: "Account feed could not load."; loading = false }
+        }
     }
     // Prefetch the next ranked page shortly before the current list ends.
     LaunchedEffect(feedListState, feedHasMore, feedPageLoading, loading, posts.size) {
