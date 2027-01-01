@@ -13691,29 +13691,115 @@ private fun BusinessPageAccountHome(
     onBack: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf("Posts") }
+    var pageProfilePhoto by remember(page["photoUrl"]) { mutableStateOf(page["photoUrl"]?.toString().orEmpty()) }
+    var pageCoverPhoto by remember(page["coverPhotoUrl"]) { mutableStateOf(page["coverPhotoUrl"]?.toString().orEmpty()) }
+    var uploadStatus by remember { mutableStateOf("") }
+    var uploading by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val pageId = page["id"]?.toString().orEmpty()
+    val ownerUid = page["ownerUid"]?.toString().orEmpty()
     val pageName = page["businessName"]?.toString().orEmpty().ifBlank { "Business Page" }
+    val db = remember { FirebaseFirestore.getInstance() }
+
+    fun uploadPageImage(uri: Uri, isCover: Boolean) {
+        if (pageId.isBlank() || ownerUid.isBlank()) {
+            uploadStatus = "Page details missing. Reopen the Page and try again."
+            return
+        }
+        uploading = true
+        uploadStatus = if (isCover) "Uploading cover photo…" else "Uploading profile photo…"
+        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        if (!mime.startsWith("image/")) {
+            uploading = false
+            uploadStatus = "Please select an image."
+            return
+        }
+        val extension = when (mime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
+        }
+        val field = if (isCover) "coverPhotoUrl" else "photoUrl"
+        val fileName = (if (isCover) "cover_" else "profile_") + System.currentTimeMillis() + ".$extension"
+        val path = "business_page_media/$ownerUid/$pageId/$fileName"
+        val ref = FirebaseStorage.getInstance().reference.child(path)
+        ref.putFile(uri, com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build())
+            .continueWithTask { task ->
+                if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Page image upload failed"))
+                ref.downloadUrl
+            }.addOnSuccessListener { download ->
+                db.collection("businessPages").document(pageId)
+                    .update(mapOf(field to download.toString(), if (isCover) "coverPhotoStoragePath" else "photoStoragePath" to path))
+                    .addOnSuccessListener {
+                        if (isCover) pageCoverPhoto = download.toString() else pageProfilePhoto = download.toString()
+                        uploadStatus = if (isCover) "Cover photo updated." else "Page profile photo updated."
+                        uploading = false
+                    }
+                    .addOnFailureListener { error ->
+                        uploading = false
+                        uploadStatus = error.localizedMessage ?: "Could not save Page photo."
+                    }
+            }.addOnFailureListener { error ->
+                uploading = false
+                uploadStatus = error.localizedMessage ?: "Page photo upload failed."
+            }
+    }
+
+    val profilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { uploadPageImage(it, false) }
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { uploadPageImage(it, true) }
+    }
+
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Box(
-                Modifier.fillMaxWidth().height(150.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Page cover photo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.fillMaxWidth().height(170.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                if (pageCoverPhoto.isNotBlank()) {
+                    AsyncImage(model = pageCoverPhoto, contentDescription = "Page cover photo",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Add Page cover photo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (ownerUid == FirebaseAuth.getInstance().currentUser?.uid) {
+                    FilledTonalIconButton(onClick = { coverPicker.launch("image/*") },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp), enabled = !uploading) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Change Page cover photo")
+                    }
+                }
             }
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    Modifier.padding(top = 0.dp).size(88.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(pageName.take(1).uppercase(), style = MaterialTheme.typography.headlineLarge)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Surface(Modifier.size(92.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Box {
+                            if (pageProfilePhoto.isNotBlank()) {
+                                AsyncImage(model = pageProfilePhoto, contentDescription = "Page profile photo",
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                            } else {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text(pageName.take(1).uppercase(), style = MaterialTheme.typography.headlineLarge)
+                                }
+                            }
+                            if (ownerUid == FirebaseAuth.getInstance().currentUser?.uid) {
+                                IconButton(onClick = { profilePicker.launch("image/*") },
+                                    modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+                                    enabled = !uploading) {
+                                    Icon(Icons.Default.CameraAlt, contentDescription = "Change Page profile photo",
+                                        tint = RoyalBlue, modifier = Modifier.size(19.dp))
+                                }
+                            }
+                        }
                     }
                 }
                 Text(pageName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(page["category"]?.toString().orEmpty(), color = MaterialTheme.colorScheme.primary)
                 Text(page["description"]?.toString().orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (uploading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (uploadStatus.isNotBlank()) Text(uploadStatus, color = if (uploadStatus.contains("failed", true) || uploadStatus.contains("could not", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = {}, label = { Text("Manage") })
                     AssistChip(onClick = {}, label = { Text("Share Page") })
@@ -13729,7 +13815,7 @@ private fun BusinessPageAccountHome(
                 }
                 Divider()
                 when (selectedTab) {
-                    "Posts" -> Text("Page posts will appear in the Home feed.",
+                    "Posts" -> Text("Page posts appear in the Home feed.",
                         modifier = Modifier.padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     "About" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Page information", fontWeight = FontWeight.Bold)
@@ -13745,7 +13831,6 @@ private fun BusinessPageAccountHome(
         }
     }
 }
-
 @Composable
 private fun GroupChatScreen(uid: String, group: Map<String, Any?>, modifier: Modifier, onBack: () -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }; val context = LocalContext.current; val groupId = group["id"].toString()
