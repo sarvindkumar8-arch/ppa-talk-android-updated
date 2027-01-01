@@ -13749,23 +13749,23 @@ private fun BusinessPageAccountHome(
                         .setContentType(context.contentResolver.getType(selectedUri) ?: "image/jpeg").build()
                     val metadataDisplay = com.google.firebase.storage.StorageMetadata.Builder()
                         .setContentType("image/jpeg").build()
-                    originalRef.putBytes(originalBytes, metadataOriginal)
-                        .addOnProgressListener { task ->
-                            val percent = (100L * task.bytesTransferred / task.totalByteCount.coerceAtLeast(1L)).toInt()
-                            uploadStatus = "Original photo upload: $percent%"
-                        }
-                        .continueWithTask { task ->
-                            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Original photo upload failed"))
-                            displayRef.putBytes(croppedBytes, metadataDisplay)
-                        }
-                        .addOnProgressListener { task ->
-                            val percent = (100L * task.bytesTransferred / task.totalByteCount.coerceAtLeast(1L)).toInt()
+                    val originalUploadTask = originalRef.putBytes(originalBytes, metadataOriginal)
+                    originalUploadTask.addOnProgressListener { snapshot ->
+                        val percent = (100L * snapshot.bytesTransferred / snapshot.totalByteCount.coerceAtLeast(1L)).toInt()
+                        uploadStatus = "Original photo upload: $percent%"
+                    }
+                    originalUploadTask.continueWithTask { task ->
+                        if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Original photo upload failed"))
+                        val displayUploadTask = displayRef.putBytes(croppedBytes, metadataDisplay)
+                        displayUploadTask.addOnProgressListener { snapshot ->
+                            val percent = (100L * snapshot.bytesTransferred / snapshot.totalByteCount.coerceAtLeast(1L)).toInt()
                             uploadStatus = "Display photo upload: $percent%"
                         }
-                        .continueWithTask { task ->
-                            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Display photo upload failed"))
-                            displayRef.downloadUrl
-                        }
+                        displayUploadTask
+                    }.continueWithTask { task ->
+                        if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Display photo upload failed"))
+                        displayRef.downloadUrl
+                    }
                         .addOnSuccessListener { download ->
                             uploadStatus = "Saving Page photo details…"
                             val urlField = if (isCover) "coverPhotoUrl" else "photoUrl"
