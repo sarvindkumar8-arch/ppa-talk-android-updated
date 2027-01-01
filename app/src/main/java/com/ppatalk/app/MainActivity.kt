@@ -2141,8 +2141,26 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
             PpaConnectMenuDrawer(
                 currentUid = uid,
                 onDismiss = { showAppMenuDrawer = false },
-                onProfileHeaderClick = { showAppMenuDrawer = false; viewedProfileUid = uid; navigateTo("Profile") },
-                onOpenProfile = { showAppMenuDrawer = false; viewedProfileUid = uid; navigateTo("Profile") },
+                onProfileHeaderClick = {
+                    showAppMenuDrawer = false
+                    // "Your profile" always means the signed-in personal profile,
+                    // even while a Page or Group identity is active.
+                    activeBusinessPageId = null
+                    activeBusinessPageName = ""
+                    activeAccountData = emptyMap()
+                    viewedProfileUid = uid
+                    backStack.clear()
+                    selected = "Profile"
+                },
+                onOpenProfile = {
+                    showAppMenuDrawer = false
+                    activeBusinessPageId = null
+                    activeBusinessPageName = ""
+                    activeAccountData = emptyMap()
+                    viewedProfileUid = uid
+                    backStack.clear()
+                    selected = "Profile"
+                },
                 onOpenSettings = { showAppMenuDrawer = false; navigateTo("Settings") },
                 onSearch = { showAppMenuDrawer = false; navigateTo("Search") },
                 onSignOut = { showAppMenuDrawer = false; onSignOut() },
