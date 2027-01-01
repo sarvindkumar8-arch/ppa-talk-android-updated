@@ -1738,6 +1738,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
     var showAppMenuDrawer by remember { mutableStateOf(false) }
     var activeBusinessPageId by remember(uid) { mutableStateOf<String?>(null) }
     var activeBusinessPageName by remember(uid) { mutableStateOf("") }
+    var activeAccountData by remember(uid) { mutableStateOf<Map<String, Any?>>(emptyMap()) }
     val backStack = remember { mutableStateListOf<String>() }
 
     // Route notification taps after authentication and Compose state are ready.
@@ -1999,7 +2000,9 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onOpenLiveArena = { navigateTo("Live") },
                 onOpenProfile = { viewedProfileUid = uid; navigateTo("Profile") },
                 onOpenUserProfile = { profileUid -> viewedProfileUid = profileUid; navigateTo("Profile") },
-                displayName = displayName,
+                displayName = activeBusinessPageName.ifBlank { displayName },
+                activeAccountName = activeBusinessPageName,
+                activeAccountPhotoUrl = activeAccountData["photoUrl"]?.toString().orEmpty(),
                 reelUploadStatus = reelUploadStatus,
                 reelUploadProgress = reelUploadProgress,
                 onDismissReelUploadStatus = {
@@ -2153,6 +2156,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             if (page.exists() && page.getString("ownerUid") == uid) {
                                 activeBusinessPageId = pageId
                                 activeBusinessPageName = page.getString("businessName").orEmpty()
+                                activeAccountData = page.data ?: emptyMap()
                                 backStack.clear()
                                 selected = "Home"
                             }
@@ -2166,6 +2170,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                             if (group.exists() && group.getString("ownerUid") == uid) {
                                 activeBusinessPageId = "group:$groupId"
                                 activeBusinessPageName = group.getString("name").orEmpty()
+                                activeAccountData = group.data ?: emptyMap()
                                 backStack.clear()
                                 selected = "Home"
                             }
@@ -2174,6 +2179,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onSwitchToPersonalAccount = {
                     activeBusinessPageId = null
                     activeBusinessPageName = ""
+                    activeAccountData = emptyMap()
                     showAppMenuDrawer = false
                     backStack.clear()
                     selected = "Home"
@@ -4155,6 +4161,8 @@ fun HomeFeed(
     onOpenProfile: () -> Unit = {},
     onOpenUserProfile: (String) -> Unit = {},
     displayName: String = "PPA Talk user",
+    activeAccountName: String = "",
+    activeAccountPhotoUrl: String = "",
     reelUploadStatus: String = "",
     reelUploadProgress: Int = 0,
     onDismissReelUploadStatus: () -> Unit = {}
@@ -4380,6 +4388,8 @@ fun HomeFeed(
         item {
             HomeComposerCard(
                 uid = currentUid,
+                accountName = activeAccountName,
+                accountPhotoUrl = activeAccountPhotoUrl,
                 onCreatePost = onCreatePost,
                 onCreatePhoto = onCreatePhoto,
                 onCreateVideo = onCreateVideo,
@@ -4721,6 +4731,8 @@ fun HomeFeed(
 @Composable
 fun HomeComposerCard(
     uid: String,
+    accountName: String = "",
+    accountPhotoUrl: String = "",
     onCreatePost: () -> Unit,
     onCreatePhoto: () -> Unit,
     onCreateVideo: () -> Unit,
@@ -4767,9 +4779,9 @@ fun HomeComposerCard(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     onClick = onOpenProfile
                 ) {
-                    if (profilePhotoUrl.isNotBlank()) {
+                    if (accountPhotoUrl.ifBlank { profilePhotoUrl }.isNotBlank()) {
                         AsyncImage(
-                            model = profilePhotoUrl,
+                            model = accountPhotoUrl.ifBlank { profilePhotoUrl },
                             contentDescription = "Open your profile",
                             modifier = Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop
@@ -4790,7 +4802,7 @@ fun HomeComposerCard(
                     color = MaterialTheme.colorScheme.background,
                     onClick = onCreatePost
                 ) {
-                    Text("What's on your mind?", modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (accountName.isNotBlank()) "Post as $accountName" else "What's on your mind?", modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
