@@ -1074,11 +1074,38 @@ service cloud.firestore {
         && request.resource.data.status == 'draft'
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
+      // Updates validate only fields being changed. This permits legacy Page
+      // documents to receive safe photo/profile edits without requiring every
+      // historical field to match the current create-time schema.
       allow update: if signedIn()
         && resource.data.ownerUid == request.auth.uid
-        && validBusinessPage()
+        && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'businessName', 'category', 'description', 'phone', 'email',
+          'website', 'address', 'status', 'photoUrl', 'coverPhotoUrl',
+          'photoStoragePath', 'coverPhotoStoragePath',
+          'photoDisplayPath', 'coverPhotoDisplayPath', 'updatedAt'
+        ])
+        && (!('businessName' in request.resource.data) ||
+            (request.resource.data.businessName is string
+              && request.resource.data.businessName.size() >= 2
+              && request.resource.data.businessName.size() <= 80))
+        && (!('photoUrl' in request.resource.data) ||
+            (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048))
+        && (!('coverPhotoUrl' in request.resource.data) ||
+            (request.resource.data.coverPhotoUrl is string && request.resource.data.coverPhotoUrl.size() <= 2048))
+        && (!('photoStoragePath' in request.resource.data) ||
+            (request.resource.data.photoStoragePath is string && request.resource.data.photoStoragePath.size() <= 500))
+        && (!('coverPhotoStoragePath' in request.resource.data) ||
+            (request.resource.data.coverPhotoStoragePath is string && request.resource.data.coverPhotoStoragePath.size() <= 500))
+        && (!('photoDisplayPath' in request.resource.data) ||
+            (request.resource.data.photoDisplayPath is string && request.resource.data.photoDisplayPath.size() <= 500))
+        && (!('coverPhotoDisplayPath' in request.resource.data) ||
+            (request.resource.data.coverPhotoDisplayPath is string && request.resource.data.coverPhotoDisplayPath.size() <= 500))
+        && (!('status' in request.resource.data) ||
+            request.resource.data.status in ['draft', 'published']);
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
