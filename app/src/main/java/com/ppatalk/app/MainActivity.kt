@@ -13718,6 +13718,30 @@ private fun BusinessPageAccountHome(
     val ownerUid = page["ownerUid"]?.toString().orEmpty()
     val pageName = page["businessName"]?.toString().orEmpty().ifBlank { "Business Page" }
     val db = remember { FirebaseFirestore.getInstance() }
+    var pagePosts by remember(pageId) { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var pagePostsError by remember(pageId) { mutableStateOf("") }
+    DisposableEffect(pageId) {
+        if (pageId.isBlank()) {
+            pagePosts = emptyList()
+            onDispose { }
+        } else {
+            val registration = db.collection("posts")
+                .whereEqualTo("accountType", "businessPage")
+                .whereEqualTo("accountId", pageId)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        pagePostsError = error.localizedMessage ?: "Page posts could not load."
+                    } else {
+                        pagePostsError = ""
+                        pagePosts = snapshot?.documents
+                            ?.map { doc -> (doc.data ?: emptyMap()).plus("id" to doc.id) }
+                            ?.sortedByDescending { it["createdAt"] as? com.google.firebase.Timestamp }
+                            ?: emptyList()
+                    }
+                }
+            onDispose { registration.remove() }
+        }
+    }
 
     val profilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) { photoEditorUri = uri; photoEditorIsCover = false }
@@ -13854,9 +13878,12 @@ private fun BusinessPageAccountHome(
                     }
                 }
                 Divider()
+                val visiblePagePosts = when (selectedTab) {
+                    "Photos" -> pagePosts.filter { (it["mediaType"]?.toString().orEmpty().startsWith("image")) }
+                    "Videos" -> pagePosts.filter { (it["mediaType"]?.toString().orEmpty().startsWith("video")) || it["postType"]?.toString() == "reel" }
+                    else -> pagePosts
+                }
                 when (selectedTab) {
-                    "Posts" -> Text("Page posts appear in the Home feed.",
-                        modifier = Modifier.padding(vertical = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     "About" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Page information", fontWeight = FontWeight.Bold)
                         listOf("Phone" to "phone", "Email" to "email", "Website" to "website", "Address" to "address").forEach { (label, key) ->
@@ -13864,8 +13891,44 @@ private fun BusinessPageAccountHome(
                             if (value.isNotBlank()) Text("$label: $value")
                         }
                     }
-                    "Photos" -> Text("Page photos will appear here.", modifier = Modifier.padding(vertical = 20.dp))
-                    "Videos" -> Text("Page videos will appear here.", modifier = Modifier.padding(vertical = 20.dp))
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                        if (pagePostsError.isNotBlank()) {
+                            Text(pagePostsError, color = MaterialTheme.colorScheme.error)
+                        } else if (visiblePagePosts.isEmpty()) {
+                            Text(
+                                when (selectedTab) {
+                                    "Photos" -> "No Page photos yet."
+                                    "Videos" -> "No Page videos yet."
+                                    else -> "No Page posts yet."
+                                },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            visiblePagePosts.forEach { post ->
+                                val text = post["text"]?.toString().orEmpty()
+                                val mediaUrl = post["mediaUrl"]?.toString().orEmpty()
+                                val mediaType = post["mediaType"]?.toString().orEmpty()
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyLarge)
+                                        if (mediaUrl.isNotBlank() && mediaType.startsWith("image")) {
+                                            AsyncImage(model = mediaUrl, contentDescription = "Page photo",
+                                                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                                                contentScale = ContentScale.Fit)
+                                        } else if (mediaUrl.isNotBlank() && mediaType.startsWith("video")) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.PlayCircle, contentDescription = "Page video")
+                                                Text("Page video", modifier = Modifier.padding(start = 8.dp))
+                                            }
+                                        } else if (post["storagePath"]?.toString().orEmpty().isNotBlank()) {
+                                            Text(if (mediaType.startsWith("video")) "Page video uploaded" else "Page media uploaded",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
