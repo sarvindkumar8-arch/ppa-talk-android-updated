@@ -2003,6 +2003,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 displayName = activeBusinessPageName.ifBlank { displayName },
                 activeAccountName = activeBusinessPageName,
                 activeAccountPhotoUrl = activeAccountData["photoUrl"]?.toString().orEmpty(),
+                activeAccountId = activeBusinessPageId.orEmpty(),
                 reelUploadStatus = reelUploadStatus,
                 reelUploadProgress = reelUploadProgress,
                 onDismissReelUploadStatus = {
@@ -2885,7 +2886,7 @@ fun ReelsScreen(
     onAddAccount: () -> Unit = {}
 ) {
     var reels by remember(currentUid) { mutableStateOf<List<FeedPost>>(emptyList()) }
-    var loading by remember(currentUid) { mutableStateOf(true) }
+    var loading by remember(currentUid, activeAccountId) { mutableStateOf(true) }
     var pageLoading by remember(currentUid) { mutableStateOf(false) }
     var hasMore by remember(currentUid) { mutableStateOf(false) }
     var sessionId by remember(currentUid) { mutableStateOf("") }
@@ -4192,12 +4193,13 @@ fun HomeFeed(
     displayName: String = "PPA Talk user",
     activeAccountName: String = "",
     activeAccountPhotoUrl: String = "",
+    activeAccountId: String = "",
     reelUploadStatus: String = "",
     reelUploadProgress: Int = 0,
     onDismissReelUploadStatus: () -> Unit = {}
 ) {
     val feedContext = LocalContext.current.applicationContext
-    var posts by remember(currentUid) {
+    var posts by remember(currentUid, activeAccountId) {
         mutableStateOf(OfflineFeedSnapshotCache.read(feedContext, currentUid))
     }
     var loading by remember(currentUid) {
