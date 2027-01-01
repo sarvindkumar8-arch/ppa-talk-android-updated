@@ -4229,7 +4229,10 @@ fun HomeFeed(
 ) {
     val feedContext = LocalContext.current.applicationContext
     var posts by remember(currentUid, activeAccountId) {
-        mutableStateOf(OfflineFeedSnapshotCache.read(feedContext, currentUid))
+        mutableStateOf(
+            if (activeAccountId.isBlank()) OfflineFeedSnapshotCache.read(feedContext, currentUid)
+            else emptyList()
+        )
     }
     var loading by remember(currentUid, activeAccountId) {
         mutableStateOf(
@@ -4674,7 +4677,7 @@ fun HomeFeed(
         }
         val peopleToSuggest = suggestedPeople.filter { it.uid !in friendUids &&
             it.uid !in pendingRequestUids && it.uid !in dismissedSuggestionUids }.take(12)
-        if (peopleToSuggest.isNotEmpty()) {
+        if (activeAccountId.isBlank() && peopleToSuggest.isNotEmpty()) {
             item(key = "feed-friend-suggestions") {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4857,9 +4860,10 @@ fun HomeComposerCard(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     onClick = onOpenProfile
                 ) {
-                    if (accountPhotoUrl.ifBlank { profilePhotoUrl }.isNotBlank()) {
+                    val composerPhotoUrl = if (accountName.isNotBlank()) accountPhotoUrl else accountPhotoUrl.ifBlank { profilePhotoUrl }
+                    if (composerPhotoUrl.isNotBlank()) {
                         AsyncImage(
-                            model = accountPhotoUrl.ifBlank { profilePhotoUrl },
+                            model = composerPhotoUrl,
                             contentDescription = "Open your profile",
                             modifier = Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop
