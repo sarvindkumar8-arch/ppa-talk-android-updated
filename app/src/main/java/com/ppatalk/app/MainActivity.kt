@@ -2180,6 +2180,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                         }
                 },
                 isPageOrGroupAccountActive = activeBusinessPageId != null,
+                activeAccountId = activeBusinessPageId.orEmpty(),
                 activeAccountName = activeBusinessPageName,
                 activeAccountPhotoUrl = activeAccountData["photoUrl"]?.toString().orEmpty(),
                 onSelectGroup = { groupId ->
@@ -2230,6 +2231,7 @@ private fun PpaConnectMenuDrawer(
     onSelectBusinessPage: (String) -> Unit = {},
     onSelectGroup: (String) -> Unit = {},
     isPageOrGroupAccountActive: Boolean = false,
+    activeAccountId: String = "",
     activeAccountName: String = "",
     activeAccountPhotoUrl: String = "",
     onSwitchToPersonalAccount: () -> Unit = {}
@@ -2335,8 +2337,13 @@ private fun PpaConnectMenuDrawer(
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     Text("Switch to Page", color = Color(0xFF65676B), fontSize = 11.sp)
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = "Open Page",
-                                    tint = Color(0xFF65676B))
+                                if (activeAccountId == pageId) {
+                                    Text("✓", color = RoyalBlue, fontWeight = FontWeight.Bold,
+                                        fontSize = 20.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                                } else {
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "Open Page",
+                                        tint = Color(0xFF65676B))
+                                }
                             }
                         }
                     }
@@ -2370,8 +2377,13 @@ private fun PpaConnectMenuDrawer(
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     Text("Switch to Group", color = Color(0xFF65676B), fontSize = 11.sp)
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = "Open Group",
-                                    tint = Color(0xFF65676B))
+                                if (activeAccountId == "group:$groupId") {
+                                    Text("✓", color = RoyalBlue, fontWeight = FontWeight.Bold,
+                                        fontSize = 20.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                                } else {
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "Open Group",
+                                        tint = Color(0xFF65676B))
+                                }
                             }
                         }
                     }
@@ -2444,12 +2456,27 @@ private fun PpaConnectMenuDrawer(
                             modifier = Modifier.padding(start = 14.dp))
                     }
                 }
-                if (isPageOrGroupAccountActive) {
-                    Row(Modifier.fillMaxWidth().clickable { onSwitchToPersonalAccount() }
-                        .padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = RoyalBlue)
-                        Text("Switch to personal account", color = textColor, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 12.dp))
+                if (ownedBusinessPages.isNotEmpty() || ownedGroups.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(if (!isPageOrGroupAccountActive) Color(0xFFEAF2FF) else Color.Transparent)
+                        .clickable { if (isPageOrGroupAccountActive) onSwitchToPersonalAccount() }
+                        .padding(horizontal = 10.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Surface(Modifier.size(38.dp), shape = CircleShape,
+                            color = RoyalBlue.copy(alpha = 0.12f)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("P", color = RoyalBlue, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            }
+                        }
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text("Personal profile", color = textColor, fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp)
+                            Text(if (isPageOrGroupAccountActive) "Switch to personal account" else "Currently active",
+                                color = Color(0xFF65676B), fontSize = 11.sp)
+                        }
+                        if (!isPageOrGroupAccountActive) {
+                            Text("✓", color = RoyalBlue, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        }
                     }
                 }
                 if (showMore) {
