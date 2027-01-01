@@ -2154,19 +2154,31 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                 onOpenGroups = { showAppMenuDrawer = false; navigateTo("Groups") },
                 onOpenBusinessPages = { showAppMenuDrawer = false; navigateTo("BusinessPages") },
                 onSelectBusinessPage = { pageId ->
+                    // Switch immediately from the owned-page shortcut; the shortcut
+                    // list is already filtered by ownerUid in the drawer.
+                    activeBusinessPageId = pageId
+                    activeBusinessPageName = "Business Page"
+                    activeAccountData = emptyMap()
+                    viewedProfileUid = uid
+                    backStack.clear()
+                    selected = "Home"
                     showAppMenuDrawer = false
                     FirebaseFirestore.getInstance().collection("businessPages").document(pageId).get()
                         .addOnSuccessListener { page ->
-                            if (page.exists() && page.getString("ownerUid") == uid) {
-                                activeBusinessPageId = pageId
-                                activeBusinessPageName = page.getString("businessName").orEmpty()
+                            if (page.exists()) {
+                                activeBusinessPageName = page.getString("businessName").orEmpty().ifBlank { "Business Page" }
                                 activeAccountData = page.data ?: emptyMap()
-                                backStack.clear()
-                                selected = "Home"
+                            } else {
+                                Toast.makeText(context, "Page details could not be loaded.", Toast.LENGTH_SHORT).show()
                             }
+                        }
+                        .addOnFailureListener {
+                            Toast.makeText(context, "Unable to load Page details. Check connection.", Toast.LENGTH_SHORT).show()
                         }
                 },
                 isPageOrGroupAccountActive = activeBusinessPageId != null,
+                activeAccountName = activeBusinessPageName,
+                activeAccountPhotoUrl = activeAccountData["photoUrl"]?.toString().orEmpty(),
                 onSelectGroup = { groupId ->
                     showAppMenuDrawer = false
                     FirebaseFirestore.getInstance().collection("groups").document(groupId).get()
@@ -2215,6 +2227,8 @@ private fun PpaConnectMenuDrawer(
     onSelectBusinessPage: (String) -> Unit = {},
     onSelectGroup: (String) -> Unit = {},
     isPageOrGroupAccountActive: Boolean = false,
+    activeAccountName: String = "",
+    activeAccountPhotoUrl: String = "",
     onSwitchToPersonalAccount: () -> Unit = {}
 ) {
     var showMore by remember { mutableStateOf(false) }
@@ -2267,11 +2281,22 @@ private fun PpaConnectMenuDrawer(
             ) {
                 Row(Modifier.fillMaxWidth().clickable { onProfileHeaderClick() }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    UserProfileAvatar(currentUid, 44.dp)
+                    if (isPageOrGroupAccountActive && activeAccountPhotoUrl.isNotBlank()) {
+                        AsyncImage(model = activeAccountPhotoUrl, contentDescription = "Active account",
+                            modifier = Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                    } else if (isPageOrGroupAccountActive) {
+                        Surface(Modifier.size(44.dp), shape = CircleShape, color = RoyalBlue.copy(alpha = 0.12f)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(activeAccountName.take(1).uppercase(), color = RoyalBlue, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else UserProfileAvatar(currentUid, 44.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(FirebaseAuth.getInstance().currentUser?.displayName?.takeIf { it.isNotBlank() }
-                            ?: "PPA CONNECT user", color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("View your profile", color = Color(0xFF65676B), fontSize = 13.sp)
+                        Text(if (isPageOrGroupAccountActive) activeAccountName else
+                            (FirebaseAuth.getInstance().currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "PPA CONNECT user"),
+                            color = textColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(if (isPageOrGroupAccountActive) "Using Page / Group account" else "View your profile",
+                            color = Color(0xFF65676B), fontSize = 13.sp)
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF65676B))
                 }
