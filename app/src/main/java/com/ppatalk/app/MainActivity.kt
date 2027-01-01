@@ -2170,7 +2170,7 @@ fun MainSocialApp(uid: String, email: String, displayName: String, isDarkMode: B
                         .addOnSuccessListener { page ->
                             if (page.exists()) {
                                 activeBusinessPageName = page.getString("businessName").orEmpty().ifBlank { "Business Page" }
-                                activeAccountData = page.data ?: emptyMap()
+                                activeAccountData = (page.data ?: emptyMap()).plus("id" to page.id)
                             } else {
                                 Toast.makeText(context, "Page details could not be loaded.", Toast.LENGTH_SHORT).show()
                             }
@@ -13565,6 +13565,8 @@ private fun BusinessPagesScreen(uid: String, modifier: Modifier = Modifier) {
                         "category" to (doc.getString("category") ?: ""), "description" to (doc.getString("description") ?: ""),
                         "phone" to (doc.getString("phone") ?: ""), "email" to (doc.getString("email") ?: ""),
                         "website" to (doc.getString("website") ?: ""), "address" to (doc.getString("address") ?: ""),
+                        "photoUrl" to (doc.getString("photoUrl") ?: ""),
+                        "coverPhotoUrl" to (doc.getString("coverPhotoUrl") ?: ""),
                         "status" to (doc.getString("status") ?: "draft"))
                 }
                 db.collection("businessPages").whereEqualTo("status", "published").get()
