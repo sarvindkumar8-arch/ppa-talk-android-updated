@@ -54,9 +54,31 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.profileVisibility == 'public';
     }
 
+    function canReadPagePost(post) {
+      return signedIn()
+        && post.get('accountType', '') == 'businessPage'
+        && post.get('accountId', '') is string
+        && exists(/databases/$(database)/documents/businessPages/$(post.accountId))
+        && get(/databases/$(database)/documents/businessPages/$(post.accountId)).data.ownerUid == request.auth.uid;
+    }
+
+    function canReadGroupPost(post) {
+      return signedIn()
+        && post.get('accountType', '') == 'group'
+        && post.get('accountId', '') is string
+        && exists(/databases/$(database)/documents/groups/$(post.accountId))
+        && (
+          get(/databases/$(database)/documents/groups/$(post.accountId)).data.ownerUid == request.auth.uid
+          || (get(/databases/$(database)/documents/groups/$(post.accountId)).data.memberIds is list
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(post.accountId)).data.memberIds)
+        );
+    }
+
     function canReadPost(post) {
       return signedIn() && (
         post.uid == request.auth.uid
+        || canReadPagePost(post)
+        || canReadGroupPost(post)
         || (profileIsPublic(post.uid) && post.get('audience', 'public') == 'public')
         || (isAcceptedFriend(post.uid) && post.get('audience', 'public') in ['public', 'friends'])
       );
