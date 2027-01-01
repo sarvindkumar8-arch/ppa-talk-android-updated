@@ -13711,65 +13711,85 @@ private fun BusinessPageAccountHome(
     var pageCoverPhoto by remember(page["coverPhotoUrl"]) { mutableStateOf(page["coverPhotoUrl"]?.toString().orEmpty()) }
     var uploadStatus by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
+    var photoEditorUri by remember { mutableStateOf<Uri?>(null) }
+    var photoEditorIsCover by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val pageId = page["id"]?.toString().orEmpty()
     val ownerUid = page["ownerUid"]?.toString().orEmpty()
     val pageName = page["businessName"]?.toString().orEmpty().ifBlank { "Business Page" }
     val db = remember { FirebaseFirestore.getInstance() }
 
-    fun uploadPageImage(uri: Uri, isCover: Boolean) {
-        if (pageId.isBlank() || ownerUid.isBlank()) {
-            uploadStatus = "Page details missing. Reopen the Page and try again."
-            return
-        }
-        uploading = true
-        uploadStatus = if (isCover) "Uploading cover photo…" else "Uploading profile photo…"
-        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
-        if (!mime.startsWith("image/")) {
-            uploading = false
-            uploadStatus = "Please select an image."
-            return
-        }
-        val extension = when (mime) {
-            "image/png" -> "png"
-            "image/webp" -> "webp"
-            else -> "jpg"
-        }
-        val field = if (isCover) "coverPhotoUrl" else "photoUrl"
-        val fileName = (if (isCover) "cover_" else "profile_") + System.currentTimeMillis() + ".$extension"
-        val path = "business_page_media/$ownerUid/$pageId/$fileName"
-        val ref = FirebaseStorage.getInstance().reference.child(path)
-        ref.putFile(uri, com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build())
-            .continueWithTask { task ->
-                if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Page image upload failed"))
-                ref.downloadUrl
-            }.addOnSuccessListener { download ->
-                db.collection("businessPages").document(pageId)
-                    .update(mapOf(
-                        field to download.toString(),
-                        (if (isCover) "coverPhotoStoragePath" else "photoStoragePath") to path,
-                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                    ))
-                    .addOnSuccessListener {
-                        if (isCover) pageCoverPhoto = download.toString() else pageProfilePhoto = download.toString()
-                        uploadStatus = if (isCover) "Cover photo updated." else "Page profile photo updated."
-                        uploading = false
-                    }
-                    .addOnFailureListener { error ->
-                        uploading = false
-                        uploadStatus = error.localizedMessage ?: "Could not save Page photo."
-                    }
-            }.addOnFailureListener { error ->
-                uploading = false
-                uploadStatus = error.localizedMessage ?: "Page photo upload failed."
-            }
-    }
-
     val profilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { uploadPageImage(it, false) }
+        if (uri != null) { photoEditorUri = uri; photoEditorIsCover = false }
     }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { uploadPageImage(it, true) }
+        if (uri != null) { photoEditorUri = uri; photoEditorIsCover = true }
+    }
+
+    if (photoEditorUri != null) {
+        PhotoCropDialog(
+            uri = photoEditorUri!!,
+            isCover = photoEditorIsCover,
+            onCancel = { photoEditorUri = null },
+            onSave = { originalBytes, croppedBytes ->
+                val isCover = photoEditorIsCover
+                val selectedUri = photoEditorUri
+                photoEditorUri = null
+                if (selectedUri == null || pageId.isBlank() || ownerUid.isBlank()) {
+                    uploadStatus = "Page details missing. Please reopen the Page and try again."
+                } else {
+                    uploading = true
+                    uploadStatus = if (isCover) "Uploading original cover photo…" else "Uploading original profile photo…"
+                    val kind = if (isCover) "cover" else "profile"
+                    val version = System.currentTimeMillis().toString()
+                    val basePath = "business_page_media/$ownerUid/$pageId"
+                    val originalRef = FirebaseStorage.getInstance().reference.child("$basePath/${kind}_original_$version.jpg")
+                    val displayRef = FirebaseStorage.getInstance().reference.child("$basePath/${kind}_display_$version.jpg")
+                    val metadataOriginal = com.google.firebase.storage.StorageMetadata.Builder()
+                        .setContentType(context.contentResolver.getType(selectedUri) ?: "image/jpeg").build()
+                    val metadataDisplay = com.google.firebase.storage.StorageMetadata.Builder()
+                        .setContentType("image/jpeg").build()
+                    originalRef.putBytes(originalBytes, metadataOriginal)
+                        .addOnProgressListener { task ->
+                            val percent = (100L * task.bytesTransferred / task.totalByteCount.coerceAtLeast(1L)).toInt()
+                            uploadStatus = "Original photo upload: $percent%"
+                        }
+                        .continueWithTask { task ->
+                            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Original photo upload failed"))
+                            displayRef.putBytes(croppedBytes, metadataDisplay)
+                        }
+                        .addOnProgressListener { task ->
+                            val percent = (100L * task.bytesTransferred / task.totalByteCount.coerceAtLeast(1L)).toInt()
+                            uploadStatus = "Display photo upload: $percent%"
+                        }
+                        .continueWithTask { task ->
+                            if (!task.isSuccessful) throw (task.exception ?: IllegalStateException("Display photo upload failed"))
+                            displayRef.downloadUrl
+                        }
+                        .addOnSuccessListener { download ->
+                            uploadStatus = "Saving Page photo details…"
+                            val urlField = if (isCover) "coverPhotoUrl" else "photoUrl"
+                            val pathField = if (isCover) "coverPhotoStoragePath" else "photoStoragePath"
+                            db.collection("businessPages").document(pageId).update(mapOf(
+                                urlField to download.toString(),
+                                pathField to originalRef.path,
+                                (if (isCover) "coverPhotoDisplayPath" else "photoDisplayPath") to displayRef.path,
+                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )).addOnSuccessListener {
+                                if (isCover) pageCoverPhoto = download.toString() else pageProfilePhoto = download.toString()
+                                uploadStatus = if (isCover) "Cover photo updated." else "Page profile photo updated."
+                                uploading = false
+                            }.addOnFailureListener { error ->
+                                uploading = false
+                                uploadStatus = error.localizedMessage ?: "Could not save Page photo details."
+                            }
+                        }.addOnFailureListener { error ->
+                            uploading = false
+                            uploadStatus = error.localizedMessage ?: "Page photo upload failed."
+                        }
+                }
+            }
+        )
     }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
