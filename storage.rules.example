@@ -104,7 +104,13 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/businessPages/$(pageId)).data.ownerUid == ownerUid
         && request.resource.size < 15 * 1024 * 1024
         && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp']
-        && fileName.matches('^(profile|cover)_[A-Za-z0-9_-]+[.](jpg|jpeg|png|webp)
+        && fileName.matches('^(profile|cover)_[A-Za-z0-9_-]+[.](jpg|jpeg|png|webp)$');
+      allow delete: if owns(ownerUid)
+        && firestore.exists(/databases/(default)/documents/businessPages/$(pageId))
+        && firestore.get(/databases/(default)/documents/businessPages/$(pageId)).data.ownerUid == ownerUid;
+    }
+
+    match /group_media/{groupId}/{uid}/{fileName} {
       function isGroupMember() {
         let groupPath = /databases/(default)/documents/groups/$(groupId);
         return signedIn() && firestore.exists(groupPath)
