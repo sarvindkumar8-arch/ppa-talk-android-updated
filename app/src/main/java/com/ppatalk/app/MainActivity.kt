@@ -13729,7 +13729,10 @@ private fun BusinessPageAccountHome(
                 ref.downloadUrl
             }.addOnSuccessListener { download ->
                 db.collection("businessPages").document(pageId)
-                    .update(mapOf(field to download.toString(), if (isCover) "coverPhotoStoragePath" else "photoStoragePath" to path))
+                    .update(mapOf(
+                        field to download.toString(),
+                        (if (isCover) "coverPhotoStoragePath" else "photoStoragePath") to path
+                    ))
                     .addOnSuccessListener {
                         if (isCover) pageCoverPhoto = download.toString() else pageProfilePhoto = download.toString()
                         uploadStatus = if (isCover) "Cover photo updated." else "Page profile photo updated."
