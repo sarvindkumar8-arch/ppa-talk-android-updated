@@ -1039,7 +1039,8 @@ service cloud.firestore {
       function validBusinessPage() {
         return request.resource.data.keys().hasOnly([
           'ownerUid', 'businessName', 'category', 'description', 'phone',
-          'email', 'website', 'address', 'status', 'createdAt', 'updatedAt'
+          'email', 'website', 'address', 'status', 'createdAt', 'updatedAt',
+          'photoUrl', 'coverPhotoUrl', 'photoStoragePath', 'coverPhotoStoragePath'
         ])
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.businessName is string
@@ -1057,6 +1058,10 @@ service cloud.firestore {
           && request.resource.data.website.size() <= 180
           && request.resource.data.address is string
           && request.resource.data.address.size() <= 200
+          && (!('photoUrl' in request.resource.data) || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048))
+          && (!('coverPhotoUrl' in request.resource.data) || (request.resource.data.coverPhotoUrl is string && request.resource.data.coverPhotoUrl.size() <= 2048))
+          && (!('photoStoragePath' in request.resource.data) || (request.resource.data.photoStoragePath is string && request.resource.data.photoStoragePath.size() <= 500))
+          && (!('coverPhotoStoragePath' in request.resource.data) || (request.resource.data.coverPhotoStoragePath is string && request.resource.data.coverPhotoStoragePath.size() <= 500))
           && request.resource.data.status in ['draft', 'published'];
       }
       allow read: if signedIn()
