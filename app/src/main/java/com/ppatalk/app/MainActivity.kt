@@ -4231,10 +4231,13 @@ fun HomeFeed(
     var posts by remember(currentUid, activeAccountId) {
         mutableStateOf(OfflineFeedSnapshotCache.read(feedContext, currentUid))
     }
-    var loading by remember(currentUid) {
-        mutableStateOf(OfflineFeedSnapshotCache.read(feedContext, currentUid).isEmpty())
+    var loading by remember(currentUid, activeAccountId) {
+        mutableStateOf(
+            if (activeAccountId.isBlank()) OfflineFeedSnapshotCache.read(feedContext, currentUid).isEmpty()
+            else true
+        )
     }
-    var error by remember { mutableStateOf("") }
+    var error by remember(currentUid, activeAccountId) { mutableStateOf("") }
     var selectedPost by remember { mutableStateOf<FeedPost?>(null) }
     var selectedFeedReel by remember { mutableStateOf<FeedPost?>(null) }
     var selectedFeedReels by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
